@@ -1,103 +1,26 @@
 "use client";
 
-import { Suspense } from "react";
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
-  ArrowLeft,
-  Bold,
-  Italic,
-  Underline,
-  AlignLeft,
-  AlignCenter,
-  AlignRight,
-  List,
-  ListOrdered,
-  Download,
-  Save,
-  Sparkles,
-  Menu,
-  X,
-  ChevronDown,
-  Plus,
-  FileText,
-  BookOpen,
-  Settings,
-  Loader2,
-  MoreHorizontal,
-  Check,
-  Clock,
+  ArrowLeft, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight,
+  List, ListOrdered, Download, Save, Sparkles, Menu, X, ChevronDown,
+  Plus, FileText, BookOpen, Settings, Loader2, Check, Clock,
 } from "lucide-react";
-
-interface Chapter {
-  id: string;
-  title: string;
-  number: string;
-  subchapters: { id: string; title: string }[];
-}
-
-const chapters: Chapter[] = [
-  {
-    id: "bab1",
-    number: "BAB I",
-    title: "PENDAHULUAN",
-    subchapters: [
-      { id: "1.1", title: "Latar Belakang" },
-      { id: "1.2", title: "Rumusan Masalah" },
-      { id: "1.3", title: "Tujuan Penelitian" },
-      { id: "1.4", title: "Manfaat Penelitian" },
-    ],
-  },
-  {
-    id: "bab2",
-    number: "BAB II",
-    title: "TINJAUAN PUSTAKA",
-    subchapters: [
-      { id: "2.1", title: "Penelitian Terdahulu" },
-      { id: "2.2", title: "Landasan Teori" },
-      { id: "2.3", title: "Kerangka Pemikiran" },
-    ],
-  },
-  {
-    id: "bab3",
-    number: "BAB III",
-    title: "METODE PENELITIAN",
-    subchapters: [
-      { id: "3.1", title: "Jenis Penelitian" },
-      { id: "3.2", title: "Subjek Penelitian" },
-      { id: "3.3", title: "Teknik Pengumpulan Data" },
-      { id: "3.4", title: "Analisis Data" },
-    ],
-  },
-  {
-    id: "bab4",
-    number: "BAB IV",
-    title: "HASIL DAN PEMBAHASAN",
-    subchapters: [
-      { id: "4.1", title: "Deskripsi Data" },
-      { id: "4.2", title: "Analisis Statistik" },
-      { id: "4.3", title: "Pembahasan" },
-    ],
-  },
-  {
-    id: "bab5",
-    number: "BAB V",
-    title: "KESIMPULAN DAN SARAN",
-    subchapters: [
-      { id: "5.1", title: "Kesimpulan" },
-      { id: "5.2", title: "Saran" },
-    ],
-  },
-];
+import { loadProject, saveProject, loadChapterContent, saveChapterContent, getDefaultChapters, toRomanNumeral } from "@/lib/project-store";
+import { exportProjectToDocx } from "@/lib/exportDocx";
+import type { Project, Chapter } from "@/lib/types";
 
 function EditorContent() {
   const params = useParams();
   const projectId = params.projectId as string;
 
-  const [projectTitle, setProjectTitle] = useState("Memuat proyek...");
-  const [activeChapter, setActiveChapter] = useState("1.1");
+  const [project, setProject] = useState<Project | null>(null);
+  const [chapters, setChapters] = useState<Chapter[]>(getDefaultChapters());
+  const [activeChapterId, setActiveChapterId] = useState("1.1");
   const [content, setContent] = useState("");
+  const [loading, setLoading] = useState(true);
   const [leftSidebarOpen, setLeftSidebarOpen] = useState(false);
   const [rightSidebarOpen, setRightSidebarOpen] = useState(false);
   const [saved, setSaved] = useState(true);
@@ -106,39 +29,89 @@ function EditorContent() {
   const [aiLoading, setAiLoading] = useState(false);
   const [aiResult, setAiResult] = useState("");
   const [expandedChapters, setExpandedChapters] = useState<Record<string, boolean>>({ bab1: true });
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
-    const savedProjects = localStorage.getItem("skripsi_projects");
-    if (savedProjects) {
-      try {
-        const projects = JSON.parse(savedProjects);
-        const current = projects.find((p: { id: string }) => p.id === projectId);
-        if (current) {
-          setProjectTitle(current.title);
-          const savedContent = localStorage.getItem(`content_${projectId}_1.1`);
-          if (savedContent) setContent(savedContent);
-          else {
-            setContent(
-              `Perkembangan teknologi informasi telah membawa perubahan signifikan dalam berbagai aspek kehidupan manusia. Di bidang pendidikan, pemanfaatan teknologi digital menjadi semakin relevan, terutama dalam mendukung proses pembelajaran jarak jauh.`
-            );
-          }
+    async function init() {
+      setLoading(true);
+      const proj = await loadProject(projectId);
+      if (proj) {
+        setProject(proj);
+        if (proj.chapters && proj.chapters.length > 0) {
+          setChapters(proj.chapters);
         }
-      } catch (e) {
-        console.error(e);
       }
+      const savedContent = await loadChapterContent(projectId, "1.1");
+      setContent(savedContent);
+      setLoading(false);
     }
+    init();
   }, [projectId]);
 
-  const handleSave = () => {
-    localStorage.setItem(`content_${projectId}_${activeChapter}`, content);
+  const activeChapter = chapters.find((ch) =>
+    ch.subchapters.some((s) => s.id === activeChapterId)
+  );
+  const activeSubchapter = activeChapter?.subchapters.find((s) => s.id === activeChapterId);
+
+  const handleSave = async () => {
+    await saveChapterContent(projectId, activeChapterId, content);
+    // Also save to Supabase via project-store
+    if (project) {
+      const updatedChapters = chapters.map((ch) => {
+        if (ch.id === activeChapter?.id) {
+          const mergedContent = ch.subchapters
+            .map((sub) => {
+              const subContent = sub.id === activeChapterId ? content : "";
+              return `### ${sub.title}\n${subContent}`;
+            })
+            .join("\n\n");
+          return { ...ch, content: mergedContent };
+        }
+        return ch;
+      });
+      await saveProject({ ...project, chapters: updatedChapters });
+    }
     setSaved(true);
     setSaveTime(new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }));
-    setTimeout(() => setSaved(false), 3000);
   };
 
   const handleContentChange = (value: string) => {
     setContent(value);
     setSaved(false);
+  };
+
+  const handleExport = async () => {
+    if (!project) return;
+    setExporting(true);
+    try {
+      // Merge all chapter content
+      const mergedChapters = await Promise.all(
+        chapters.map(async (ch) => {
+          const subContents = await Promise.all(
+            ch.subchapters.map(async (sub) => {
+              const subContent = await loadChapterContent(projectId, sub.id);
+              return `### ${sub.title}\n${subContent}`;
+            })
+          );
+          return { ...ch, content: subContents.join("\n\n") };
+        })
+      );
+      await exportProjectToDocx(project, mergedChapters);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleChapterClick = async (subId: string) => {
+    // Save current before switching
+    if (content) {
+      await saveChapterContent(projectId, activeChapterId, content);
+    }
+    setActiveChapterId(subId);
+    setLeftSidebarOpen(false);
+    const savedContent = await loadChapterContent(projectId, subId);
+    setContent(savedContent);
+    setSaved(true);
   };
 
   const handleAiGenerate = async () => {
@@ -150,10 +123,10 @@ function EditorContent() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          chapterTitle: "BAB I",
-          subchapterTitle: "Latar Belakang",
+          chapterTitle: activeChapter ? `BAB ${toRomanNumeral(activeChapter.chapter_number)}` : "BAB I",
+          subchapterTitle: activeSubchapter?.title || "Latar Belakang",
           prompt: aiPrompt,
-          guideline: {},
+          guideline: project?.guideline || {},
         }),
       });
       const data = await res.json();
@@ -179,6 +152,14 @@ function EditorContent() {
     }
   };
 
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center text-sm text-gray-400">
+        <Loader2 className="w-5 h-5 animate-spin mr-2" /> Memuat proyek...
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-gray-50 overflow-hidden">
       {/* Top Bar */}
@@ -193,19 +174,19 @@ function EditorContent() {
               {leftSidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
 
-            <Link
-              href="/dashboard"
-              className="p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-900 rounded-lg shrink-0"
-              aria-label="Kembali ke dasbor"
-            >
+            <Link href="/dashboard" className="p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-900 rounded-lg shrink-0" aria-label="Kembali ke dasbor">
               <ArrowLeft className="w-5 h-5" />
             </Link>
 
             <div className="h-5 w-px bg-gray-200 hidden sm:block" />
 
             <div className="min-w-0 flex-1">
-              <h1 className="text-sm sm:text-base font-semibold text-gray-900 truncate">{projectTitle}</h1>
-              <p className="text-[11px] text-gray-500 hidden sm:block">Editor Skripsi · Bab I - Latar Belakang</p>
+              <h1 className="text-sm sm:text-base font-semibold text-gray-900 truncate">
+                {project?.title || "Proyek"}
+              </h1>
+              <p className="text-[11px] text-gray-500 hidden sm:block">
+                Editor Skripsi · {activeChapter ? `BAB ${toRomanNumeral(activeChapter.chapter_number)}` : "BAB I"} - {activeSubchapter?.title || "Latar Belakang"}
+              </p>
             </div>
           </div>
 
@@ -215,26 +196,17 @@ function EditorContent() {
               {saved ? (saveTime ? `Tersimpan ${saveTime}` : "Tersimpan") : "Belum disimpan"}
             </span>
 
-            <button
-              onClick={handleSave}
-              className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
-            >
+            <button onClick={handleSave} className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">
               <Save className="w-4 h-4" />
               <span className="hidden sm:inline">Simpan</span>
             </button>
 
-            <button
-              className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-500 transition-colors"
-            >
-              <Download className="w-4 h-4" />
+            <button onClick={handleExport} disabled={exporting} className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-500 transition-colors disabled:opacity-60">
+              {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
               <span className="hidden sm:inline">Ekspor DOCX</span>
             </button>
 
-            <button
-              onClick={() => setRightSidebarOpen(!rightSidebarOpen)}
-              className="xl:hidden p-2 text-gray-400 hover:bg-gray-100 rounded-lg"
-              aria-label="Toggle AI assistant"
-            >
+            <button onClick={() => setRightSidebarOpen(!rightSidebarOpen)} className="xl:hidden p-2 text-gray-400 hover:bg-gray-100 rounded-lg" aria-label="Toggle AI assistant">
               <Sparkles className="w-5 h-5" />
             </button>
           </div>
@@ -243,19 +215,11 @@ function EditorContent() {
 
       {/* Main Workspace */}
       <div className="flex flex-1 min-h-0 relative">
-        {/* Left Sidebar - Chapter Navigation */}
-        <aside
-          className={`absolute lg:relative inset-y-0 left-0 z-20 w-72 bg-white border-r border-gray-200 flex flex-col transform transition-transform duration-200 ease-in-out ${
-            leftSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
-          }`}
-        >
+        {/* Left Sidebar */}
+        <aside className={`absolute lg:relative inset-y-0 left-0 z-20 w-72 bg-white border-r border-gray-200 flex flex-col transform transition-transform duration-200 ease-in-out ${leftSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}>
           <div className="h-12 px-4 flex items-center justify-between border-b border-gray-100 shrink-0">
             <h2 className="text-xs font-bold uppercase tracking-wider text-gray-500">Daftar Isi</h2>
-            <button
-              onClick={() => setLeftSidebarOpen(false)}
-              className="lg:hidden p-1 text-gray-400 hover:text-gray-700 rounded"
-              aria-label="Tutup navigasi"
-            >
+            <button onClick={() => setLeftSidebarOpen(false)} className="lg:hidden p-1 text-gray-400 hover:text-gray-700 rounded" aria-label="Tutup navigasi">
               <X className="w-4 h-4" />
             </button>
           </div>
@@ -268,10 +232,8 @@ function EditorContent() {
                   className="w-full flex items-center justify-between px-3 py-2 rounded-lg hover:bg-gray-50 text-sm font-semibold text-gray-800"
                 >
                   <span className="flex items-center gap-2">
-                    <ChevronDown
-                      className={`w-3.5 h-3.5 text-gray-400 transition-transform ${expandedChapters[chapter.id] ? "" : "-rotate-90"}`}
-                    />
-                    <span className="truncate">{chapter.number} {chapter.title}</span>
+                    <ChevronDown className={`w-3.5 h-3.5 text-gray-400 transition-transform ${expandedChapters[chapter.id] ? "" : "-rotate-90"}`} />
+                    <span className="truncate">BAB {toRomanNumeral(chapter.chapter_number)} {chapter.title}</span>
                   </span>
                 </button>
 
@@ -280,17 +242,8 @@ function EditorContent() {
                     {chapter.subchapters.map((sub) => (
                       <button
                         key={sub.id}
-                        onClick={() => {
-                          setActiveChapter(sub.id);
-                          setLeftSidebarOpen(false);
-                          const savedContent = localStorage.getItem(`content_${projectId}_${sub.id}`);
-                          setContent(savedContent || "");
-                        }}
-                        className={`w-full text-left px-3 py-2 rounded-lg text-sm transition-colors ${
-                          activeChapter === sub.id
-                            ? "bg-indigo-50 text-indigo-700 font-medium border-l-2 border-indigo-600"
-                            : "text-gray-400 hover:bg-gray-100 hover:text-gray-900"
-                        }`}
+                        onClick={() => handleChapterClick(sub.id)}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-sm transition-colors ${activeChapterId === sub.id ? "bg-indigo-50 text-indigo-700 font-medium border-l-2 border-indigo-600" : "text-gray-400 hover:bg-gray-100 hover:text-gray-900"}`}
                       >
                         {sub.id} {sub.title}
                       </button>
@@ -311,17 +264,12 @@ function EditorContent() {
           </div>
         </aside>
 
-        {/* Mobile overlay for left sidebar */}
         {leftSidebarOpen && (
-          <div
-            className="absolute inset-0 bg-black/30 z-10 lg:hidden"
-            onClick={() => setLeftSidebarOpen(false)}
-          />
+          <div className="absolute inset-0 bg-black/30 z-10 lg:hidden" onClick={() => setLeftSidebarOpen(false)} />
         )}
 
         {/* Center - Editor */}
         <main className="flex-1 min-w-0 flex flex-col min-h-0">
-          {/* Formatting Toolbar */}
           <div className="shrink-0 bg-white border-b border-gray-200 px-4 py-2 flex items-center gap-1 overflow-x-auto scrollbar-none">
             <div className="flex items-center gap-0.5 shrink-0">
               <button className="p-2 text-gray-400 hover:bg-gray-100 rounded" title="Bold"><Bold className="w-4 h-4" /></button>
@@ -343,19 +291,21 @@ function EditorContent() {
             <div className="flex items-center gap-0.5 shrink-0">
               <button className="p-2 text-gray-400 hover:bg-gray-100 rounded text-xs font-semibold">Times</button>
               <button className="p-2 text-gray-400 hover:bg-gray-100 rounded text-xs">12pt</button>
-              <button className="p-2 text-gray-400 hover:bg-gray-100 rounded text-xs font-semibold">More</button>
             </div>
           </div>
 
-          {/* Document Canvas */}
           <div className="flex-1 min-w-0 min-h-0 bg-white overflow-hidden">
             <div className="max-w-[210mm] mx-auto p-6 sm:p-12 lg:p-16 border border-gray-200 shadow-md min-h-full">
-              <h2 className="text-center text-base sm:text-lg font-bold uppercase tracking-wide text-gray-900 mb-8">
-                BAB I<br />PENDAHULUAN
-              </h2>
-              <h3 className="text-sm sm:text-base font-bold text-gray-900 mb-4">
-                {activeChapter} {chapters.find(c => c.subchapters.some(s => s.id === activeChapter))?.subchapters.find(s => s.id === activeChapter)?.title}
-              </h3>
+              {activeChapter && (
+                <h2 className="text-center text-base sm:text-lg font-bold uppercase tracking-wide text-gray-900 mb-8">
+                  BAB {toRomanNumeral(activeChapter.chapter_number)}<br />{activeChapter.title}
+                </h2>
+              )}
+              {activeSubchapter && (
+                <h3 className="text-sm sm:text-base font-bold text-gray-900 mb-4">
+                  {activeSubchapter.id} {activeSubchapter.title}
+                </h3>
+              )}
               <textarea
                 value={content}
                 onChange={(e) => handleContentChange(e.target.value)}
@@ -367,22 +317,13 @@ function EditorContent() {
           </div>
         </main>
 
-        {/* Right Sidebar - AI Assistant */}
-        <aside
-          className={`absolute xl:relative inset-y-0 right-0 z-20 w-[340px] bg-white border-l border-gray-200 flex flex-col transform transition-transform duration-200 ease-in-out ${
-            rightSidebarOpen ? "translate-x-0" : "translate-x-full xl:translate-x-0"
-          }`}
-        >
+        {/* Right Sidebar - AI */}
+        <aside className={`absolute xl:relative inset-y-0 right-0 z-20 w-[340px] bg-white border-l border-gray-200 flex flex-col transform transition-transform duration-200 ease-in-out ${rightSidebarOpen ? "translate-x-0" : "translate-x-full xl:translate-x-0"}`}>
           <div className="h-12 px-4 flex items-center justify-between border-b border-gray-100 shrink-0">
             <h2 className="text-xs font-bold uppercase tracking-wider text-gray-500 flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-amber-500" />
-              Asisten AI
+              <Sparkles className="w-4 h-4 text-amber-500" /> Asisten AI
             </h2>
-            <button
-              onClick={() => setRightSidebarOpen(false)}
-              className="xl:hidden p-1 text-gray-400 hover:text-gray-700 rounded"
-              aria-label="Tutup asisten AI"
-            >
+            <button onClick={() => setRightSidebarOpen(false)} className="xl:hidden p-1 text-gray-400 hover:text-gray-700 rounded" aria-label="Tutup asisten AI">
               <X className="w-4 h-4" />
             </button>
           </div>
@@ -420,7 +361,7 @@ function EditorContent() {
                     </button>
                   )}
                 </div>
-                <div className={`p-3 rounded-xl rounded-l-xl text-sm leading-relaxed rounded-lg border ${aiResult.startsWith("Error:") ? "bg-indigo-50 border-indigo-100 text-indigo-600" : "bg-gray-50 border-gray-200 text-gray-600"}`}>
+                <div className={`p-3 rounded-xl text-sm leading-relaxed rounded-lg border ${aiResult.startsWith("Error:") ? "bg-indigo-50 border-indigo-100 text-indigo-600" : "bg-gray-50 border-gray-200 text-gray-600"}`}>
                   {aiResult}
                 </div>
               </div>
@@ -442,12 +383,8 @@ function EditorContent() {
           </div>
         </aside>
 
-        {/* Mobile overlay for right sidebar */}
         {rightSidebarOpen && (
-          <div
-            className="absolute inset-0 bg-black/30 z-10 xl:hidden"
-            onClick={() => setRightSidebarOpen(false)}
-          />
+          <div className="absolute inset-0 bg-black/30 z-10 xl:hidden" onClick={() => setRightSidebarOpen(false)} />
         )}
       </div>
     </div>

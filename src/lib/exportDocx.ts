@@ -15,71 +15,8 @@ import {
   type ISectionOptions,
 } from "docx"
 import { saveAs } from "file-saver"
-
-export interface TypographyConfig {
-  font_family?: string
-  fontFamily?: string
-  body_size?: number
-  bodySize?: number
-  heading_size?: number
-  headingSize?: number
-  line_spacing?: number
-  lineSpacing?: number
-  paragraph_spacing?: number
-  paragraphSpacing?: number
-  bold_headings?: boolean
-  boldHeadings?: boolean
-  italic_foreign?: boolean
-  italicForeign?: boolean
-}
-
-export interface PageSetupConfig {
-  paper_size?: string
-  paperSize?: string
-  margin_top?: number
-  marginTop?: number
-  margin_bottom?: number
-  marginBottom?: number
-  margin_left?: number
-  marginLeft?: number
-  margin_right?: number
-  marginRight?: number
-  first_line_indent?: number
-  firstLineIndent?: number
-}
-
-export interface WritingGuidelineConfig {
-  campus_name?: string
-  campusName?: string
-  typography?: TypographyConfig | null
-  page_setup?: PageSetupConfig | null
-  pageSetup?: PageSetupConfig | null
-}
-
-export interface ExportChapterItem {
-  chapter_number?: number
-  chapterNumber?: number
-  title?: string | null
-  content?: string | null
-}
-
-export interface ExportProjectInput {
-  title?: string | null
-  research_type?: string | null
-  researchType?: string | null
-  student_name?: string | null
-  studentName?: string | null
-  student_nim?: string | null
-  studentNim?: string | null
-  university_name?: string | null
-  universityName?: string | null
-  major?: string | null
-  faculty?: string | null
-  logo_url?: string | null
-  logoUrl?: string | null
-  guideline?: WritingGuidelineConfig | null
-  chapters?: ExportChapterItem[] | null
-}
+import type { Project, Chapter, WritingGuideline } from "./types"
+import { DEFAULT_GUIDELINE, mergeGuideline } from "./format-guidelines"
 
 const CM_TO_TWIP = 567
 
@@ -254,72 +191,49 @@ function buildChapterParagraphs(
 }
 
 function toRomanNumeral(num: number): string {
-  const map: Record<number, string> = {
-    1: "I",
-    2: "II",
-    3: "III",
-    4: "IV",
-    5: "V",
-  }
+  const map: Record<number, string> = { 1: "I", 2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI", 7: "VII", 8: "VIII", 9: "IX", 10: "X" }
   return map[num] || String(num)
 }
 
 export async function exportProjectToDocx(
-  project: ExportProjectInput,
-  chaptersArg?: ExportChapterItem[] | null,
-  guidelineArg?: WritingGuidelineConfig | null
+  project: Project,
+  chaptersArg?: Chapter[] | null,
+  guidelineArg?: WritingGuideline | null
 ): Promise<Blob> {
-  const activeGuideline = guidelineArg ?? project.guideline ?? {}
-  const typo = activeGuideline.typography ?? {}
-  const page = activeGuideline.page_setup ?? activeGuideline.pageSetup ?? {}
-
-  const font = typo.font_family ?? typo.fontFamily ?? "Times New Roman"
-  const bodySizeHalfPt = ptToHalfPt(typo.body_size ?? typo.bodySize ?? 12)
-  const headingSizeHalfPt = ptToHalfPt(
-    typo.heading_size ?? typo.headingSize ?? 14
+  const activeGuideline = mergeGuideline(
+    DEFAULT_GUIDELINE,
+    guidelineArg ?? project.guideline ?? {}
   )
-  const lineSpacing = spacingToLineValue(
-    typo.line_spacing ?? typo.lineSpacing ?? 1.5
-  )
-  const paragraphAfter =
-    ptToHalfPt(typo.paragraph_spacing ?? typo.paragraphSpacing ?? 6) * 10
-  const boldHeading = typo.bold_headings ?? typo.boldHeadings ?? true
+  const typo = activeGuideline.typography
+  const page = activeGuideline.page_setup
+  const numbering = activeGuideline.numbering_rules
 
-  const paperSize = page.paper_size ?? page.paperSize ?? "A4"
-  const isLetter = paperSize === "Letter"
+  const font = typo.font_family
+  const bodySizeHalfPt = ptToHalfPt(typo.body_size)
+  const headingSizeHalfPt = ptToHalfPt(typo.heading_size)
+  const lineSpacing = spacingToLineValue(typo.line_spacing)
+  const paragraphAfter = ptToHalfPt(typo.paragraph_spacing) * 10
+  const boldHeading = typo.bold_headings
+
+  const isLetter = page.paper_size === "Letter"
   const paperWidth = isLetter ? 12240 : 11906
   const paperHeight = isLetter ? 15840 : 16838
 
   const marginSetup = {
-    top: cmToTwip(page.margin_top ?? page.marginTop ?? 4),
-    bottom: cmToTwip(page.margin_bottom ?? page.marginBottom ?? 3),
-    left: cmToTwip(page.margin_left ?? page.marginLeft ?? 4),
-    right: cmToTwip(page.margin_right ?? page.marginRight ?? 3),
+    top: cmToTwip(page.margin_top),
+    bottom: cmToTwip(page.margin_bottom),
+    left: cmToTwip(page.margin_left),
+    right: cmToTwip(page.margin_right),
   }
-  const firstLineTwip = cmToTwip(
-    page.first_line_indent ?? page.firstLineIndent ?? 1.27
-  )
+  const firstLineTwip = cmToTwip(page.first_line_indent)
 
-  const titleText = (project.title || "JUDUL SKRIPSI").toUpperCase()
-  const researchTypeText = (
-    project.research_type ??
-    project.researchType ??
-    "SKRIPSI"
-  ).toUpperCase()
-  const studentNameText = (
-    project.student_name ??
-    project.studentName ??
-    "NAMA MAHASISWA"
-  ).toUpperCase()
-  const studentNimText =
-    project.student_nim ?? project.studentNim ?? "000000000"
-  const majorText = (project.major || "PROGRAM STUDI").toUpperCase()
-  const facultyText = (project.faculty || "FAKULTAS").toUpperCase()
-  const universityText = (
-    project.university_name ??
-    project.universityName ??
-    "UNIVERSITAS"
-  ).toUpperCase()
+  const titleText = project.title.toUpperCase()
+  const researchTypeText = project.research_type.toUpperCase()
+  const studentNameText = project.student_name.toUpperCase()
+  const studentNimText = project.student_nim
+  const majorText = project.major.toUpperCase()
+  const facultyText = project.faculty.toUpperCase()
+  const universityText = project.university_name.toUpperCase()
 
   const coverChildren: Paragraph[] = [
     new Paragraph({
@@ -348,7 +262,7 @@ export async function exportProjectToDocx(
     }),
   ]
 
-  const logo = await fetchLogoBuffer(project.logo_url ?? project.logoUrl)
+  const logo = await fetchLogoBuffer(project.logo_url)
   if (logo) {
     coverChildren.push(
       new Paragraph({
@@ -370,83 +284,49 @@ export async function exportProjectToDocx(
       alignment: AlignmentType.CENTER,
       spacing: { before: 240, after: 80, line: lineSpacing },
       children: [
-        new TextRun({
-          text: "Oleh:",
-          font,
-          size: bodySizeHalfPt,
-        }),
+        new TextRun({ text: "Oleh:", font, size: bodySizeHalfPt }),
       ],
     }),
     new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { after: 60, line: lineSpacing },
       children: [
-        new TextRun({
-          text: studentNameText,
-          font,
-          size: bodySizeHalfPt,
-          bold: true,
-        }),
+        new TextRun({ text: studentNameText, font, size: bodySizeHalfPt, bold: true }),
       ],
     }),
     new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { after: 480, line: lineSpacing },
       children: [
-        new TextRun({
-          text: `NPM/NIM: ${studentNimText}`,
-          font,
-          size: bodySizeHalfPt,
-          bold: true,
-        }),
+        new TextRun({ text: `NPM/NIM: ${studentNimText}`, font, size: bodySizeHalfPt, bold: true }),
       ],
     }),
     new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { before: 360, after: 60, line: lineSpacing },
       children: [
-        new TextRun({
-          text: `PROGRAM STUDI ${majorText}`,
-          font,
-          size: bodySizeHalfPt,
-          bold: true,
-        }),
+        new TextRun({ text: `PROGRAM STUDI ${majorText}`, font, size: bodySizeHalfPt, bold: true }),
       ],
     }),
     new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { after: 60, line: lineSpacing },
       children: [
-        new TextRun({
-          text: `FAKULTAS ${facultyText}`,
-          font,
-          size: bodySizeHalfPt,
-          bold: true,
-        }),
+        new TextRun({ text: `FAKULTAS ${facultyText}`, font, size: bodySizeHalfPt, bold: true }),
       ],
     }),
     new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { after: 60, line: lineSpacing },
       children: [
-        new TextRun({
-          text: universityText,
-          font,
-          size: bodySizeHalfPt,
-          bold: true,
-        }),
+        new TextRun({ text: universityText, font, size: bodySizeHalfPt, bold: true }),
       ],
     }),
     new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { after: 120, line: lineSpacing },
       children: [
-        new TextRun({
-          text: String(new Date().getFullYear()),
-          font,
-          size: bodySizeHalfPt,
-          bold: true,
-        }),
+        new TextRun({ text: String(new Date().getFullYear()), font, size: bodySizeHalfPt, bold: true }),
       ],
     })
   )
@@ -462,6 +342,11 @@ export async function exportProjectToDocx(
     children: coverChildren,
   }
 
+  // Front matter: lower roman, bottom center
+  const frontMatterFormat = numbering.front_matter_format === "lower_roman"
+    ? NumberFormat.LOWER_ROMAN
+    : NumberFormat.DECIMAL
+
   const frontMatterSection: ISectionOptions = {
     properties: {
       type: SectionType.NEXT_PAGE,
@@ -470,7 +355,7 @@ export async function exportProjectToDocx(
         margin: marginSetup,
         pageNumbers: {
           start: 1,
-          formatType: NumberFormat.LOWER_ROMAN,
+          formatType: frontMatterFormat,
         },
       },
     },
@@ -480,11 +365,7 @@ export async function exportProjectToDocx(
           new Paragraph({
             alignment: AlignmentType.CENTER,
             children: [
-              new TextRun({
-                font,
-                size: bodySizeHalfPt,
-                children: [PageNumber.CURRENT],
-              }),
+              new TextRun({ font, size: bodySizeHalfPt, children: [PageNumber.CURRENT] }),
             ],
           }),
         ],
@@ -495,29 +376,16 @@ export async function exportProjectToDocx(
         alignment: AlignmentType.CENTER,
         spacing: { after: 240, line: lineSpacing },
         children: [
-          new TextRun({
-            text: "DAFTAR ISI",
-            font,
-            size: headingSizeHalfPt,
-            bold: true,
-          }),
+          new TextRun({ text: "DAFTAR ISI", font, size: headingSizeHalfPt, bold: true }),
         ],
       }),
-      new TableOfContents("Daftar Isi", {
-        hyperlink: true,
-        headingStyleRange: "1-4",
-      }),
+      new TableOfContents("Daftar Isi", { hyperlink: true, headingStyleRange: "1-4" }),
       new Paragraph({
         pageBreakBefore: true,
         alignment: AlignmentType.CENTER,
         spacing: { after: 240, line: lineSpacing },
         children: [
-          new TextRun({
-            text: "DAFTAR TABEL",
-            font,
-            size: headingSizeHalfPt,
-            bold: true,
-          }),
+          new TextRun({ text: "DAFTAR TABEL", font, size: headingSizeHalfPt, bold: true }),
         ],
       }),
       new Paragraph({
@@ -537,12 +405,7 @@ export async function exportProjectToDocx(
         alignment: AlignmentType.CENTER,
         spacing: { after: 240, line: lineSpacing },
         children: [
-          new TextRun({
-            text: "DAFTAR GAMBAR",
-            font,
-            size: headingSizeHalfPt,
-            bold: true,
-          }),
+          new TextRun({ text: "DAFTAR GAMBAR", font, size: headingSizeHalfPt, bold: true }),
         ],
       }),
       new Paragraph({
@@ -561,98 +424,92 @@ export async function exportProjectToDocx(
   }
 
   const rawChapters = chaptersArg ?? project.chapters ?? []
-  const sortedChapters = [...rawChapters].sort(
-    (a, b) =>
-      (a.chapter_number ?? a.chapterNumber ?? 0) -
-      (b.chapter_number ?? b.chapterNumber ?? 0)
-  )
+  const sortedChapters = [...rawChapters].sort((a, b) => a.chapter_number - b.chapter_number)
 
-  const chapterSections: ISectionOptions[] = sortedChapters.map(
-    (chapter, index) => {
-      const chNum = chapter.chapter_number ?? chapter.chapterNumber ?? index + 1
-      const roman = toRomanNumeral(chNum)
-      const chTitle = (chapter.title || `BAB ${roman}`).toUpperCase()
+  // Body: decimal, first page bottom center, rest top right
+  const bodyFormat = numbering.body_format === "decimal"
+    ? NumberFormat.DECIMAL
+    : NumberFormat.LOWER_ROMAN
 
-      const headerParagraph = new Paragraph({
-        heading: HeadingLevel.HEADING_1,
-        alignment: AlignmentType.CENTER,
-        spacing: { after: 240, line: lineSpacing },
-        children: [
-          new TextRun({
-            text: `BAB ${roman} ${chTitle}`,
-            font,
-            size: headingSizeHalfPt,
-            bold: boldHeading,
-          }),
-        ],
-      })
+  const chapterSections: ISectionOptions[] = sortedChapters.map((chapter, index) => {
+    const roman = toRomanNumeral(chapter.chapter_number)
+    const chTitle = chapter.title.toUpperCase()
 
-      const bodyParagraphs = buildChapterParagraphs(
-        chapter.content || "",
-        font,
-        bodySizeHalfPt,
-        lineSpacing,
-        paragraphAfter,
-        firstLineTwip,
-        boldHeading
-      )
+    const headerParagraph = new Paragraph({
+      heading: HeadingLevel.HEADING_1,
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 240, line: lineSpacing },
+      children: [
+        new TextRun({
+          text: `BAB ${roman} ${chTitle}`,
+          font,
+          size: headingSizeHalfPt,
+          bold: boldHeading,
+        }),
+      ],
+    })
 
-      return {
-        properties: {
-          type: SectionType.NEXT_PAGE,
-          titlePage: true,
-          page: {
-            size: { width: paperWidth, height: paperHeight },
-            margin: marginSetup,
-            pageNumbers: {
-              start: index === 0 ? 1 : undefined,
-              formatType: NumberFormat.DECIMAL,
-            },
+    const bodyParagraphs = buildChapterParagraphs(
+      chapter.content,
+      font,
+      bodySizeHalfPt,
+      lineSpacing,
+      paragraphAfter,
+      firstLineTwip,
+      boldHeading
+    )
+
+    // First page of chapter: bottom center footer, no header
+    const firstFooter = new Footer({
+      children: [
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          children: [
+            new TextRun({ font, size: bodySizeHalfPt, children: [PageNumber.CURRENT] }),
+          ],
+        }),
+      ],
+    })
+
+    // Subsequent pages: top right header, no footer
+    const defaultHeader = new Header({
+      children: [
+        new Paragraph({
+          alignment: AlignmentType.RIGHT,
+          children: [
+            new TextRun({ font, size: bodySizeHalfPt, children: [PageNumber.CURRENT] }),
+          ],
+        }),
+      ],
+    })
+
+    return {
+      properties: {
+        type: SectionType.NEXT_PAGE,
+        titlePage: true,
+        page: {
+          size: { width: paperWidth, height: paperHeight },
+          margin: marginSetup,
+          pageNumbers: {
+            start: index === 0 ? 1 : undefined,
+            formatType: bodyFormat,
           },
         },
-        headers: {
-          first: new Header({ children: [] }),
-          default: new Header({
-            children: [
-              new Paragraph({
-                alignment: AlignmentType.RIGHT,
-                children: [
-                  new TextRun({
-                    font,
-                    size: bodySizeHalfPt,
-                    children: [PageNumber.CURRENT],
-                  }),
-                ],
-              }),
-            ],
-          }),
-        },
-        footers: {
-          first: new Footer({
-            children: [
-              new Paragraph({
-                alignment: AlignmentType.CENTER,
-                children: [
-                  new TextRun({
-                    font,
-                    size: bodySizeHalfPt,
-                    children: [PageNumber.CURRENT],
-                  }),
-                ],
-              }),
-            ],
-          }),
-          default: new Footer({ children: [] }),
-        },
-        children: [headerParagraph, ...bodyParagraphs],
-      }
+      },
+      headers: {
+        first: new Header({ children: [] }),
+        default: defaultHeader,
+      },
+      footers: {
+        first: firstFooter,
+        default: new Footer({ children: [] }),
+      },
+      children: [headerParagraph, ...bodyParagraphs],
     }
-  )
+  })
 
   const doc = new Document({
-    features: {
-      updateFields: true,
-    },
+    features: { updateFields: true },
     sections: [coverSection, frontMatterSection, ...chapterSections],
   })
 
@@ -665,6 +522,4 @@ export async function exportProjectToDocx(
   return blob
 }
 
-export const exportDocx = exportProjectToDocx
-export const generateDocx = exportProjectToDocx
 export default exportProjectToDocx
