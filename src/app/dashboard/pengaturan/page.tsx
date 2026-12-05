@@ -5,9 +5,10 @@ import {
   User, Key, BookOpen, Shield, Plus, Trash2, ArrowUp, ArrowDown,
   Loader2, Check, AlertCircle, PlugZap, Save,
 } from "lucide-react";
+import { WritingPreferencesTab } from "@/components/settings/WritingPreferences";
 import { createClient, authFetch } from "@/lib/supabase";
 import {
-  CITATION_STYLES, PROVIDER_PRESETS,
+  PROVIDER_PRESETS,
   type ApiProvider, type ProviderModel, type AccountSettings,
 } from "@/lib/account";
 
@@ -413,31 +414,7 @@ export default function SettingsPage() {
             </section>
           )}
 
-          {activeTab === "preferensi" && (
-            <section className="space-y-6">
-              <div>
-                <h2 className="text-lg font-semibold text-ink">Preferensi Penulisan</h2>
-                <p className="mt-1 text-sm text-muted">Gaya sitasi bawaan otomatis terpilih saat membuat proyek baru.</p>
-              </div>
-              <div className="max-w-sm">
-                <label htmlFor="citation_style" className={labelCls}>Gaya sitasi bawaan</label>
-                <select
-                  id="citation_style"
-                  className={inputCls}
-                  value={profile.citation_style}
-                  onChange={(e) => setProfile({ ...profile, citation_style: e.target.value })}
-                >
-                  {CITATION_STYLES.map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
-              </div>
-              <button onClick={saveProfile} disabled={saving} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-ink px-5 text-sm font-semibold text-white hover:bg-accent disabled:opacity-50">
-                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                Simpan preferensi
-              </button>
-            </section>
-          )}
+          {activeTab === "preferensi" && <WritingPreferencesTab />}
 
           {activeTab === "keamanan" && (
             <section className="space-y-6">
