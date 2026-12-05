@@ -22,7 +22,7 @@ Pedoman Penulisan: ${JSON.stringify(guideline || {})}
 Hindari tanda pisah panjang (em dash —). Gunakan bahasa alami tanpa klise berlebihan.`;
 
     const response = await ai.models.generateContent({
-      model: "gemini-1.5-pro",
+      model: "gemini-3.5-flash-lite",
       contents: systemInstruction,
     });
 

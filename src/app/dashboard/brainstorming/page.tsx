@@ -88,12 +88,8 @@ export default function BrainstormingPage() {
             onChange={(e) => setWorkType(e.target.value)}
             className="flex-1 px-4 py-3 rounded-xl border border-gray-200 bg-white focus:ring-indigo-500 focus:border-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
           >
-            <option value="Skripsi">Skripsi</option>
-            <option value="Tesis">Tesis</option>
-            <option value="Disertasi">Disertasi</option>
-            <option value="Artikel Sinta">Artikel Sinta</option>
-            <option value="Artikel Scopus">Artikel Scopus</option>
-            <option value="Review Literatur SLR">Review Literatur (SLR)</option>
+            <option value="Skripsi">Skripsi (S1)</option>
+            <option value="Artikel Ilmiah">Ubah Skripsi ke Artikel</option>
           </select>
           <select
             value={method}
