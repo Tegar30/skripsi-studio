@@ -1,12 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getAiClient, AI_MODEL, getMethodProfile } from "@/lib/ai-client";
+import { runAiGeneration, getMethodProfile } from "@/lib/ai-client";
 import { getRouteAuth } from "@/lib/supabase";
 import { cleanText, isUuid } from "@/lib/server-validation";
 import { getChapterRules } from "@/lib/academic/chapter-rules";
 import { buildPrompt } from "@/lib/academic/prompt-builder";
 import { retrieveReferences } from "@/lib/academic/reference-retriever";
 import { validateOutput } from "@/lib/academic/output-validator";
-import type { Project, WritingGuideline } from "@/lib/types";
+import { shouldUseOpenAlexOnly, searchOpenAlex } from "@/lib/academic/source-search";
+import type { Project } from "@/lib/types";
 
 function rulesToResolved(rules: ReturnType<typeof getChapterRules>) {
   return rules.map((rule) => ({
@@ -35,7 +36,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Kolom wajib diisi" }, { status: 400 });
     }
 
-    // Load project data for context
     let project: Project | null = null;
     if (isUuid(projectId)) {
       const { data } = await supabase
@@ -46,10 +46,19 @@ export async function POST(request: NextRequest) {
       project = data;
     }
 
-    const methodProfile = getMethodProfile(project?.method || body?.method);
-    const chapterNumber = parseInt(chapterTitle.match(/\d+/)?.[0] || "1");
+    // Resolve provider type for source search
+    const { data: activeProv } = await supabase
+      .from("user_api_providers")
+      .select("provider_type")
+      .eq("user_id", user.id)
+      .eq("is_active", true)
+      .order("priority", { ascending: true })
+      .limit(1)
+      .maybeSingle();
     
-    // Load references from DB
+    const providerType = activeProv?.provider_type || "gemini";
+
+    // References retrieval
     let dbRefs: any[] = [];
     if (project) {
       const { data } = await supabase
@@ -68,6 +77,18 @@ export async function POST(request: NextRequest) {
       minYear,
     });
 
+    // Handle source search if openai_compatible
+    let externalContext = "";
+    if (shouldUseOpenAlexOnly(providerType)) {
+      const openAlex = await searchOpenAlex(`${chapterTitle} ${subchapterTitle} ${promptText}`, { limit: 3 });
+      if (openAlex.length > 0) {
+        externalContext = "\n\nReferensi Tambahan (OpenAlex):\n" + openAlex.map((r) => `- ${r.title} (${r.year})`).join("\n");
+      }
+    }
+
+    const methodProfile = getMethodProfile(project?.method || body?.method);
+    const chapterNumber = parseInt(chapterTitle.match(/\d+/)?.[0] || "1");
+
     const chapterRules = rulesToResolved(getChapterRules({
       chapterNumber,
       subchapterTitle,
@@ -80,7 +101,7 @@ export async function POST(request: NextRequest) {
       chapterNumber,
       chapterTitle,
       subchapterTitle,
-      prompt: promptText,
+      prompt: promptText + externalContext,
       action: "generate_content",
       method: methodProfile,
       hasData: Boolean(project?.initial_data_text || project?.initial_data_file_url),
@@ -88,14 +109,14 @@ export async function POST(request: NextRequest) {
       rules: chapterRules,
     });
 
-    const response = await getAiClient().models.generateContent({
-      model: AI_MODEL,
-      contents: `${bundle.systemInstruction}\n\n${bundle.userPrompt}`,
+    const result = await runAiGeneration({
+      supabase,
+      userId: user.id,
+      prompt: `${bundle.systemInstruction}\n\n${bundle.userPrompt}`,
     });
 
-    const rawText = response.text || "";
     const validated = validateOutput({
-      text: rawText,
+      text: result.text,
       usedReferences: selectedRefs,
       minYear,
     });
@@ -103,10 +124,12 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ 
       text: validated.cleanedText,
       warnings: validated.warnings,
-      stats: validated.stats
+      stats: validated.stats,
+      activeProvider: result.activeProvider,
+      usedModel: result.usedModel,
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error("AI Generate error:", error);
-    return NextResponse.json({ error: "Gagal menghasilkan teks akademik" }, { status: 502 });
+    return NextResponse.json({ error: error?.message || "Gagal menghasilkan teks akademik" }, { status: 502 });
   }
 }

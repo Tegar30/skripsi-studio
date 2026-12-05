@@ -162,6 +162,28 @@ function NewProjectForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Prefill profil akademik + gaya sitasi dari /api/account/settings.
+  useEffect(() => {
+    const loadDefaults = async () => {
+      try {
+        const res = await authFetch("/api/account/settings");
+        if (res.ok) {
+          const data = await res.json();
+          if (data.settings) {
+            const s = data.settings;
+            if (s.full_name) setStudentName((prev) => prev || s.full_name);
+            if (s.nim) setStudentNim((prev) => prev || s.nim);
+            if (s.university_name) setUniversityName((prev) => prev || s.university_name);
+            if (s.faculty) setFaculty((prev) => prev || s.faculty);
+            if (s.major) setMajor((prev) => prev || s.major);
+            if (s.citation_style) setCitationStyle(s.citation_style);
+          }
+        }
+      } catch { /* abaikan, gunakan nilai default */ }
+    };
+    loadDefaults();
+  }, []);
+
   const flash = (msg: string) => { setNotice(msg); setTimeout(() => setNotice(""), 4000); };
 
   // --- File helpers ---

@@ -1,5 +1,46 @@
 create extension if not exists "pgcrypto";
 
+create table if not exists public.user_account_settings (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  full_name text not null default '',
+  nim text not null default '',
+  university_name text not null default '',
+  faculty text not null default '',
+  major text not null default '',
+  citation_style text not null default 'APA 7th',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.user_api_providers (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  label text not null,
+  provider_type text not null check (provider_type in ('gemini', 'openai_compatible')),
+  preset text,
+  base_url text,
+  api_key text not null,
+  models jsonb not null default '[]'::jsonb,
+  is_active boolean not null default true,
+  priority integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists user_api_providers_user_idx
+  on public.user_api_providers (user_id, priority);
+
+alter table public.user_account_settings enable row level security;
+alter table public.user_api_providers enable row level security;
+
+drop policy if exists "account_settings_own" on public.user_account_settings;
+create policy "account_settings_own" on public.user_account_settings
+for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists "api_providers_own" on public.user_api_providers;
+create policy "api_providers_own" on public.user_api_providers
+for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
 create table if not exists public.writing_guidelines (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references auth.users(id) on delete cascade,

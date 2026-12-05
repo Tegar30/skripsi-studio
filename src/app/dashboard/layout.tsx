@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BookOpen, PenLine, Plus } from "lucide-react";
 import DashboardNav from "@/components/DashboardNav";
+import AccountMenu from "@/components/AccountMenu";
 
 export default function DashboardLayout({
   children,
@@ -26,6 +27,8 @@ export default function DashboardLayout({
             <span className="hidden min-[380px]:inline">Proyek baru</span>
             <span className="min-[380px]:hidden">Baru</span>
           </Link>
+
+          <AccountMenu />
         </div>
       </header>
 
