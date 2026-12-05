@@ -7,11 +7,28 @@ import {
   ArrowLeft, Download, Save, Sparkles, Menu, X, ChevronDown,
   Plus, FileText, BookOpen, Settings, Loader2, Check, Clock,
   Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight,
-  List, ListOrdered,
+  List, ListOrdered, Upload, Trash2,
 } from "lucide-react";
-import { loadProject, saveProject, loadChapterContent, saveChapterContent, getDefaultChapters, toRomanNumeral } from "@/lib/project-store";
+import { loadProject, saveProject, loadChapterContent, saveChapterContent, getDefaultChapters, toRomanNumeral, mergeChapterContent, extractSubchapterContent } from "@/lib/project-store";
 import { exportProjectToDocx } from "@/lib/exportDocx";
+import { createClient } from "@/lib/supabase";
 import type { Project, Chapter } from "@/lib/types";
+
+type ReferenceItem = {
+  id: string;
+  file_url: string;
+  metadata: {
+    title?: string;
+    authors?: string[];
+    year?: number;
+    sourceType?: string;
+    fileName?: string;
+  };
+  is_verified: boolean;
+  created_at: string;
+};
+
+type ReferenceSourceType = "journal" | "book" | "regulation" | "web";
 
 function EditorContent() {
   const params = useParams();
@@ -31,17 +48,35 @@ function EditorContent() {
   const [aiResult, setAiResult] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ bab1: true });
   const [exporting, setExporting] = useState(false);
+  const [references, setReferences] = useState<ReferenceItem[]>([]);
+  const [referenceBusy, setReferenceBusy] = useState(false);
+  const [referenceError, setReferenceError] = useState("");
+  const [referenceType, setReferenceType] = useState<ReferenceSourceType>("journal");
+
+  const refreshReferences = async () => {
+    try {
+      const res = await fetch(`/api/references?projectId=${encodeURIComponent(projectId)}`);
+      const data = await res.json();
+      if (!res.ok) return [];
+      const list = (data.references || []) as ReferenceItem[];
+      setReferences(list);
+      return list;
+    } catch {
+      return [];
+    }
+  };
 
   useEffect(() => {
     async function init() {
       setLoading(true);
-      const proj = await loadProject(projectId);
+      const [proj] = await Promise.all([loadProject(projectId), refreshReferences()]);
       if (proj) {
         setProject(proj);
         if (proj.chapters && proj.chapters.length > 0) setChapters(proj.chapters);
       }
       const savedContent = await loadChapterContent(projectId, "1.1");
-      setContent(savedContent);
+      const initialChapter = proj?.chapters?.find((ch) => ch.subchapters.some((s) => s.id === "1.1"));
+      setContent(savedContent || (initialChapter ? extractSubchapterContent(initialChapter, "1.1") : ""));
       setLoading(false);
     }
     init();
@@ -52,14 +87,17 @@ function EditorContent() {
 
   const handleSave = async () => {
     await saveChapterContent(projectId, activeChapterId, content);
-    if (project) {
+    if (project && activeChapter) {
+      const localContents: Record<string, string> = {};
+      await Promise.all(
+        activeChapter.subchapters.map(async (sub) => {
+          localContents[sub.id] = await loadChapterContent(projectId, sub.id);
+        })
+      );
+
       const updatedChapters = chapters.map((ch) => {
-        if (ch.id === activeChapter?.id) {
-          const merged = ch.subchapters.map((sub) => {
-            const c = sub.id === activeChapterId ? content : "";
-            return `### ${sub.title}\n${c}`;
-          }).join("\n\n");
-          return { ...ch, content: merged };
+        if (ch.id === activeChapter.id) {
+          return { ...ch, content: mergeChapterContent(ch, activeChapterId, content, localContents) };
         }
         return ch;
       });
@@ -116,6 +154,79 @@ function EditorContent() {
       console.error(err);
       setAiResult("Error: Tidak dapat terhubung ke layanan AI.");
     } finally { setAiLoading(false); }
+  };
+
+  const handleReferenceUpload = async (file?: File) => {
+    if (!file) return;
+    setReferenceBusy(true);
+    setReferenceError("");
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const extractRes = await fetch("/api/references/extract", { method: "POST", body: fd });
+      const extracted = await extractRes.json();
+      const extractedText = String(extracted.extractedText || "");
+      if (!extractRes.ok || !extractedText) {
+        throw new Error(extracted.error || "Gagal mengekstrak referensi");
+      }
+
+      const suggested = extracted.suggestedMetadata ?? {};
+      const supabase = createClient();
+      const { data: auth } = await supabase.auth.getUser();
+      let fileUrl: string | undefined;
+      if (auth.user) {
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, "-");
+        const path = `${auth.user.id}/${projectId}/${crypto.randomUUID()}-${safeName}`;
+        const { error } = await supabase.storage.from("reference-docs").upload(path, file, {
+          contentType: file.type,
+          upsert: false,
+        });
+        if (!error) fileUrl = path;
+      }
+
+      const res = await fetch("/api/references", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId,
+          fileUrl,
+          extractedText,
+          metadata: {
+            title: String(suggested.title || file.name.replace(/\.[^.]+$/, "")).slice(0, 300),
+            authors: Array.isArray(suggested.authors) ? suggested.authors.map(String).slice(0, 20) : [],
+            year: typeof suggested.year === "number" ? suggested.year : new Date().getFullYear(),
+            sourceType: referenceType,
+            fileName: file.name,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Gagal menyimpan referensi");
+      await refreshReferences();
+    } catch (error) {
+      setReferenceError((error as Error).message);
+    } finally {
+      setReferenceBusy(false);
+    }
+  };
+
+  const handleReferenceDelete = async (id: string) => {
+    if (!confirm("Hapus referensi ini?")) return;
+    setReferenceBusy(true);
+    setReferenceError("");
+    try {
+      const res = await fetch(
+        `/api/references?id=${encodeURIComponent(id)}&projectId=${encodeURIComponent(projectId)}`,
+        { method: "DELETE" }
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Gagal menghapus referensi");
+      await refreshReferences();
+    } catch (error) {
+      setReferenceError((error as Error).message);
+    } finally {
+      setReferenceBusy(false);
+    }
   };
 
   const insertAiResult = () => {
@@ -297,6 +408,69 @@ function EditorContent() {
             <div className="rounded-lg bg-accent-soft p-4">
               <h3 className="text-sm font-semibold text-ink">Tulis dengan AI</h3>
               <p className="mt-1 text-xs leading-5 text-muted">Instruksikan AI untuk menghasilkan teks akademik sesuai pedoman kampus Anda.</p>
+            </div>
+
+            <div className="space-y-2 border-t border-line pt-4">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-semibold text-muted">Referensi terverifikasi</h4>
+                <span className="text-xs tabular-nums text-muted">{references.length}</span>
+              </div>
+              <select
+                aria-label="Tipe sumber referensi"
+                value={referenceType}
+                onChange={(e) => setReferenceType(e.target.value as ReferenceSourceType)}
+                className="min-h-9 w-full rounded-md border border-line bg-paper px-2 text-xs text-ink focus:border-accent focus:outline-none"
+              >
+                <option value="journal">Jurnal</option>
+                <option value="book">Buku</option>
+                <option value="regulation">Peraturan</option>
+                <option value="web">Web</option>
+              </select>
+              <label className="flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-line bg-paper px-3 text-xs font-semibold text-muted hover:border-accent hover:text-accent">
+                {referenceBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+                Unggah PDF/DOCX
+                <input
+                  type="file"
+                  accept=".pdf,.docx"
+                  className="sr-only"
+                  disabled={referenceBusy}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    handleReferenceUpload(file);
+                  }}
+                />
+              </label>
+              {referenceError ? (
+                <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-2.5 py-2 text-xs leading-5 text-red-800">
+                  {referenceError}
+                </p>
+              ) : null}
+              {references.length > 0 ? (
+                <ul className="space-y-1.5">
+                  {references.map((ref) => (
+                    <li key={ref.id} className="flex items-start gap-2 rounded-md bg-canvas px-2.5 py-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-medium text-ink">{ref.metadata?.title || "Tanpa judul"}</p>
+                        <p className="text-[11px] text-muted">
+                          {[ref.metadata?.authors?.[0], ref.metadata?.year, ref.metadata?.sourceType].filter(Boolean).join(" · ") || "Metadata minim"}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleReferenceDelete(ref.id)}
+                        disabled={referenceBusy}
+                        aria-label={`Hapus referensi ${ref.metadata?.title || ref.id}`}
+                        className="shrink-0 rounded p-1 text-muted hover:bg-red-50 hover:text-red-700 disabled:opacity-40"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs leading-5 text-muted">Belum ada referensi tersimpan. AI akan memakai penanda butuh referensi.</p>
+              )}
             </div>
             <div className="space-y-2">
               <label htmlFor="ai-prompt" className="block text-xs font-semibold text-muted">Instruksi penulisan</label>

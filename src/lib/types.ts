@@ -20,6 +20,7 @@ export interface TypographyConfig {
   heading_size: number;
   line_spacing: number;
   paragraph_spacing: number;
+  text_align?: "left" | "center" | "right" | "justify";
   bold_headings: boolean;
   italic_foreign: boolean;
 }

@@ -1,6 +1,6 @@
 import { createClient } from "./supabase";
-import type { Project, Chapter, SubChapter } from "./types";
-import { DEFAULT_GUIDELINE } from "./format-guidelines";
+import type { Project, Chapter, SubChapter, WritingGuideline } from "./types";
+import { DEFAULT_GUIDELINE, mergeGuideline } from "./format-guidelines";
 
 const LS_PROJECTS_KEY = "skripsi_projects";
 const LS_PROJECT_PREFIX = "project_";
@@ -77,10 +77,23 @@ async function getSupabaseProject(id: string): Promise<Project | null> {
     is_locked: (c.is_locked as boolean) || false,
   }));
 
+  let guideline = DEFAULT_GUIDELINE;
+  if (row.guideline_id) {
+    const { data: guidelineRow } = await supabase
+      .from("writing_guidelines")
+      .select("id,campus_name,is_public_template,typography,page_setup,numbering_rules,chapter_templates")
+      .eq("id", row.guideline_id as string)
+      .maybeSingle();
+
+    if (guidelineRow) {
+      guideline = mergeGuideline(DEFAULT_GUIDELINE, guidelineRow as Partial<WritingGuideline>);
+    }
+  }
+
   return {
     ...row,
     chapters,
-    guideline: DEFAULT_GUIDELINE,
+    guideline,
   } as Project;
 }
 
@@ -138,6 +151,54 @@ export async function loadChapterContent(projectId: string, chapterId: string): 
 
 export async function saveChapterContent(projectId: string, chapterId: string, content: string): Promise<void> {
   setLocalChapterContent(projectId, chapterId, content);
+}
+
+function parseChapterSections(content: string): Map<string, string> {
+  const sections = new Map<string, string>();
+  let title: string | null = null;
+  let lines: string[] = [];
+
+  const flush = () => {
+    if (title) sections.set(title.trim(), lines.join("\n").trim());
+    lines = [];
+  };
+
+  for (const line of content.split(/\r?\n/)) {
+    const heading = line.match(/^###\s+(.+?)\s*$/);
+    if (heading) {
+      flush();
+      title = heading[1];
+    } else if (title) {
+      lines.push(line);
+    }
+  }
+  flush();
+  return sections;
+}
+
+export function extractSubchapterContent(chapter: Chapter, subchapterId: string): string {
+  const sub = chapter.subchapters.find((s) => s.id === subchapterId);
+  if (!sub) return "";
+  const sections = parseChapterSections(chapter.content);
+  return sections.get(sub.title) ?? sections.get(`${sub.id} ${sub.title}`) ?? sections.get(sub.id) ?? "";
+}
+
+export function mergeChapterContent(
+  chapter: Chapter,
+  activeSubchapterId: string,
+  activeContent: string,
+  localContents: Record<string, string>
+): string {
+  const stored = parseChapterSections(chapter.content);
+
+  return chapter.subchapters
+    .map((sub) => {
+      const local = localContents[sub.id];
+      const fallback = stored.get(sub.title) ?? stored.get(`${sub.id} ${sub.title}`) ?? stored.get(sub.id) ?? "";
+      const content = sub.id === activeSubchapterId ? activeContent : local && local.trim() ? local : fallback;
+      return `### ${sub.title}\n${content}`;
+    })
+    .join("\n\n");
 }
 
 export function getDefaultChapters(): Chapter[] {

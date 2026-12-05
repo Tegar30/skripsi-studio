@@ -6,6 +6,7 @@ export const DEFAULT_TYPOGRAPHY: TypographyConfig = {
   heading_size: 14,
   line_spacing: 1.5,
   paragraph_spacing: 6,
+  text_align: "justify",
   bold_headings: true,
   italic_foreign: true,
 };

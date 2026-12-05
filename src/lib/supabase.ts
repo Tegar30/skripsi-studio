@@ -23,6 +23,12 @@ export function createClient(request?: NextRequest, response?: NextResponse) {
   return createBrowserClient(supabaseUrl, supabaseAnonKey);
 }
 
+export async function getRouteAuth(request: NextRequest) {
+  const supabase = createClient(request);
+  const { data } = await supabase.auth.getUser();
+  return { supabase, user: data.user };
+}
+
 export async function signIn(email: string, password: string) {
   const supabase = createBrowserClient(supabaseUrl, supabaseAnonKey);
   return supabase.auth.signInWithPassword({ email, password });

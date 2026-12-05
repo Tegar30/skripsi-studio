@@ -1,12 +1,22 @@
-import { NextResponse } from "next/server";
-import { GoogleGenAI } from "@google/genai";
+import { NextResponse, type NextRequest } from "next/server";
+import { AI_MODEL, getAiClient } from "@/lib/ai-client";
+import { getRouteAuth } from "@/lib/supabase";
+import { cleanText } from "@/lib/server-validation";
 
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY!;
-const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
-
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
-    const { topic, language, field, location } = await request.json();
+    const { user } = await getRouteAuth(request);
+    if (!user) {
+      return NextResponse.json({ error: "Sesi login tidak ditemukan" }, { status: 401 });
+    }
+
+    const body = await request.json();
+    const topic = cleanText(body?.topic, 4000);
+    const field = cleanText(body?.field, 200);
+    const location = cleanText(body?.location, 200);
+    const language = cleanText(body?.language, 50) || "Indonesia";
+    const workType = cleanText(body?.workType, 100) || "Skripsi";
+    const method = cleanText(body?.method, 100);
 
     if (!topic || !field) {
       return NextResponse.json(
@@ -15,10 +25,10 @@ export async function POST(request: Request) {
       );
     }
 
-    const prompt = `Buat 10 judul akademik untuk skripsi dengan topik "${topic}", bidang "${field}", lokasi "${location || "-"}", bahasa "${language || "Indonesia"}". Gunakan format daftar 1-10 tanpa pengantar.`;
+    const prompt = `Buat 10 judul akademik untuk ${workType} dengan topik "${topic}", bidang "${field}", lokasi "${location || "-"}", bahasa "${language}", metode "${method || "-"}". Gunakan format daftar 1-10 tanpa pengantar.`;
 
-    const response = await ai.models.generateContent({
-      model: "gemini-3.5-flash-lite",
+    const response = await getAiClient().models.generateContent({
+      model: AI_MODEL,
       contents: prompt,
     });
 

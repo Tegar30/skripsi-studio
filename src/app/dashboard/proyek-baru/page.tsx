@@ -13,7 +13,15 @@ import { createClient } from "@/lib/supabase";
 // --- Types ---
 type SubChapter = { id: string; title: string };
 type Chapter = { id: string; title: string; subChapters: SubChapter[] };
-type RefFile = { name: string; size: number };
+type UploadInfo = { name: string; size: number };
+type ReferenceMetadata = {
+  title: string;
+  authors: string[];
+  year: number | null;
+  sourceType: "journal" | "book" | "regulation" | "web";
+  fileName: string;
+};
+type RefFile = UploadInfo & { file: File; extractedText: string; metadata: ReferenceMetadata };
 type StageKey = "pra_proposal" | "proposal" | "full";
 
 const STAGES: { id: StageKey; label: string; desc: string }[] = [
@@ -36,6 +44,53 @@ const DEFAULT_CHAPTERS: Chapter[] = [
   { id: "5", title: "BAB V: PENUTUP", subChapters: [{ id: "5.1", title: "Kesimpulan" }, { id: "5.2", title: "Saran" }] },
 ];
 const freshChapters = () => JSON.parse(JSON.stringify(DEFAULT_CHAPTERS)) as Chapter[];
+
+function buildChapterTemplates(chapters: Chapter[]) {
+  return Object.fromEntries(
+    chapters.map((chapter, index) => [
+      String(index + 1),
+      {
+        title: chapter.title,
+        subchapters: chapter.subChapters.map((sub) => `${sub.id} ${sub.title}`.trim()),
+      },
+    ])
+  );
+}
+
+async function saveReferenceToDb(
+  supabase: ReturnType<typeof createClient>,
+  userId: string,
+  projectId: string,
+  ref: RefFile
+): Promise<boolean> {
+  let fileUrl: string | undefined;
+  try {
+    const safeName = ref.file.name.replace(/[^a-zA-Z0-9._-]+/g, "-");
+    const path = `${userId}/${projectId}/${crypto.randomUUID()}-${safeName}`;
+    const { error } = await supabase.storage.from("reference-docs").upload(path, ref.file, {
+      contentType: ref.file.type,
+      upsert: false,
+    });
+    if (!error) fileUrl = path;
+  } catch {
+    fileUrl = undefined;
+  }
+
+  const res = await fetch("/api/references", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      projectId,
+      fileUrl,
+      extractedText: ref.extractedText,
+      metadata: {
+        ...ref.metadata,
+        year: ref.metadata.year ?? new Date().getFullYear(),
+      },
+    }),
+  });
+  return res.ok;
+}
 
 // --- Shared UI (module scope agar tidak dibuat ulang saat render) ---
 const labelCls = "block text-xs text-gray-400 font-medium";
@@ -83,7 +138,7 @@ function NewProjectForm() {
   const [customChapter, setCustomChapter] = useState(false);
   const [guidelineText, setGuidelineText] = useState("");
   const [initialDataText, setInitialDataText] = useState("");
-  const [initialDataFile, setInitialDataFile] = useState<RefFile | null>(null);
+  const [initialDataFile, setInitialDataFile] = useState<UploadInfo | null>(null);
   const [refFiles, setRefFiles] = useState<RefFile[]>([]);
 
   // --- UI State ---
@@ -126,13 +181,14 @@ function NewProjectForm() {
     try { setCampusLogo(await readFile(f, 2)); } catch (e) { flash((e as Error).message); }
   };
 
-  const extractFile = async (f: File) => {
+  const extractFile = async (f: File): Promise<{ extractedText: string; suggestedMetadata?: Partial<ReferenceMetadata> }> => {
     const fd = new FormData();
     fd.append("file", f);
     const res = await fetch("/api/references/extract", { method: "POST", body: fd });
     const json = await res.json();
-    if (!res.ok) throw new Error(json.error || "Gagal mengekstrak file");
-    return json.extractedText as string;
+    const extractedText = String(json.extractedText || "");
+    if (!res.ok || !extractedText) throw new Error(json.error || "Gagal mengekstrak file");
+    return { extractedText, suggestedMetadata: json.suggestedMetadata };
   };
 
   const onGuideline = async (f?: File) => {
@@ -140,7 +196,8 @@ function NewProjectForm() {
     if (f.size > 15 * 1024 * 1024) return flash("Pedoman maksimal 15 MB.");
     setBusy("pedoman");
     try {
-      setGuidelineText(await extractFile(f));
+      const extracted = await extractFile(f);
+      setGuidelineText(extracted.extractedText);
       setCustomChapter(true);
       flash(`Pedoman "${f.name}" berhasil diekstrak.`);
     } catch (e) { flash((e as Error).message); } finally { setBusy(null); }
@@ -160,11 +217,29 @@ function NewProjectForm() {
     if (!list) return;
     setBusy("artikel");
     try {
+      let count = refFiles.length;
       for (const f of Array.from(list)) {
-        if (refFiles.length >= 20) { flash("Maksimal 20 file referensi."); break; }
+        if (count >= 20) { flash("Maksimal 20 file referensi."); break; }
         if (f.size > 15 * 1024 * 1024) { flash(`"${f.name}" melebihi 15 MB.`); continue; }
-        await extractFile(f);
-        setRefFiles((prev) => [...prev, { name: f.name, size: f.size }]);
+        const extracted = await extractFile(f);
+        const suggested = extracted.suggestedMetadata ?? {};
+        const sourceType = ["journal", "book", "regulation", "web"].includes(String(suggested.sourceType))
+          ? (suggested.sourceType as ReferenceMetadata["sourceType"])
+          : "journal";
+        setRefFiles((prev) => [...prev, {
+          name: f.name,
+          size: f.size,
+          file: f,
+          extractedText: extracted.extractedText,
+          metadata: {
+            title: String(suggested.title || f.name.replace(/\.[^.]+$/, "")).slice(0, 300),
+            authors: Array.isArray(suggested.authors) ? suggested.authors.map(String).slice(0, 20) : [],
+            year: typeof suggested.year === "number" ? suggested.year : null,
+            sourceType,
+            fileName: f.name,
+          },
+        }]);
+        count += 1;
       }
     } catch (e) { flash((e as Error).message); } finally { setBusy(null); }
   };
@@ -229,7 +304,8 @@ function NewProjectForm() {
     const payload = {
       title, type, method, stage, studentName, studentNim, universityName, major, faculty,
       campusLogo, citationStyle, minYear, refOrigin, refSource, language, internetSearch,
-      chapters, customChapter, guidelineText, initialDataText, initialDataFile, refFiles,
+      chapters, customChapter, guidelineText, initialDataText, initialDataFile,
+      refFiles: refFiles.map(({ name, size }) => ({ name, size })),
       updated_at: new Date().toISOString(),
     };
     let projectId = crypto.randomUUID();
@@ -237,8 +313,27 @@ function NewProjectForm() {
     try {
       const { data: auth } = await supabase.auth.getUser();
       if (auth.user) {
+        let guidelineId: string | null = null;
+        if (guidelineText.trim()) {
+          const { data: guidelineRow } = await supabase
+            .from("writing_guidelines")
+            .insert({
+              user_id: auth.user.id,
+              campus_name: universityName.trim() || title.trim() || "Pedoman Proyek",
+              is_public_template: false,
+              typography: {},
+              page_setup: {},
+              numbering_rules: {},
+              chapter_templates: buildChapterTemplates(chapters),
+            })
+            .select("id")
+            .single();
+          guidelineId = guidelineRow?.id ?? null;
+        }
+
         const { data: row, error } = await supabase.from("projects").insert({
           user_id: auth.user.id,
+          guideline_id: guidelineId,
           title,
           research_type: type.includes("Artikel") ? "Artikel Ilmiah" : "Skripsi S1",
           method,
@@ -265,6 +360,14 @@ function NewProjectForm() {
             subchapters: ch.subChapters,
           }))
         );
+
+        if (refFiles.length > 0) {
+          const results = await Promise.allSettled(
+            refFiles.map((ref) => saveReferenceToDb(supabase, auth.user.id, projectId, ref))
+          );
+          const failed = results.filter((result) => result.status === "rejected" || result.value === false).length;
+          if (failed > 0) flash(`${failed} referensi gagal disimpan ke database.`);
+        }
       }
     } catch {
       flash("Supabase tidak tersedia. Proyek disimpan lokal di perangkat ini.");
