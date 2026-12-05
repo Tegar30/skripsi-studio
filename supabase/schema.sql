@@ -8,9 +8,16 @@ create table if not exists public.user_account_settings (
   faculty text not null default '',
   major text not null default '',
   citation_style text not null default 'APA 7th',
+  layout_preferences jsonb not null default '{}'::jsonb,
+  writing_style_prompts jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.user_account_settings
+  add column if not exists layout_preferences jsonb not null default '{}'::jsonb;
+alter table public.user_account_settings
+  add column if not exists writing_style_prompts jsonb not null default '{}'::jsonb;
 
 create table if not exists public.user_api_providers (
   id uuid primary key default gen_random_uuid(),
@@ -88,7 +95,7 @@ create table if not exists public.project_references (
 create table if not exists public.chapters (
   id uuid primary key default gen_random_uuid(),
   project_id uuid not null references public.projects(id) on delete cascade,
-  chapter_number integer not null check (chapter_number between 1 and 5),
+  chapter_number integer not null check (chapter_number between 1 and 6),
   title text not null,
   subchapters jsonb not null default '[]'::jsonb,
   content text not null default '',
@@ -96,6 +103,11 @@ create table if not exists public.chapters (
   updated_at timestamptz not null default now(),
   unique (project_id, chapter_number)
 );
+
+alter table public.chapters
+  drop constraint if exists chapters_chapter_number_check;
+alter table public.chapters
+  add constraint chapters_chapter_number_check check (chapter_number between 1 and 6);
 
 create or replace function public.set_chapter_lock_by_stage()
 returns trigger
