@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Check, Loader2, Lightbulb } from "lucide-react";
+import { authFetch } from "@/lib/supabase";
 
 const inputCls = "min-h-12 w-full rounded-md border border-line bg-paper px-3.5 text-base text-ink placeholder:text-muted/70 hover:border-muted/50 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15";
 const labelCls = "mb-2 block text-sm font-semibold text-ink";
@@ -29,7 +30,7 @@ export default function BrainstormingPage() {
     setLoading(true);
     setError("");
     try {
-      const res = await fetch("/api/brainstorming", {
+      const res = await authFetch("/api/brainstorming", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ topic, language, field, location, workType, method }),

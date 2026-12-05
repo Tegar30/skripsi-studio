@@ -23,8 +23,8 @@ export default function LoginPage() {
         setErrorMsg(error.message);
         return;
       }
-      router.push("/dashboard");
       router.refresh();
+      router.push("/dashboard");
     } finally {
       setLoading(false);
     }

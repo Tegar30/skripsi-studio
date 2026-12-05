@@ -24,9 +24,33 @@ export function createClient(request?: NextRequest, response?: NextResponse) {
 }
 
 export async function getRouteAuth(request: NextRequest) {
+  const authHeader = request.headers.get("authorization");
+  const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
+  if (token) {
+    const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+      cookies: {
+        getAll() { return []; },
+        setAll() {},
+      },
+      global: { headers: { Authorization: `Bearer ${token}` } },
+    });
+    const { data } = await supabase.auth.getUser(token);
+    if (data.user) return { supabase, user: data.user };
+  }
   const supabase = createClient(request);
   const { data } = await supabase.auth.getUser();
   return { supabase, user: data.user };
+}
+
+// fetch dengan Authorization: Bearer <access_token> agar sesi terbaca di API route.
+export async function authFetch(input: string, init: RequestInit = {}) {
+  const supabase = createBrowserClient(supabaseUrl, supabaseAnonKey);
+  const { data } = await supabase.auth.getSession();
+  const headers = new Headers(init.headers);
+  if (data.session?.access_token) {
+    headers.set("Authorization", `Bearer ${data.session.access_token}`);
+  }
+  return fetch(input, { ...init, headers });
 }
 
 export async function signIn(email: string, password: string) {
@@ -36,14 +60,18 @@ export async function signIn(email: string, password: string) {
 
 export async function signUp(email: string, password: string) {
   const supabase = createBrowserClient(supabaseUrl, supabaseAnonKey);
-  return supabase.auth.signUp({ email, password });
+  return supabase.auth.signUp({
+    email,
+    password,
+    options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+  });
 }
 
 export async function signInWithGoogle() {
   const supabase = createBrowserClient(supabaseUrl, supabaseAnonKey);
   const redirectTo =
     typeof window !== "undefined"
-      ? `${window.location.origin}/dashboard`
+      ? `${window.location.origin}/auth/callback`
       : undefined;
   return supabase.auth.signInWithOAuth({
     provider: "google",

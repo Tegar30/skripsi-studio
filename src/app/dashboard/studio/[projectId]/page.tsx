@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { loadProject, saveProject, loadChapterContent, saveChapterContent, getDefaultChapters, toRomanNumeral, mergeChapterContent, extractSubchapterContent } from "@/lib/project-store";
 import { exportProjectToDocx } from "@/lib/exportDocx";
-import { createClient } from "@/lib/supabase";
+import { createClient, authFetch } from "@/lib/supabase";
 import type { Project, Chapter } from "@/lib/types";
 
 type ReferenceItem = {
@@ -55,7 +55,7 @@ function EditorContent() {
 
   const refreshReferences = async () => {
     try {
-      const res = await fetch(`/api/references?projectId=${encodeURIComponent(projectId)}`);
+      const res = await authFetch(`/api/references?projectId=${encodeURIComponent(projectId)}`);
       const data = await res.json();
       if (!res.ok) return [];
       const list = (data.references || []) as ReferenceItem[];
@@ -138,7 +138,7 @@ function EditorContent() {
     setAiLoading(true);
     setAiResult("");
     try {
-      const res = await fetch("/api/ai/generate", {
+      const res = await authFetch("/api/ai/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -163,7 +163,7 @@ function EditorContent() {
     try {
       const fd = new FormData();
       fd.append("file", file);
-      const extractRes = await fetch("/api/references/extract", { method: "POST", body: fd });
+      const extractRes = await authFetch("/api/references/extract", { method: "POST", body: fd });
       const extracted = await extractRes.json();
       const extractedText = String(extracted.extractedText || "");
       if (!extractRes.ok || !extractedText) {
@@ -184,7 +184,7 @@ function EditorContent() {
         if (!error) fileUrl = path;
       }
 
-      const res = await fetch("/api/references", {
+      const res = await authFetch("/api/references", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -215,7 +215,7 @@ function EditorContent() {
     setReferenceBusy(true);
     setReferenceError("");
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `/api/references?id=${encodeURIComponent(id)}&projectId=${encodeURIComponent(projectId)}`,
         { method: "DELETE" }
       );

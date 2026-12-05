@@ -8,7 +8,7 @@ import {
   ArrowUp, ArrowDown, Trash2, Sparkles, X, Loader2,
 } from "lucide-react";
 import Modal from "@/components/ui/Modal";
-import { createClient } from "@/lib/supabase";
+import { createClient, authFetch } from "@/lib/supabase";
 
 // --- Types ---
 type SubChapter = { id: string; title: string };
@@ -76,7 +76,7 @@ async function saveReferenceToDb(
     fileUrl = undefined;
   }
 
-  const res = await fetch("/api/references", {
+  const res = await authFetch("/api/references", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -184,7 +184,7 @@ function NewProjectForm() {
   const extractFile = async (f: File): Promise<{ extractedText: string; suggestedMetadata?: Partial<ReferenceMetadata> }> => {
     const fd = new FormData();
     fd.append("file", f);
-    const res = await fetch("/api/references/extract", { method: "POST", body: fd });
+    const res = await authFetch("/api/references/extract", { method: "POST", body: fd });
     const json = await res.json();
     const extractedText = String(json.extractedText || "");
     if (!res.ok || !extractedText) throw new Error(json.error || "Gagal mengekstrak file");
@@ -275,7 +275,7 @@ function NewProjectForm() {
     const ch = chapters[activeChapter];
     setBusy("ai");
     try {
-      const res = await fetch("/api/ai/generate", {
+      const res = await authFetch("/api/ai/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
