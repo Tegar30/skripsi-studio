@@ -1,10 +1,6 @@
 import Link from "next/link";
-import { GraduationCap } from "lucide-react";
-
-export const metadata = {
-  title: "Skripsi Studio",
-  description: "Aplikasi pengelolaan dan penulisan skripsi",
-};
+import { BookOpen, PenLine, Plus } from "lucide-react";
+import DashboardNav from "@/components/DashboardNav";
 
 export default function DashboardLayout({
   children,
@@ -12,45 +8,35 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-      <nav className="sticky top-0 z-40 h-14 bg-white/80 backdrop-blur-sm border-b border-gray-200 shadow-sm">
-        <div className="mx-auto max-w-6xl h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
-          <Link href="/dashboard" className="flex items-center gap-2.5 min-w-0">
-            <div className="h-8 w-8 rounded-full bg-indigo-600 flex items-center justify-center shrink-0">
-              <GraduationCap className="w-5 h-5 text-white" />
-            </div>
-            <span className="font-semibold tracking-tight text-gray-900 truncate sm:min-w-[8ch]">Skripsi Studio</span>
+    <div className="min-h-screen bg-canvas">
+      <header className="sticky top-0 z-40 border-b border-line bg-canvas">
+        <div className="mx-auto flex min-h-16 w-full max-w-[1440px] flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3 sm:px-8 lg:px-12">
+          <Link href="/dashboard" className="flex shrink-0 items-center gap-2.5" aria-label="Skripsi Studio, dasbor">
+            <BookOpen className="h-5 w-5 text-accent" strokeWidth={1.8} aria-hidden="true" />
+            <span className="text-[17px] font-semibold tracking-[-0.02em]">Skripsi Studio</span>
           </Link>
 
-          <div className="hidden sm:flex items-center gap-1 sm:gap-2 px-2 border-r border-gray-200">
-            <Link
-              href="/dashboard/pedoman"
-              className="text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors"
-            >
-              Pedoman
-            </Link>
-            <Link
-              href="/dashboard/brainstorming"
-              className="text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors"
-            >
-              Brainstorming
-            </Link>
-          </div>
+          <DashboardNav />
 
-          <div className="hidden sm:flex items-center gap-2 ml-2">
-            <Link
-              href="/dashboard/proyek-baru"
-              className="px-3 py-1.5 rounded-lg border border-indigo-500 bg-indigo-50 text-sm font-medium text-indigo-600 hover:bg-indigo-100 transition-colors"
-            >
-              Buat proyek
-            </Link>
-          </div>
+          <Link
+            href="/dashboard/proyek-baru"
+            className="ml-auto inline-flex min-h-10 shrink-0 items-center gap-2 rounded-md bg-ink px-3.5 text-sm font-semibold text-white hover:bg-accent sm:px-4"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span className="hidden min-[380px]:inline">Proyek baru</span>
+            <span className="min-[380px]:hidden">Baru</span>
+          </Link>
         </div>
-      </nav>
+      </header>
 
-      <main className="flex-1 min-h-0 flex flex-col gap-6 px-4 sm:px-6 lg:px-8 py-8">
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-5 pb-20 pt-10 sm:px-8 sm:pt-14 lg:px-12">
         {children}
       </main>
+
+      <footer className="mx-auto flex w-full max-w-[1440px] items-center gap-2 border-t border-line px-5 py-6 text-xs text-muted sm:px-8 lg:px-12">
+        <PenLine className="h-3.5 w-3.5" aria-hidden="true" />
+        Ruang kerja untuk menyusun naskah akademik.
+      </footer>
     </div>
   );
 }

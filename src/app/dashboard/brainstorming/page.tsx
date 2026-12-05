@@ -2,6 +2,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { ArrowRight, Check, Loader2, Lightbulb } from "lucide-react";
+
+const inputCls = "min-h-12 w-full rounded-md border border-line bg-paper px-3.5 text-base text-ink placeholder:text-muted/70 hover:border-muted/50 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15";
+const labelCls = "mb-2 block text-sm font-semibold text-ink";
 
 export default function BrainstormingPage() {
   const router = useRouter();
@@ -13,14 +17,17 @@ export default function BrainstormingPage() {
   const [method, setMethod] = useState("Kuantitatif");
   const [loading, setLoading] = useState(false);
   const [titles, setTitles] = useState<string[]>([]);
+  const [error, setError] = useState("");
 
-  const handleBrainstorm = async () => {
-    if (!topic || !field) {
-      alert("Topik dan metode wajib diisi");
+  const handleBrainstorm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!topic.trim() || !field.trim()) {
+      setError("Isi topik dan bidang ilmu untuk membuat rekomendasi.");
       return;
     }
 
     setLoading(true);
+    setError("");
     try {
       const res = await fetch("/api/brainstorming", {
         method: "POST",
@@ -31,12 +38,13 @@ export default function BrainstormingPage() {
       const data = await res.json();
       if (res.ok) {
         setTitles(data.titles || []);
+        if (!data.titles?.length) setError("Belum ada judul yang dihasilkan. Coba topik yang lebih spesifik.");
       } else {
-        alert(data.error || "Gagal membuat rekomendasi judul");
+        setError(data.error || "Gagal membuat rekomendasi judul. Coba lagi.");
       }
     } catch (err) {
       console.error(err);
-      alert("Terjadi kesalahan");
+      setError("Tidak dapat terhubung ke layanan. Periksa koneksi lalu coba lagi.");
     } finally {
       setLoading(false);
     }
@@ -47,95 +55,141 @@ export default function BrainstormingPage() {
   };
 
   return (
-    <div className="max-w-2xl mx-auto space-y-8 p-6 bg-white rounded-xl shadow-md">
-      <h1 className="text-2xl font-bold">Brainstorming Judul Skripsi</h1>
+    <div className="mx-auto w-full max-w-5xl">
+      <header className="max-w-2xl border-b border-line pb-10">
+        <h1 className="text-[2rem] font-semibold leading-tight tracking-[-0.035em] sm:text-4xl">Temukan judul penelitian</h1>
+        <p className="mt-3 text-base leading-7 text-muted">
+          Jelaskan gagasan awal Anda. Rekomendasi akan mengikuti bidang ilmu, jenis karya, dan metode yang dipilih.
+        </p>
+      </header>
 
-      {/* Step 1 */}
-      <div className="space-y-3">
-        <h2 className="text-lg font-semibold">Langkah 1: Topik Penelitian</h2>
-        <textarea
-          placeholder="Topik umum (misal: Efektivitas pembelajaran jarak jauh...)"
-          value={topic}
-          onChange={(e) => setTopic(e.target.value)}
-          className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-white focus:ring-indigo-500 focus:border-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 resize-none"
-          rows={3}
-        />
-        <div className="flex gap-3">
-          <select
-            value={language}
-            onChange={(e) => setLanguage(e.target.value)}
-            className="flex-1 px-4 py-3 rounded-xl border border-gray-200 bg-white focus:ring-indigo-500 focus:border-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
-          >
-            <option value="Indonesia">Bahasa Indonesia</option>
-            <option value="Inggris">Bahasa Inggris</option>
-          </select>
-          <input
-            type="text"
-            placeholder="Bidang ilmu (misal: Informatika, Manajemen...)"
-            value={field}
-            onChange={(e) => setField(e.target.value)}
-            className="flex-1 px-4 py-3 rounded-xl border border-gray-200 bg-white focus:ring-indigo-500 focus:border-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
-          />
-        </div>
-      </div>
-
-      {/* Step 2 */}
-      <div className="space-y-3">
-        <h2 className="text-lg font-semibold">Langkah 2: Jenis Karya &amp; Metode</h2>
-        <div className="flex gap-3">
-          <select
-            value={workType}
-            onChange={(e) => setWorkType(e.target.value)}
-            className="flex-1 px-4 py-3 rounded-xl border border-gray-200 bg-white focus:ring-indigo-500 focus:border-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
-          >
-            <option value="Skripsi">Skripsi (S1)</option>
-            <option value="Artikel Ilmiah">Ubah Skripsi ke Artikel</option>
-          </select>
-          <select
-            value={method}
-            onChange={(e) => setMethod(e.target.value)}
-            className="flex-1 px-4 py-3 rounded-xl border border-gray-200 bg-white focus:ring-indigo-500 focus:border-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
-          >
-            <option value="Kualitatif">Kualitatif</option>
-            <option value="Kuantitatif">Kuantitatif</option>
-            <option value="Mixed Method">Mixed Method</option>
-            <option value="Studi Pustaka">Studi Pustaka</option>
-            <option value="R&D">R&D</option>
-            <option value="Eksperimen">Eksperimen / Rekayasa</option>
-          </select>
-        </div>
-      </div>
-
-      <button
-        onClick={handleBrainstorm}
-        disabled={loading}
-        className="w-full px-6 py-3 rounded-xl bg-indigo-600 text-white font-medium text-sm hover:bg-indigo-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        {loading ? "Membuat Judul..." : "Buat 10 Rekomendasi Judul"}
-      </button>
-
-      {/* Results */}
-      {titles.length > 0 && (
-        <div className="space-y-3 mt-6">
-          <h2 className="text-xl font-bold">Rekomendasi Judul</h2>
-          <div className="space-y-1">
-            {titles.map((t, idx) => (
-              <div
-                key={idx}
-                className="px-4 py-3 rounded-xl border border-gray-200 bg-gray-50 hover:bg-gray-100 transition-colors"
-              >
-                <span>{t}</span>
-                <button
-                  onClick={() => handleUseTitle(t)}
-                  className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm text-right hover:bg-indigo-500 transition-colors"
-                >
-                  Gunakan Judul Ini
-                </button>
+      <div className="mt-10 grid gap-12 lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-16">
+        <form onSubmit={handleBrainstorm} className="min-w-0">
+          <fieldset className="min-w-0">
+            <legend className="text-lg font-semibold tracking-tight">Gagasan penelitian</legend>
+            <p className="mt-1 text-sm leading-6 text-muted">Tuliskan fenomena atau persoalan yang ingin diteliti.</p>
+            <div className="mt-6 space-y-6">
+              <div>
+                <label htmlFor="topik" className={labelCls}>Topik penelitian</label>
+                <textarea
+                  id="topik"
+                  placeholder="Contoh: efektivitas pembelajaran jarak jauh bagi mahasiswa tingkat akhir"
+                  value={topic}
+                  onChange={(e) => setTopic(e.target.value)}
+                  className={`${inputCls} min-h-28 resize-y py-3 leading-7`}
+                  rows={3}
+                  required
+                />
               </div>
-            ))}
+              <div className="grid gap-5 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="bidang" className={labelCls}>Bidang ilmu</label>
+                  <input
+                    id="bidang"
+                    type="text"
+                    placeholder="Contoh: Informatika"
+                    value={field}
+                    onChange={(e) => setField(e.target.value)}
+                    className={inputCls}
+                    required
+                  />
+                </div>
+                <div>
+                  <label htmlFor="bahasa" className={labelCls}>Bahasa judul</label>
+                  <select id="bahasa" value={language} onChange={(e) => setLanguage(e.target.value)} className={inputCls}>
+                    <option value="Indonesia">Bahasa Indonesia</option>
+                    <option value="Inggris">Bahasa Inggris</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset className="mt-10 min-w-0 border-t border-line pt-8">
+            <legend className="float-left w-full text-lg font-semibold tracking-tight">Ruang lingkup</legend>
+            <p className="clear-both pt-1 text-sm leading-6 text-muted">Bantu AI mempersempit rekomendasi.</p>
+            <div className="clear-both mt-6 grid gap-5 sm:grid-cols-2">
+              <div>
+                <label htmlFor="jenis-karya" className={labelCls}>Jenis karya</label>
+                <select id="jenis-karya" value={workType} onChange={(e) => setWorkType(e.target.value)} className={inputCls}>
+                  <option value="Skripsi">Skripsi (S1)</option>
+                  <option value="Artikel Ilmiah">Ubah Skripsi ke Artikel</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="metode" className={labelCls}>Metode penelitian</label>
+                <select id="metode" value={method} onChange={(e) => setMethod(e.target.value)} className={inputCls}>
+                  <option value="Kualitatif">Kualitatif</option>
+                  <option value="Kuantitatif">Kuantitatif</option>
+                  <option value="Mixed Method">Mixed Method</option>
+                  <option value="Studi Pustaka">Studi Pustaka</option>
+                  <option value="R&D">R&D</option>
+                  <option value="Eksperimen">Eksperimen / Rekayasa</option>
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="lokasi" className={labelCls}>Lokasi penelitian <span className="font-normal text-muted">(opsional)</span></label>
+                <input
+                  id="lokasi"
+                  type="text"
+                  placeholder="Contoh: Universitas Indonesia, Depok"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  className={inputCls}
+                />
+              </div>
+            </div>
+          </fieldset>
+
+          {error ? (
+            <p role="alert" className="mt-6 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-800">{error}</p>
+          ) : null}
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="mt-8 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-ink px-5 text-[15px] font-semibold text-white hover:bg-accent disabled:opacity-50 sm:w-auto"
+          >
+            {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Lightbulb className="h-4 w-4" aria-hidden="true" />}
+            {loading ? "Menyusun rekomendasi..." : "Buat 10 rekomendasi judul"}
+          </button>
+        </form>
+
+        <aside className="h-fit border-t border-line pt-6 lg:border-l lg:border-t-0 lg:pl-7 lg:pt-0">
+          <h2 className="text-sm font-semibold">Agar judul lebih terarah</h2>
+          <ul className="mt-4 space-y-3 text-sm leading-6 text-muted">
+            <li>Sebutkan objek atau fenomena yang spesifik.</li>
+            <li>Tambahkan lokasi jika penelitian terikat tempat.</li>
+            <li>Pilih metode yang sesuai kemampuan pengumpulan data.</li>
+          </ul>
+        </aside>
+      </div>
+
+      {titles.length > 0 ? (
+        <section aria-labelledby="hasil-judul" className="mt-16 border-t border-line pt-10">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+            <h2 id="hasil-judul" className="text-2xl font-semibold tracking-[-0.025em]">Pilihan judul</h2>
+            <p className="text-sm text-muted">{titles.length} rekomendasi untuk ditinjau</p>
           </div>
-        </div>
-      )}
+          <ol className="mt-6 border-t border-line">
+            {titles.map((title, idx) => (
+              <li key={`${title}-${idx}`} className="grid gap-5 border-b border-line py-6 sm:grid-cols-[2rem_minmax(0,1fr)_auto] sm:items-center sm:gap-5">
+                <span className="text-sm tabular-nums text-muted" aria-hidden="true">{String(idx + 1).padStart(2, "0")}</span>
+                <p className="text-[17px] font-medium leading-7 text-ink">{title}</p>
+                <button
+                  type="button"
+                  onClick={() => handleUseTitle(title)}
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-line bg-paper px-4 text-sm font-semibold text-accent hover:border-accent sm:justify-self-end"
+                >
+                  <Check className="h-4 w-4" aria-hidden="true" />
+                  Gunakan judul
+                </button>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-5 text-sm leading-6 text-muted">Judul yang dipilih akan dibawa ke formulir proyek baru dan masih dapat Anda ubah.</p>
+        </section>
+      ) : null}
     </div>
   );
 }

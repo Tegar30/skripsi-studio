@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Plus, Sparkles, FileText, ArrowRight, Trash2 } from "lucide-react";
+import { ArrowRight, FilePlus2, Lightbulb, Plus, Trash2 } from "lucide-react";
 
 interface Project {
   id: string;
@@ -39,99 +39,122 @@ export default function DashboardPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10 space-y-8">
-      <header className="flex flex-col sm:flex-row gap-6 sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">Dasbor Proyek</h1>
-          <p className="max-w-prose text-sm leading-6 text-gray-600">
-            Kelola proyek skripsi, susun bab, dan jaga tulisannya sesuai pedoman kampus.
+    <div className="mx-auto w-full max-w-6xl">
+      <header className="flex flex-col gap-8 border-b border-line pb-10 sm:flex-row sm:items-end sm:justify-between">
+        <div className="max-w-2xl">
+          <h1 className="text-[2rem] font-semibold leading-tight tracking-[-0.035em] text-ink sm:text-4xl">
+            Proyek skripsi Anda
+          </h1>
+          <p className="mt-3 max-w-xl text-base leading-7 text-muted">
+            Lanjutkan naskah terakhir atau mulai penelitian baru. Semua bab dan catatan tetap dalam satu ruang kerja.
           </p>
         </div>
-
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Link
-            href="/dashboard/proyek-baru"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-indigo-500 bg-indigo-50 px-4 py-2.5 text-sm font-medium text-indigo-600 shadow-sm transition-colors hover:bg-indigo-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Buat proyek baru
-          </Link>
-          <Link
-            href="/dashboard/brainstorming"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 shadow-sm transition-colors hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
-          >
-            <Sparkles className="h-4 w-4 text-amber-500" aria-hidden="true" />
-            Brainstorming judul
-          </Link>
-        </div>
+        <Link
+          href="/dashboard/proyek-baru"
+          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md bg-ink px-5 text-sm font-semibold text-white hover:bg-accent"
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Buat proyek baru
+        </Link>
       </header>
 
-      <section aria-labelledby="daftar-proyek" className="rounded-xl border border-gray-200 bg-white shadow-sm">
-        <div className="flex items-center justify-between gap-4 border-b border-gray-200 px-5 py-4 sm:px-6 sm:py-5">
-          <h2 id="daftar-proyek" className="text-base font-semibold text-gray-900 sm:text-lg">
-            Daftar proyek skripsi
-          </h2>
-          <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-600">
-            {projects.length} proyek
-          </span>
+      <section aria-labelledby="daftar-proyek" className="mt-12">
+        <div className="mb-5 flex items-end justify-between gap-4">
+          <h2 id="daftar-proyek" className="text-lg font-semibold tracking-tight">Daftar proyek</h2>
+          <span className="text-sm tabular-nums text-muted">{projects.length} proyek</span>
         </div>
 
         {projects.length === 0 ? (
-          <div className="px-6 py-16 text-center">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gray-100 text-gray-400">
-              <FileText className="h-6 w-6" aria-hidden="true" />
+          <div className="grid overflow-hidden rounded-lg border border-line bg-paper md:grid-cols-[1.15fr_0.85fr]">
+            <div className="p-7 sm:p-10 lg:p-12">
+              <FilePlus2 className="h-7 w-7 text-accent" strokeWidth={1.6} aria-hidden="true" />
+              <h3 className="mt-7 text-2xl font-semibold tracking-[-0.025em]">Mulai dari judul penelitian</h3>
+              <p className="mt-3 max-w-md text-[15px] leading-7 text-muted">
+                Buat proyek untuk menentukan metode, susunan bab, pedoman kampus, dan referensi. Setelah itu, Anda dapat langsung menulis per sub-bab.
+              </p>
+              <Link
+                href="/dashboard/proyek-baru"
+                className="mt-7 inline-flex min-h-11 items-center gap-2 rounded-md bg-ink px-5 text-sm font-semibold text-white hover:bg-accent"
+              >
+                Siapkan proyek pertama
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
             </div>
-            <p className="mt-4 font-semibold text-gray-900">Belum ada proyek</p>
-            <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-gray-600">
-              Mulai proyek pertama Anda, lalu lanjutkan penulisan per bab di editor.
-            </p>
-            <Link
-              href="/dashboard/proyek-baru"
-              className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-lg border border-indigo-500 bg-indigo-50 px-4 py-2.5 text-sm font-medium text-indigo-600 transition-colors hover:bg-indigo-100"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" /> Buat proyek baru
-            </Link>
+            <div className="border-t border-line bg-accent-soft p-7 sm:p-10 md:border-l md:border-t-0">
+              <Lightbulb className="h-6 w-6 text-accent" strokeWidth={1.7} aria-hidden="true" />
+              <h3 className="mt-5 text-lg font-semibold">Belum menemukan judul?</h3>
+              <p className="mt-2 text-sm leading-6 text-muted">
+                Gunakan brainstorming untuk mengembangkan topik menjadi beberapa pilihan judul yang lebih terarah.
+              </p>
+              <Link
+                href="/dashboard/brainstorming"
+                className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-md border border-accent/30 bg-paper px-4 text-sm font-semibold text-accent hover:border-accent"
+              >
+                Cari gagasan judul
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </div>
           </div>
         ) : (
-          <ul className="divide-y divide-gray-200">
-            {projects.map((project) => (
-              <li key={project.id} className="flex flex-col gap-4 px-5 py-5 transition-colors hover:bg-gray-50 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-                <div className="min-w-0 space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-indigo-600">
-                      {project.method}
-                    </span>
-                    <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-semibold text-gray-600">
-                      {stages[project.stage] ?? project.stage}
-                    </span>
+          <ol className="border-t border-line">
+            {projects.map((project, index) => (
+              <li key={project.id} className="group grid gap-5 border-b border-line py-7 sm:grid-cols-[2.5rem_minmax(0,1fr)_auto] sm:items-center sm:gap-6">
+                <span className="hidden pt-1 text-sm tabular-nums text-muted sm:block" aria-hidden="true">
+                  {String(index + 1).padStart(2, "0")}
+                </span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-muted">
+                    <span>{project.method}</span>
+                    <span aria-hidden="true">/</span>
+                    <span>{stages[project.stage] ?? project.stage}</span>
                   </div>
-                  <h3 className="text-base font-semibold leading-6 text-gray-900">{project.title}</h3>
-                  <p className="text-xs text-gray-500">
+                  <h3 className="mt-2 max-w-3xl text-lg font-semibold leading-7 tracking-[-0.015em] text-ink">
+                    <Link href={`/dashboard/studio/${project.id}`} className="hover:text-accent hover:underline hover:decoration-line hover:underline-offset-4">
+                      {project.title}
+                    </Link>
+                  </h3>
+                  <p className="mt-2 text-sm text-muted">
                     Diperbarui {new Date(project.updated_at).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}
                   </p>
                 </div>
-                <div className="flex items-center gap-2 sm:shrink-0">
+                <div className="flex items-center gap-2 sm:justify-end">
                   <Link
                     href={`/dashboard/studio/${project.id}`}
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-indigo-500 bg-indigo-50 px-4 py-2.5 text-sm font-medium text-indigo-600 transition-colors hover:bg-indigo-100"
+                    className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-md border border-line bg-paper px-4 text-sm font-semibold text-ink hover:border-accent hover:text-accent sm:flex-none"
                   >
-                    Buka editor
+                    Lanjut menulis
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                   <button
                     type="button"
                     onClick={() => handleDelete(project.id)}
-                    className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
+                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-red-50 hover:text-red-700 focus-visible:outline-red-700"
                     aria-label={`Hapus proyek ${project.title}`}
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
               </li>
             ))}
-          </ul>
+          </ol>
         )}
       </section>
+
+      {projects.length > 0 ? (
+        <aside className="mt-12 flex flex-col gap-4 rounded-lg bg-accent-soft p-6 sm:flex-row sm:items-center sm:justify-between sm:p-7">
+          <div>
+            <h2 className="text-base font-semibold">Perlu mengeksplorasi topik lain?</h2>
+            <p className="mt-1 text-sm leading-6 text-muted">Ubah topik dan bidang ilmu menjadi pilihan judul penelitian.</p>
+          </div>
+          <Link
+            href="/dashboard/brainstorming"
+            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md border border-accent/30 bg-paper px-4 text-sm font-semibold text-accent hover:border-accent"
+          >
+            Brainstorming judul
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </aside>
+      ) : null}
     </div>
   );
 }

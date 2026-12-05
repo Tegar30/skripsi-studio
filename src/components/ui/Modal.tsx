@@ -30,26 +30,26 @@ export default function Modal({ isOpen, onClose, title, children, actionLabel = 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4">
-      <div className="absolute inset-0 bg-black/50" onClick={onClose} aria-hidden="true" />
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
+      <div className="absolute inset-0 bg-ink/45" onClick={onClose} aria-hidden="true" />
       <div
         ref={ref}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="relative w-full sm:max-w-lg bg-white rounded-t-2xl sm:rounded-2xl max-h-[92dvh] sm:max-h-[85vh] flex flex-col shadow-xl"
+        className="relative flex max-h-[92dvh] w-full flex-col rounded-t-xl bg-paper sm:max-w-lg sm:rounded-xl sm:max-h-[85vh]"
       >
-        <div className="flex items-center justify-between gap-4 p-4 border-b border-gray-100">
-          <h3 className="text-lg font-bold text-gray-900">{title}</h3>
-          <button onClick={onClose} aria-label="Tutup" className="p-2 -m-1 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-full transition-colors">
+        <div className="flex items-center justify-between gap-4 border-b border-line p-5">
+          <h3 className="text-xl font-semibold tracking-[-0.02em]">{title}</h3>
+          <button onClick={onClose} aria-label="Tutup" className="-m-2 rounded-full p-2 text-muted hover:bg-accent-soft hover:text-ink">
             <X size={20} />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto overscroll-contain p-4">{children}</div>
-        <div className="p-4 border-t border-gray-100">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-5">{children}</div>
+        <div className="border-t border-line p-4">
           <button
             onClick={onClose}
-            className="w-full px-6 py-3 rounded-xl bg-blue-600 text-white font-bold hover:bg-blue-700 transition-colors"
+            className="min-h-12 w-full rounded-md bg-ink px-6 text-[15px] font-semibold text-white hover:bg-accent"
           >
             {actionLabel}
           </button>

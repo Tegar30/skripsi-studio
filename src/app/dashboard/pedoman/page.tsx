@@ -1,30 +1,33 @@
-import { Suspense } from "react";
+import Link from "next/link";
+
+const CATALOGS = [
+  { label: "Katalog Kampus", desc: "Pedoman standar dari institusi." },
+  { label: "Buat Template", desc: "Susun pedoman penulisan kustom." },
+  { label: "Pengaturan", desc: "Tipografi, margin, dan penomoran." },
+];
 
 export default function PedomanPage() {
   return (
-    <div className="py-12 bg-gray-50">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h1 className="text-3xl font-bold tracking-tight text-gray-900 mb-6">Pedoman Penulisan & Katalog</h1>
+    <div className="mx-auto w-full max-w-6xl">
+      <header className="max-w-2xl border-b border-line pb-10">
+        <h1 className="text-[2rem] font-semibold leading-tight tracking-[-0.035em] sm:text-4xl">Pedoman & katalog</h1>
+        <p className="mt-3 text-base leading-7 text-muted">Katalog pedoman sedang disiapkan. Pilih sumber pedoman untuk setiap proyek melalui formulir proyek baru.</p>
+        <Link href="/dashboard/proyek-baru" className="mt-5 inline-flex text-sm font-semibold text-accent underline decoration-line underline-offset-4 hover:decoration-accent">
+          Buka formulir proyek baru
+        </Link>
+      </header>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
-          <div className="group rounded-xl bg-white p-6 shadow-sm hover:bg-gray-50 transition-colors">
-            <h3 className="font-semibold text-indigo-600 group-hover:text-indigo-500">Katalog Kampus</h3>
-            <p className="mt-2 text-sm text-gray-600">Daftar pedoman standar yang tersedia.</p>
-          </div>
-          <div className="group rounded-xl bg-white p-6 shadow-sm hover:bg-gray-50 transition-colors">
-            <h3 className="font-semibold text-indigo-600 group-hover:text-indigo-500">Buat Template</h3>
-            <p className="mt-2 text-sm text-gray-600">Buat pedoman penulisan kustom.</p>
-          </div>
-          <div className="group rounded-xl bg-white p-6 shadow-sm hover:bg-gray-50 transition-colors">
-            <h3 className="font-semibold text-indigo-600 group-hover:text-indigo-500">Pengaturan</h3>
-            <p className="mt-2 text-sm text-gray-600">Atur tipografi, tata letak, dan penomoran.</p>
-          </div>
-        </div>
-
-        <div className="rounded-xl bg-white p-8 shadow-sm">
-          <p className="text-gray-600">Sedang memuat katalog...</p>
-        </div>
-      </div>
+      <section className="mt-10">
+        <h2 className="text-lg font-semibold tracking-tight">Layanan tersedia</h2>
+        <ul className="mt-5 grid gap-x-8 gap-y-6 sm:grid-cols-3">
+          {CATALOGS.map((item) => (
+            <li key={item.label} className="border-t border-line pt-5">
+              <h3 className="text-base font-medium text-ink">{item.label}</h3>
+              <p className="mt-2 text-sm leading-6 text-muted">{item.desc}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
     </div>
   );
 }
