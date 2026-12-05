@@ -120,7 +120,6 @@ function EditorContent() {
           else {
             setContent(
               `Perkembangan teknologi informasi telah membawa perubahan signifikan dalam berbagai aspek kehidupan manusia. Di bidang pendidikan, pemanfaatan teknologi digital menjadi semakin relevan, terutama dalam mendukung proses pembelajaran jarak jauh.`
-
             );
           }
         }
@@ -181,14 +180,14 @@ function EditorContent() {
   };
 
   return (
-    <div className="h-screen flex flex-col bg-gray-50 overflow-hidden">
+    <div className="min-h-screen bg-gray-50 overflow-hidden">
       {/* Top Bar */}
       <header className="shrink-0 bg-white border-b border-gray-200 z-30">
-        <div className="h-14 px-3 sm:px-4 flex items-center justify-between gap-3">
+        <div className="h-14 px-4 sm:px-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
             <button
               onClick={() => setLeftSidebarOpen(!leftSidebarOpen)}
-              className="lg:hidden p-2 text-gray-600 hover:bg-gray-100 rounded-lg shrink-0"
+              className="lg:hidden p-2 text-gray-400 hover:bg-gray-100 rounded-lg shrink-0"
               aria-label="Toggle chapter navigation"
             >
               {leftSidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -196,7 +195,7 @@ function EditorContent() {
 
             <Link
               href="/dashboard"
-              className="p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-900 rounded-lg shrink-0"
+              className="p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-900 rounded-lg shrink-0"
               aria-label="Kembali ke dasbor"
             >
               <ArrowLeft className="w-5 h-5" />
@@ -225,7 +224,7 @@ function EditorContent() {
             </button>
 
             <button
-              className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors"
+              className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-500 transition-colors"
             >
               <Download className="w-4 h-4" />
               <span className="hidden sm:inline">Ekspor DOCX</span>
@@ -233,7 +232,7 @@ function EditorContent() {
 
             <button
               onClick={() => setRightSidebarOpen(!rightSidebarOpen)}
-              className="xl:hidden p-2 text-gray-600 hover:bg-gray-100 rounded-lg"
+              className="xl:hidden p-2 text-gray-400 hover:bg-gray-100 rounded-lg"
               aria-label="Toggle AI assistant"
             >
               <Sparkles className="w-5 h-5" />
@@ -266,7 +265,7 @@ function EditorContent() {
               <div key={chapter.id}>
                 <button
                   onClick={() => setExpandedChapters((prev) => ({ ...prev, [chapter.id]: !prev[chapter.id] }))}
-                  className="w-full flex items-center justify-between px-3 py-2 text-left rounded-lg hover:bg-gray-50 text-sm font-semibold text-gray-800"
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg hover:bg-gray-50 text-sm font-semibold text-gray-800"
                 >
                   <span className="flex items-center gap-2">
                     <ChevronDown
@@ -289,8 +288,8 @@ function EditorContent() {
                         }}
                         className={`w-full text-left px-3 py-2 rounded-lg text-sm transition-colors ${
                           activeChapter === sub.id
-                            ? "bg-blue-50 text-blue-700 font-medium border-l-2 border-blue-600"
-                            : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+                            ? "bg-indigo-50 text-indigo-700 font-medium border-l-2 border-indigo-600"
+                            : "text-gray-400 hover:bg-gray-100 hover:text-gray-900"
                         }`}
                       >
                         {sub.id} {sub.title}
@@ -303,10 +302,10 @@ function EditorContent() {
           </div>
 
           <div className="p-3 border-t border-gray-100 shrink-0">
-            <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 rounded-lg">
+            <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-400 hover:bg-gray-100 rounded-lg">
               <Plus className="w-4 h-4" /> Tambah Bab
             </button>
-            <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 rounded-lg">
+            <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-400 hover:bg-gray-100 rounded-lg">
               <Settings className="w-4 h-4" /> Pengaturan Pedoman
             </button>
           </div>
@@ -321,36 +320,36 @@ function EditorContent() {
         )}
 
         {/* Center - Editor */}
-        <main className="flex-1 min-w-0 flex flex-col bg-gray-100 overflow-hidden">
+        <main className="flex-1 min-w-0 flex flex-col min-h-0">
           {/* Formatting Toolbar */}
-          <div className="shrink-0 bg-white border-b border-gray-200 px-3 py-2 flex items-center gap-0.5 overflow-x-auto scrollbar-none">
+          <div className="shrink-0 bg-white border-b border-gray-200 px-4 py-2 flex items-center gap-1 overflow-x-auto scrollbar-none">
             <div className="flex items-center gap-0.5 shrink-0">
-              <button className="p-2 text-gray-600 hover:bg-gray-100 rounded" title="Bold"><Bold className="w-4 h-4" /></button>
-              <button className="p-2 text-gray-600 hover:bg-gray-100 rounded" title="Italic"><Italic className="w-4 h-4" /></button>
-              <button className="p-2 text-gray-600 hover:bg-gray-100 rounded" title="Underline"><Underline className="w-4 h-4" /></button>
+              <button className="p-2 text-gray-400 hover:bg-gray-100 rounded" title="Bold"><Bold className="w-4 h-4" /></button>
+              <button className="p-2 text-gray-400 hover:bg-gray-100 rounded" title="Italic"><Italic className="w-4 h-4" /></button>
+              <button className="p-2 text-gray-400 hover:bg-gray-100 rounded" title="Underline"><Underline className="w-4 h-4" /></button>
             </div>
             <div className="w-px h-5 bg-gray-200 mx-2 shrink-0" />
             <div className="flex items-center gap-0.5 shrink-0">
-              <button className="p-2 text-gray-600 hover:bg-gray-100 rounded" title="Align left"><AlignLeft className="w-4 h-4" /></button>
-              <button className="p-2 text-gray-600 hover:bg-gray-100 rounded" title="Align center"><AlignCenter className="w-4 h-4" /></button>
-              <button className="p-2 text-gray-600 hover:bg-gray-100 rounded" title="Align right"><AlignRight className="w-4 h-4" /></button>
+              <button className="p-2 text-gray-400 hover:bg-gray-100 rounded" title="Align left"><AlignLeft className="w-4 h-4" /></button>
+              <button className="p-2 text-gray-400 hover:bg-gray-100 rounded" title="Align center"><AlignCenter className="w-4 h-4" /></button>
+              <button className="p-2 text-gray-400 hover:bg-gray-100 rounded" title="Align right"><AlignRight className="w-4 h-4" /></button>
             </div>
             <div className="w-px h-5 bg-gray-200 mx-2 shrink-0" />
             <div className="flex items-center gap-0.5 shrink-0">
-              <button className="p-2 text-gray-600 hover:bg-gray-100 rounded" title="Bullet list"><List className="w-4 h-4" /></button>
-              <button className="p-2 text-gray-600 hover:bg-gray-100 rounded" title="Numbered list"><ListOrdered className="w-4 h-4" /></button>
+              <button className="p-2 text-gray-400 hover:bg-gray-100 rounded" title="Bullet list"><List className="w-4 h-4" /></button>
+              <button className="p-2 text-gray-400 hover:bg-gray-100 rounded" title="Numbered list"><ListOrdered className="w-4 h-4" /></button>
             </div>
             <div className="w-px h-5 bg-gray-200 mx-2 shrink-0" />
             <div className="flex items-center gap-0.5 shrink-0">
-              <button className="p-2 text-gray-600 hover:bg-gray-100 rounded text-xs font-semibold">Times</button>
-              <button className="p-2 text-gray-600 hover:bg-gray-100 rounded text-xs">12pt</button>
-              <button className="p-2 text-gray-600 hover:bg-gray-100 rounded" title="More"><MoreHorizontal className="w-4 h-4" /></button>
+              <button className="p-2 text-gray-400 hover:bg-gray-100 rounded text-xs font-semibold">Times</button>
+              <button className="p-2 text-gray-400 hover:bg-gray-100 rounded text-xs">12pt</button>
+              <button className="p-2 text-gray-400 hover:bg-gray-100 rounded text-xs font-semibold">More</button>
             </div>
           </div>
 
           {/* Document Canvas */}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-8 lg:p-12">
-            <div className="max-w-[210mm] mx-auto bg-white shadow-md border border-gray-200 min-h-full rounded-sm p-6 sm:p-12 lg:p-16">
+          <div className="flex-1 min-w-0 min-h-0 bg-white overflow-hidden">
+            <div className="max-w-[210mm] mx-auto p-6 sm:p-12 lg:p-16 border border-gray-200 shadow-md min-h-full">
               <h2 className="text-center text-base sm:text-lg font-bold uppercase tracking-wide text-gray-900 mb-8">
                 BAB I<br />PENDAHULUAN
               </h2>
@@ -389,23 +388,23 @@ function EditorContent() {
           </div>
 
           <div className="flex-1 overflow-y-auto p-4 space-y-4">
-            <div className="bg-gradient-to-br from-blue-50 to-indigo-50 p-4 rounded-lg border border-blue-100">
-              <h3 className="text-sm font-semibold text-blue-900 mb-1">Tulis dengan AI</h3>
-              <p className="text-xs text-blue-700">Berikan instruksi untuk menghasilkan teks akademik sesuai pedoman kampus.</p>
+            <div className="rounded-xl bg-indigo-50 p-4 border border-indigo-100">
+              <h3 className="text-sm font-semibold text-indigo-600 mb-1">Tulis dengan AI</h3>
+              <p className="text-xs text-indigo-400">Berikan instruksi untuk menghasilkan teks akademik sesuai pedoman kampus.</p>
             </div>
 
             <div className="space-y-2">
-              <label className="text-xs font-semibold text-gray-700">Instruksi Penulisan</label>
+              <label className="text-xs font-semibold text-gray-400">Instruksi Penulisan</label>
               <textarea
                 value={aiPrompt}
                 onChange={(e) => setAiPrompt(e.target.value)}
                 placeholder="Contoh: Tulis paragraf latar belakang tentang pentingnya teknologi dalam pendidikan..."
-                className="w-full h-28 p-3 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none resize-none"
+                className="w-full h-28 px-4 py-3 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none resize-none"
               />
               <button
                 onClick={handleAiGenerate}
                 disabled={aiLoading || !aiPrompt.trim()}
-                className="w-full py-2.5 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full px-6 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-500 transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {aiLoading ? <><Loader2 className="w-4 h-4 animate-spin" /> Menghasilkan...</> : <><Sparkles className="w-4 h-4" /> Hasilkan Teks</>}
               </button>
@@ -414,27 +413,27 @@ function EditorContent() {
             {aiResult && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-gray-700">Hasil</label>
+                  <label className="text-xs font-semibold text-gray-400">Hasil</label>
                   {!aiResult.startsWith("Error:") && (
-                    <button onClick={insertAiResult} className="text-xs text-blue-600 font-semibold hover:underline">
+                    <button onClick={insertAiResult} className="text-xs text-indigo-600 font-semibold hover:underline">
                       Sisipkan ke Dokumen
                     </button>
                   )}
                 </div>
-                <div className={`p-3 text-sm leading-relaxed rounded-lg border ${aiResult.startsWith("Error:") ? "bg-red-50 border-red-200 text-red-700" : "bg-gray-50 border-gray-200 text-gray-700"}`}>
+                <div className={`p-3 rounded-xl rounded-l-xl text-sm leading-relaxed rounded-lg border ${aiResult.startsWith("Error:") ? "bg-indigo-50 border-indigo-100 text-indigo-600" : "bg-gray-50 border-gray-200 text-gray-600"}`}>
                   {aiResult}
                 </div>
               </div>
             )}
 
             <div className="pt-4 border-t border-gray-100 space-y-2">
-              <h4 className="text-xs font-semibold text-gray-700">Panduan Cepat</h4>
+              <h4 className="text-xs font-semibold text-gray-400">Panduan Cepat</h4>
               {[
                 { icon: FileText, text: "Gaya bahasa akademik formal" },
                 { icon: BookOpen, text: "Kutipan sesuai pedoman" },
                 { icon: Sparkles, text: "Paragraf koheren & padat" },
               ].map((item, i) => (
-                <div key={i} className="flex items-center gap-2 text-xs text-gray-600">
+                <div key={i} className="flex items-center gap-2 text-xs text-gray-400">
                   <item.icon className="w-3.5 h-3.5 text-gray-400 shrink-0" />
                   {item.text}
                 </div>
@@ -457,7 +456,7 @@ function EditorContent() {
 
 export default function EditorPage() {
   return (
-    <Suspense fallback={<div className="flex min-h-screen items-center justify-center text-sm text-neutral-500">Memuat editor...</div>}>
+    <Suspense fallback={<div className="flex min-h-screen items-center justify-center text-sm text-gray-400">Memuat editor...</div>}>
       <EditorContent />
     </Suspense>
   );

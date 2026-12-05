@@ -1,3 +1,4 @@
+import "./globals.css";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -16,7 +17,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="id" className="h-full antialiased">
-      <body className="min-h-full bg-white font-sans antialiased">{children}</body>
+      <body className="min-h-full bg-white font-sans antialiased antialiased">{children}</body>
     </html>
   );
 }
