@@ -3,6 +3,14 @@ export type StageKey = "pra_proposal" | "proposal" | "full";
 export interface SubChapter {
   id: string;
   title: string;
+  /** Tingkat 3: id sub-bab induk (level 2). */
+  parent_id?: string | null;
+  /** Default true; nonaktif tidak masuk Daftar Isi/Tabel/Gambar/AI. */
+  enabled?: boolean;
+  /** Urutan dalam induk yang sama. */
+  order?: number;
+  /** 1 = Bab, 2 = Sub-bab, 3 = Sub-sub-bab. */
+  level?: 1 | 2 | 3;
 }
 
 export interface Chapter {
@@ -40,8 +48,8 @@ export interface WritingGuideline {
   is_public_template: boolean;
   typography: TypographyConfig;
   page_setup: PageSetupConfig;
-  numbering_rules: Record<string, any>;
-  chapter_templates: Record<string, any>;
+  numbering_rules: Record<string, unknown>;
+  chapter_templates: Record<string, unknown>;
 }
 
 export interface Project {
@@ -62,7 +70,7 @@ export interface Project {
   citation_style: string;
   initial_data_text?: string | null;
   initial_data_file_url?: string | null;
-  ref_settings: Record<string, any>;
+  ref_settings: Record<string, unknown>;
   chapters?: Chapter[];
   guideline?: WritingGuideline;
 }
