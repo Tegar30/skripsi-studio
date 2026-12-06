@@ -28,6 +28,8 @@ export interface AccountSettings {
   faculty: string;
   major: string;
   citation_style: string;
+  layout_preferences?: unknown;
+  writing_style_prompts?: unknown;
 }
 
 export interface ProviderPreset {
@@ -124,6 +126,8 @@ export function parseAccountSettings(value: unknown): AccountSettings {
     university_name: read("university_name"),
     faculty: read("faculty"),
     major: read("major"),
-    citation_style: read("citation_style") || "APA 7",
+    citation_style: read("citation_style") || "APA 7th",
+    layout_preferences: raw.layout_preferences,
+    writing_style_prompts: raw.writing_style_prompts,
   };
 }

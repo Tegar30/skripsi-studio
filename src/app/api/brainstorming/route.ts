@@ -3,6 +3,7 @@ import { runAiGeneration } from "@/lib/ai-client";
 import { getRouteAuth } from "@/lib/supabase";
 import { cleanText } from "@/lib/server-validation";
 import { searchOpenAlex, shouldUseOpenAlexOnly } from "@/lib/academic/source-search";
+import { loadPreferenceInstruction } from "@/lib/preference-prompt";
 
 export async function POST(request: NextRequest) {
   try {
@@ -10,6 +11,7 @@ export async function POST(request: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: "Sesi login tidak ditemukan" }, { status: 401 });
     }
+    const prefsInstruction = await loadPreferenceInstruction(supabase, user.id);
 
     const body = await request.json();
     const topic = cleanText(body?.topic, 4000);
@@ -56,6 +58,7 @@ export async function POST(request: NextRequest) {
     const result = await runAiGeneration({
       supabase,
       userId: user.id,
+      systemInstruction: prefsInstruction,
       prompt,
     });
 
@@ -69,10 +72,10 @@ export async function POST(request: NextRequest) {
       activeProvider: result.activeProvider,
       usedModel: result.usedModel,
     });
-  } catch (error: any) {
-    console.error("Brainstorming API error:", error);
+  } catch (error: unknown) {
+    console.error("Brainstorming API error:", error instanceof Error ? error.message : String(error));
     return NextResponse.json(
-      { error: error?.message || "Gagal mengakses layanan AI" },
+      { error: error instanceof Error ? error.message : String(error) || "Gagal mengakses layanan AI" },
       { status: 502 }
     );
   }

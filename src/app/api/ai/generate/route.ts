@@ -6,6 +6,7 @@ import { getChapterRules } from "@/lib/academic/chapter-rules";
 import { buildPrompt } from "@/lib/academic/prompt-builder";
 import { retrieveReferences } from "@/lib/academic/reference-retriever";
 import { validateOutput } from "@/lib/academic/output-validator";
+import { loadPreferenceInstruction } from "@/lib/preference-prompt";
 import { shouldUseOpenAlexOnly, searchOpenAlex } from "@/lib/academic/source-search";
 import type { Project } from "@/lib/types";
 
@@ -25,6 +26,7 @@ export async function POST(request: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: "Sesi login tidak ditemukan" }, { status: 401 });
     }
+    const prefsInstruction = await loadPreferenceInstruction(supabase, user.id);
 
     const body = await request.json();
     const projectId = body?.projectId;
@@ -59,7 +61,7 @@ export async function POST(request: NextRequest) {
     const providerType = activeProv?.provider_type || "gemini";
 
     // References retrieval
-    let dbRefs: any[] = [];
+    let dbRefs: unknown[] = [];
     if (project) {
       const { data } = await supabase
         .from("project_references")
@@ -112,7 +114,8 @@ export async function POST(request: NextRequest) {
     const result = await runAiGeneration({
       supabase,
       userId: user.id,
-      prompt: `${bundle.systemInstruction}\n\n${bundle.userPrompt}`,
+      systemInstruction: `${prefsInstruction}\n\n${bundle.systemInstruction}`,
+      prompt: bundle.userPrompt,
     });
 
     const validated = validateOutput({
@@ -128,8 +131,8 @@ export async function POST(request: NextRequest) {
       activeProvider: result.activeProvider,
       usedModel: result.usedModel,
     });
-  } catch (error: any) {
-    console.error("AI Generate error:", error);
-    return NextResponse.json({ error: error?.message || "Gagal menghasilkan teks akademik" }, { status: 502 });
+  } catch (error: unknown) {
+    console.error("AI Generate error:", error instanceof Error ? error.message : String(error));
+    return NextResponse.json({ error: error instanceof Error ? error.message : String(error) || "Gagal menghasilkan teks akademik" }, { status: 502 });
   }
 }

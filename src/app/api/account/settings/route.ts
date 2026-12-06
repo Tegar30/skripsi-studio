@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
 
     const { data } = await supabase
       .from("user_account_settings")
-      .select("full_name, nim, university_name, faculty, major, citation_style")
+      .select("full_name, nim, university_name, faculty, major, citation_style, layout_preferences, writing_style_prompts")
       .eq("user_id", user.id)
       .maybeSingle();
 
@@ -38,7 +38,7 @@ export async function PUT(request: NextRequest) {
     // Load existing to allow partial updates (e.g. only citation_style)
     const { data: existing } = await supabase
       .from("user_account_settings")
-      .select("full_name, nim, university_name, faculty, major, citation_style")
+      .select("full_name, nim, university_name, faculty, major, citation_style, layout_preferences, writing_style_prompts")
       .eq("user_id", user.id)
       .maybeSingle();
     const current = parseAccountSettings(existing);
@@ -50,6 +50,8 @@ export async function PUT(request: NextRequest) {
       faculty: body.faculty !== undefined ? cleanText(body.faculty, 200) : current.faculty,
       major: body.major !== undefined ? cleanText(body.major, 200) : current.major,
       citation_style: body.citation_style !== undefined ? cleanText(body.citation_style, 50) : current.citation_style,
+      layout_preferences: body.layout_preferences !== undefined ? body.layout_preferences : current.layout_preferences,
+      writing_style_prompts: body.writing_style_prompts !== undefined ? body.writing_style_prompts : current.writing_style_prompts,
     };
 
     const { error } = await supabase

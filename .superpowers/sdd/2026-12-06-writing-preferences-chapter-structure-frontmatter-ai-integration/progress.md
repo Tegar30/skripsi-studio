@@ -4,3 +4,4 @@ Pre-flight: T1→T2 parser OK; T1→T3 parser OK; T5→T6 SubChapter shape compa
 Ruling: execute on main per prior user consent; no new worktree — cost: isolation absent.
 Task 1: complete (commits 800fdbc..37e79d7, tests: npx tsx tests/preferences.test.ts → 3/3)
 Ruling: Task 2 file names differ from plan (Section suffix, single tab component); parser/UI contract same — cost: plan test import path differs, use actual export test.
+Task 2: complete (commits 785d839, tests: npx tsx tests/settings-visual.test.ts → 1/1)
