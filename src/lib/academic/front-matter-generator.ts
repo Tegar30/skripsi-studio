@@ -1,10 +1,11 @@
-import type { Chapter } from "../types";
+import type { Chapter, SubChapter } from "../types";
 import { toRomanNumeral } from "../project-store";
 
 export interface TocEntry {
   id: string;
   label: string;
-  level: 1 | 2 | 3;
+  level: 1 | 2 | 3 | 4;
+  parentId?: string | null;
 }
 
 export interface LotEntry {
@@ -17,7 +18,6 @@ export interface LotEntry {
 export interface LoFEntry {
   id: string;
   label: string;
-  // caption position: "above" or "below"
   captionPosition: "above" | "below";
 }
 
@@ -28,55 +28,106 @@ export interface FrontMatter {
   frontMatterPageStart: "lower_roman" | "hidden";
 }
 
+interface CaptionEntry {
+  id: string;
+  label: string;
+  captionPosition: "above" | "below";
+}
+
 function isRomanStyle(style: string): boolean {
   return ["roman_dash", "roman_dot", "roman_plain"].includes(style);
 }
 
-function getNumberingPattern(style: string): RegExp {
+/**
+ * Pola tangkapan Tabel / Gambar. Romawi diperluas ke [IVX]+ agar
+ * Bab I sampai Bab VI (dan seterusnya) terdeteksi.
+ */
+function getCaptionPattern(style: string, kind: "Tabel" | "Gambar"): RegExp {
+  const prefix = kind;
   switch (style) {
-    case "roman_dash": return /Tabel (V-[0-9]+)|Gambar (V-[0-9]+)/g;
-    case "roman_dot": return /Tabel (V\.[0-9]+)|Gambar (V\.[0-9]+)/g;
-    case "roman_plain": return /Tabel (V[0-9]*|[0-9]+)|Gambar (V[0-9]*|[0-9]+)/g;
-    case "arab_dash": return /Tabel ([0-9]+-[0-9]+)|Gambar ([0-9]+-[0-9]+)/g;
-    case "arab_dot": return /Tabel ([0-9]+\.[0-9]+)|Gambar ([0-9]+\.[0-9]+)/g;
-    case "global": return /Tabel ([0-9]+)|Gambar ([0-9]+)/g;
-    default: return /Tabel ([0-9]+(\.[0-9]+)*)|Gambar ([0-9]+(\.[0-9]+)*)/g;
+    case "roman_dash": return new RegExp(`${prefix} ([IVX]+-[0-9]+)`, "g");
+    case "roman_dot": return new RegExp(`${prefix} ([IVX]+\\.[0-9]+)`, "g");
+    case "roman_plain": return new RegExp(`${prefix} ([IVX]+[0-9]*|[0-9]+)`, "g");
+    case "arab_dash": return new RegExp(`${prefix} ([0-9]+-[0-9]+)`, "g");
+    case "arab_dot": return new RegExp(`${prefix} ([0-9]+\\.[0-9]+)`, "g");
+    case "global": return new RegExp(`${prefix} ([0-9]+)`, "g");
+    default: return new RegExp(`${prefix} ([0-9]+(?:\\.[0-9]+)*)`, "g");
   }
 }
 
-function extractCaptions(text: string, pattern: RegExp): Array<{ id: string; label: string; captionPosition: "above" | "below" }> {
-  const results: Array<{ id: string; label: string; captionPosition: "above" | "below" }> = [];
-  let match;
-  while ((match = pattern.exec(text)) !== null) {
-    const fullMatch = match[0];
-    const isTable = fullMatch.startsWith("Tabel");
-    const position: "above" | "below" = isTable ? "above" : "below";
-    const number = (match[1] || match[2] || "").trim();
+function extractCaptions(text: string, pattern: RegExp, kind: "Tabel" | "Gambar"): CaptionEntry[] {
+  const results: CaptionEntry[] = [];
+  const regex = new RegExp(pattern.source, pattern.flags);
+  let match: RegExpExecArray | null;
+
+  while ((match = regex.exec(text)) !== null) {
+    const number = (match[1] || "").trim();
     results.push({
-      id: `obj-${results.length + 1}`,
-      label: fullMatch.trim(),
-      captionPosition: position,
+      id: `obj-${kind.toLowerCase()}-${results.length + 1}`,
+      label: `${kind} ${number}`,
+      // Tabel lazimnya di atas objek, gambar di bawah objek.
+      captionPosition: kind === "Tabel" ? "above" : "below",
     });
   }
+
   return results;
 }
 
+function subchapterLevel(sub: SubChapter): 2 | 3 | 4 {
+  if (sub.level === 3 || sub.level === 4) return sub.level;
+  if (sub.level === 2) return 2;
+  return sub.parent_id ? 3 : 2;
+}
+
+/**
+ * ToC 4 tingkat berdasarkan parent_id dan order. Status kunci tidak
+ * menyembunyikan entri; hanya enabled === false yang dilewati.
+ */
 function buildToc(chapters: Chapter[], style: string): TocEntry[] {
   const entries: TocEntry[] = [];
 
-  function walk(ch: Chapter, level: 1 | 2 | 3) {
-    if (ch.is_locked) return;
-    const numeral = isRomanStyle(style) && level === 1 ? toRomanNumeral(ch.chapter_number) : String(ch.chapter_number);
-    const label = level === 1 ? `BAB ${numeral} ${ch.title}` : ch.title;
-    entries.push({ id: ch.id, label, level });
-    for (const sub of ch.subchapters ?? []) {
-      if (sub.enabled === false) continue;
-      entries.push({ id: sub.id, label: `${ch.title} — ${sub.title}`, level: 2 });
-    }
-  }
+  for (const chapter of chapters) {
+    const numeral = isRomanStyle(style) ? toRomanNumeral(chapter.chapter_number) : String(chapter.chapter_number);
+    entries.push({
+      id: chapter.id,
+      label: `BAB ${numeral} ${chapter.title}`,
+      level: 1,
+      parentId: null,
+    });
 
-  for (const ch of chapters) {
-    walk(ch, 1);
+    const subs = (chapter.subchapters ?? []).filter((sub) => sub.enabled !== false);
+    const childrenOf = new Map<string, SubChapter[]>();
+    for (const sub of subs) {
+      const key = sub.parent_id ?? "";
+      const list = childrenOf.get(key) ?? [];
+      list.push(sub);
+      childrenOf.set(key, list);
+    }
+    for (const list of childrenOf.values()) {
+      list.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    }
+
+    const walk = (parentId: string, depth: 2 | 3 | 4) => {
+      for (const sub of childrenOf.get(parentId) ?? []) {
+        entries.push({
+          id: sub.id,
+          label: `${sub.id} ${sub.title}`,
+          level: depth,
+          parentId: parentId || null,
+        });
+        if (depth < 4) {
+          walk(sub.id, (depth + 1) as 3 | 4);
+        }
+      }
+    };
+
+    walk("", 2);
+    // Anak yang parent_id-nya tidak ditemukan tetap ditampilkan (bukan hilang diam-diam).
+    const counted = new Set(entries.map((entry) => entry.id));
+    for (const sub of subs) {
+      if (counted.has(sub.id)) continue;
+      entries.push({ id: sub.id, label: `${sub.id} ${sub.title}`, level: subchapterLevel(sub), parentId: sub.parent_id ?? null });
+    }
   }
 
   return entries;
@@ -85,14 +136,11 @@ function buildToc(chapters: Chapter[], style: string): TocEntry[] {
 export function generateFrontMatter(
   chapters: Chapter[],
   manuscriptText: string,
-  numbering_style: string
+  numberingStyle: string
 ): FrontMatter {
-  const pattern = getNumberingPattern(numbering_style);
-  const lot = extractCaptions(manuscriptText, pattern);
-  const lof = extractCaptions(manuscriptText, pattern);
-
-  // Build TOC from active chapters only
-  const toc = buildToc(chapters, numbering_style);
+  const lot = extractCaptions(manuscriptText, getCaptionPattern(numberingStyle, "Tabel"), "Tabel");
+  const lof = extractCaptions(manuscriptText, getCaptionPattern(numberingStyle, "Gambar"), "Gambar");
+  const toc = buildToc(chapters, numberingStyle);
 
   return {
     toc,

@@ -214,7 +214,7 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl">
+    <div className={`mx-auto w-full ${activeTab === "preferensi" ? "max-w-7xl" : "max-w-5xl"}`}>
       <header className="mb-8 border-b border-line pb-6">
         <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Pengaturan Akun</h1>
         <p className="mt-2 text-sm leading-6 text-muted">Kelola profil, kunci API, preferensi penulisan, dan keamanan akun Anda.</p>

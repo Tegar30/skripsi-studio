@@ -4,7 +4,7 @@ import { loadProject, extractPreviousChapterContext } from "@/lib/project-store"
 
 export async function POST(request: NextRequest) {
   try {
-    const { supabase, user } = await getRouteAuth(request);
+    const { user } = await getRouteAuth(request);
     if (!user) {
       return NextResponse.json({ error: "Sesi login tidak ditemukan" }, { status: 401 });
     }

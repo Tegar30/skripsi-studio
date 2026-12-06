@@ -12,28 +12,40 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const { title, chapterId, parentId, method, researchType } = body;
+    const targetLevel = body?.targetLevel === 2 || body?.targetLevel === 4 ? body.targetLevel : 3;
+    const existingChildren: string[] = Array.isArray(body?.existingChildren)
+      ? body.existingChildren.filter((item: unknown): item is string => typeof item === "string").slice(0, 30)
+      : [];
+    const existingTitles: string[] = Array.isArray(body?.existingTitles)
+      ? body.existingTitles.filter((item: unknown): item is string => typeof item === "string").slice(0, 30)
+      : [];
 
     if (!title || !chapterId || !parentId) {
       return NextResponse.json({ error: "title, chapterId, parentId wajib diisi" }, { status: 400 });
     }
 
+    const avoidBlock = [
+      existingTitles.length > 0 ? `Judul yang sudah ada (jangan diulang): ${existingTitles.join("; ")}` : "",
+      existingChildren.length > 0 ? `Anak yang sudah ada pada induk ini (jangan diulang): ${existingChildren.join("; ")}` : "",
+    ].filter(Boolean).join("\n");
+
     const result = await runAiGeneration({
       supabase,
       userId: user.id,
       systemInstruction: `Anda adalah penulis akademik. Berikan 3-7 judul sub-bab yang sesuai untuk konteks tersebut. Setiap judul harus singkat (3-8 kata) dan relevan. Format: satu per baris.`,
-      prompt: `Berikan daftar sub-bab untuk topik "${cleanText(title, 300)}" dalam konteks skripsi ${cleanText(researchType || "kualitatif", 100)} dengan metode ${cleanText(method || "kualitatif", 100)}. Hanya kembalikan daftar judul, tanpa penjelasan tambahan.`,
+      prompt: `Berikan daftar sub-bab untuk topik "${cleanText(title, 300)}" pada level ${targetLevel} dalam konteks skripsi ${cleanText(researchType || "kualitatif", 100)} dengan metode ${cleanText(method || "kualitatif", 100)}.\n${avoidBlock ? avoidBlock + "\n" : ""}Hanya kembalikan daftar judul, tanpa penomoran dan tanpa penjelasan tambahan.`,
     });
 
     const suggestions = result.text
       .split("\n")
-      .map((t) => t.trim())
-      .filter(Boolean)
+      .map((t) => t.replace(/^[-*\d.)\s]+/, "").trim())
+      .filter((t) => t && !existingChildren.includes(t) && !existingTitles.includes(t))
       .slice(0, 7)
       .map((t) => ({
         id: crypto.randomUUID(),
         title: t,
         parent_id: parentId,
-        level: 3,
+        level: targetLevel,
         enabled: true,
         order: 0,
       }));

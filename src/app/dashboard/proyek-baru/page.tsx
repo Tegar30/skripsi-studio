@@ -4,15 +4,15 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  Plus, BookOpen, Layout, FileText, Search, Upload,
-  ArrowUp, ArrowDown, Trash2, Sparkles, X, Loader2,
+  Plus, BookOpen, Layout, FileText, Search, Upload, X, Loader2,
 } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import { createClient, authFetch } from "@/lib/supabase";
+import type { Chapter, StageKey } from "@/lib/types";
+
+import { ChapterTree } from "@/components/structure/ChapterTree";
 
 // --- Types ---
-type SubChapter = { id: string; title: string };
-type Chapter = { id: string; title: string; subChapters: SubChapter[] };
 type UploadInfo = { name: string; size: number };
 type ReferenceMetadata = {
   title: string;
@@ -22,7 +22,14 @@ type ReferenceMetadata = {
   fileName: string;
 };
 type RefFile = UploadInfo & { file: File; extractedText: string; metadata: ReferenceMetadata };
-type StageKey = "pra_proposal" | "proposal" | "full";
+
+function toCanonicalChapters(drafts: Chapter[]): Chapter[] {
+  return drafts.slice(0, 6).map((draft, index) => ({
+    ...draft,
+    id: `${index + 1}`,
+    chapter_number: index + 1,
+  }));
+}
 
 const STAGES: { id: StageKey; label: string; desc: string }[] = [
   { id: "pra_proposal", label: "Pra-proposal (Bab I saja)", desc: "Fokus pada latar belakang, rumusan masalah, dan tujuan." },
@@ -37,11 +44,11 @@ const METHODS = [
 const CITATIONS = ["APA 7th", "Harvard", "IEEE", "Vancouver", "MLA 9th", "Chicago", "Chicago Fullnote", "Turabian"];
 
 const DEFAULT_CHAPTERS: Chapter[] = [
-  { id: "1", title: "BAB I: PENDAHULUAN", subChapters: [{ id: "1.1", title: "Latar Belakang" }, { id: "1.2", title: "Rumusan Masalah" }, { id: "1.3", title: "Tujuan Penelitian" }] },
-  { id: "2", title: "BAB II: TINJAUAN PUSTAKA", subChapters: [{ id: "2.1", title: "Landasan Teori" }, { id: "2.2", title: "Penelitian Terdahulu" }] },
-  { id: "3", title: "BAB III: METODE PENELITIAN", subChapters: [{ id: "3.1", title: "Desain Penelitian" }, { id: "3.2", title: "Teknik Pengumpulan Data" }] },
-  { id: "4", title: "BAB IV: HASIL DAN PEMBAHASAN", subChapters: [{ id: "4.1", title: "Hasil Penelitian" }, { id: "4.2", title: "Pembahasan" }] },
-  { id: "5", title: "BAB V: PENUTUP", subChapters: [{ id: "5.1", title: "Kesimpulan" }, { id: "5.2", title: "Saran" }] },
+  { id: "1", chapter_number: 1, title: "BAB I: PENDAHULUAN", subchapters: [{ id: "1.1", title: "Latar Belakang", level: 2, enabled: true, order: 1 }, { id: "1.2", title: "Rumusan Masalah", level: 2, enabled: true, order: 2 }, { id: "1.3", title: "Tujuan Penelitian", level: 2, enabled: true, order: 3 }], content: "", is_locked: false },
+  { id: "2", chapter_number: 2, title: "BAB II: TINJAUAN PUSTAKA", subchapters: [{ id: "2.1", title: "Landasan Teori", level: 2, enabled: true, order: 1 }, { id: "2.2", title: "Penelitian Terdahulu", level: 2, enabled: true, order: 2 }], content: "", is_locked: false },
+  { id: "3", chapter_number: 3, title: "BAB III: METODE PENELITIAN", subchapters: [{ id: "3.1", title: "Desain Penelitian", level: 2, enabled: true, order: 1 }, { id: "3.2", title: "Teknik Pengumpulan Data", level: 2, enabled: true, order: 2 }], content: "", is_locked: false },
+  { id: "4", chapter_number: 4, title: "BAB IV: HASIL DAN PEMBAHASAN", subchapters: [{ id: "4.1", title: "Hasil Penelitian", level: 2, enabled: true, order: 1 }, { id: "4.2", title: "Pembahasan", level: 2, enabled: true, order: 2 }], content: "", is_locked: false },
+  { id: "5", chapter_number: 5, title: "BAB V: PENUTUP", subchapters: [{ id: "5.1", title: "Kesimpulan", level: 2, enabled: true, order: 1 }, { id: "5.2", title: "Saran", level: 2, enabled: true, order: 2 }], content: "", is_locked: false },
 ];
 const freshChapters = () => JSON.parse(JSON.stringify(DEFAULT_CHAPTERS)) as Chapter[];
 
@@ -51,7 +58,7 @@ function buildChapterTemplates(chapters: Chapter[]) {
       String(index + 1),
       {
         title: chapter.title,
-        subchapters: chapter.subChapters.map((sub) => `${sub.id} ${sub.title}`.trim()),
+        subchapters: chapter.subchapters.map((sub) => `${sub.id} ${sub.title}`.trim()),
       },
     ])
   );
@@ -140,6 +147,8 @@ function NewProjectForm() {
   const [initialDataText, setInitialDataText] = useState("");
   const [initialDataFile, setInitialDataFile] = useState<UploadInfo | null>(null);
   const [refFiles, setRefFiles] = useState<RefFile[]>([]);
+  const [layoutPreferences, setLayoutPreferences] = useState<Record<string, unknown> | null>(null);
+  const [writingStylePrompts, setWritingStylePrompts] = useState<Record<string, unknown> | null>(null);
 
   // --- UI State ---
   const [modal, setModal] = useState<string | null>(null);
@@ -153,8 +162,10 @@ function NewProjectForm() {
   useEffect(() => {
     const t = params.get("title");
     const m = params.get("method");
-    if (t) setTitle(t);
-    if (m && METHODS.includes(m)) setMethod(m);
+    queueMicrotask(() => {
+      if (t) setTitle(t);
+      if (m && METHODS.includes(m)) setMethod(m);
+    });
     supabase.auth.getUser().then(({ data }) => {
       const name = data.user?.user_metadata?.full_name || data.user?.user_metadata?.name;
       if (name) setStudentName((prev) => prev || name);
@@ -177,6 +188,8 @@ function NewProjectForm() {
             if (s.faculty) setFaculty((prev) => prev || s.faculty);
             if (s.major) setMajor((prev) => prev || s.major);
             if (s.citation_style) setCitationStyle(s.citation_style);
+            if (s.layout_preferences) setLayoutPreferences(s.layout_preferences as Record<string, unknown>);
+            if (s.writing_style_prompts) setWritingStylePrompts(s.writing_style_prompts as Record<string, unknown>);
           }
         }
       } catch { /* abaikan, gunakan nilai default */ }
@@ -267,55 +280,13 @@ function NewProjectForm() {
   };
 
   // --- Chapter helpers ---
-  const patchChapter = (fn: (ch: Chapter) => void) => {
-    setChapters((prev) => {
-      const next = [...prev];
-      const ch = { ...next[activeChapter], subChapters: [...next[activeChapter].subChapters] };
-      fn(ch);
-      next[activeChapter] = ch;
-      return next;
-    });
-  };
-  const addSub = () => patchChapter((ch) => ch.subChapters.push({ id: `${ch.id}.${ch.subChapters.length + 1}`, title: "" }));
-  const removeSub = (i: number) => patchChapter((ch) => { ch.subChapters.splice(i, 1); });
-  const moveSub = (i: number, dir: -1 | 1) => patchChapter((ch) => {
-    const j = i + dir;
-    if (j < 0 || j >= ch.subChapters.length) return;
-    [ch.subChapters[i], ch.subChapters[j]] = [ch.subChapters[j], ch.subChapters[i]];
-  });
   const addChapter = () => {
     const n = chapters.length + 1;
-    setChapters([...chapters, { id: String(n), title: `BAB ${n}`, subChapters: [{ id: `${n}.1`, title: "" }] }]);
+    setChapters([...chapters, { id: String(n), chapter_number: n, title: `BAB ${n}`, subchapters: [], content: "", is_locked: false }]);
     setActiveChapter(n - 1);
   };
-  const resetChapter = () => patchChapter((ch) => {
-    const def = DEFAULT_CHAPTERS[activeChapter];
-    ch.subChapters = def ? JSON.parse(JSON.stringify(def.subChapters)) : [];
-  });
 
-  const suggestAI = async () => {
-    const ch = chapters[activeChapter];
-    setBusy("ai");
-    try {
-      const res = await authFetch("/api/ai/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chapterTitle: ch.title,
-          subchapterTitle: "Saran struktur sub-bab",
-          prompt: `Berikan 5 saran judul sub-bab untuk ${ch.title} pada skripsi berjudul "${title || "penelitian"}" dengan metode ${method}. Jawab hanya daftar, satu judul per baris, tanpa penomoran.`,
-          guideline: guidelineText ? { pedoman: guidelineText.slice(0, 4000) } : {},
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "AI gagal merespons");
-      const lines = String(json.text || "").split("\n").map((l: string) => l.replace(/^[-*\d.\s]+/, "").trim()).filter(Boolean);
-      if (!lines.length) throw new Error("AI tidak memberi saran");
-      patchChapter((c) => {
-        lines.forEach((title: string, i: number) => c.subChapters.push({ id: `${c.id}.${c.subChapters.length + i + 1}`, title }));
-      });
-    } catch (e) { flash((e as Error).message); } finally { setBusy(null); }
-  };
+
 
   // --- Save ---
   const handleSave = async () => {
@@ -327,9 +298,11 @@ function NewProjectForm() {
       title, type, method, stage, studentName, studentNim, universityName, major, faculty,
       campusLogo, citationStyle, minYear, refOrigin, refSource, language, internetSearch,
       chapters, customChapter, guidelineText, initialDataText, initialDataFile,
+      layout_preferences: layoutPreferences, writing_style_prompts: writingStylePrompts,
       refFiles: refFiles.map(({ name, size }) => ({ name, size })),
       updated_at: new Date().toISOString(),
     };
+    const canonicalChapters = toCanonicalChapters(chapters);
     let projectId = crypto.randomUUID();
 
     try {
@@ -360,7 +333,7 @@ function NewProjectForm() {
           research_type: type.includes("Artikel") ? "Artikel Ilmiah" : "Skripsi S1",
           method,
           stage,
-          custom_outline: customChapter ? chapters : null,
+          custom_outline: customChapter ? canonicalChapters : null,
           student_name: studentName,
           student_nim: studentNim,
           university_name: universityName,
@@ -370,16 +343,18 @@ function NewProjectForm() {
           citation_style: citationStyle,
           initial_data_text: initialDataText,
           ref_settings: { minYear, refOrigin, refSource, language, internetSearch },
+          layout_preferences: layoutPreferences,
+          writing_style_prompts: writingStylePrompts,
         }).select("id").single();
         if (error) throw error;
         projectId = row.id;
         // ponytail: tabel chapters dibatasi nomor 1-6; outline penuh tetap di custom_outline.
         await supabase.from("chapters").insert(
-          chapters.slice(0, 6).map((ch, i) => ({
+          canonicalChapters.map((ch) => ({
             project_id: projectId,
-            chapter_number: i + 1,
+            chapter_number: ch.chapter_number,
             title: ch.title,
-            subchapters: ch.subChapters,
+            subchapters: ch.subchapters,
           }))
         );
 
@@ -405,25 +380,6 @@ function NewProjectForm() {
     setBusy(null);
     router.push(`/dashboard/studio/${projectId}`);
   };
-
-  // --- Shared UI ---
-  const rowCls = "w-full flex items-center justify-between gap-4 py-3 text-left group";
-  const valueCls = "font-bold text-gray-800";
-  const labelCls = "text-xs text-gray-400 font-medium";
-  const btnCls = "shrink-0 px-3 py-1.5 text-xs font-bold text-blue-600 bg-blue-50 rounded-lg group-hover:bg-blue-100 transition-colors";
-  const inputCls = "w-full p-3 bg-gray-50 rounded-xl border-none focus:ring-2 focus:ring-blue-500 font-medium";
-  const optCls = (active: boolean) =>
-    `w-full p-4 rounded-xl border-2 text-left font-bold transition-all ${active ? "border-blue-600 bg-blue-50 text-blue-700" : "border-gray-100 hover:border-gray-200 text-gray-600"}`;
-
-  const Row = ({ label, value, action, onClick }: { label: string; value: string; action: string; onClick: () => void }) => (
-    <button type="button" className={rowCls} onClick={onClick}>
-      <span className="space-y-0.5">
-        <span className={`block ${labelCls}`}>{label}</span>
-        <span className={`block ${valueCls}`}>{value}</span>
-      </span>
-      <span className={btnCls}>{action}</span>
-    </button>
-  );
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8 pb-32 space-y-8">
@@ -501,7 +457,10 @@ function NewProjectForm() {
                 <input id="logo" type="file" accept="image/png,image/jpeg" className="sr-only" onChange={(e) => onLogo(e.target.files?.[0])} />
               </label>
               <div className="w-12 h-12 shrink-0 bg-gray-100 rounded-lg flex items-center justify-center overflow-hidden border border-gray-200">
-                {campusLogo ? <img src={campusLogo} alt="Logo kampus" className="w-full h-full object-contain" /> : <BookOpen size={24} className="text-gray-400" />}
+                {campusLogo ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- pratinjau logo unggahan pengguna (data URL), next/image tidak cocok
+                  <img src={campusLogo} alt="Logo kampus" className="w-full h-full object-contain" />
+                ) : <BookOpen size={24} className="text-gray-400" />}
               </div>
             </div>
           </div>
@@ -568,7 +527,7 @@ function NewProjectForm() {
         className="fixed bottom-6 right-6 z-40 bg-blue-600 text-white rounded-xl shadow-lg hover:bg-blue-700 px-6 py-4 font-bold flex items-center gap-2 transition-transform active:scale-95 disabled:opacity-60"
       >
         {busy === "save" ? <Loader2 size={20} className="animate-spin" /> : <Plus size={20} />}
-        <span>{busy === "save" ? "Menyimpan..." : "Buat proyek"}</span>
+        <span>{busy === "save" ? "Menyimpan..." : "Lanjutkan"}</span>
       </button>
 
       {/* --- MODALS --- */}
@@ -651,40 +610,13 @@ function NewProjectForm() {
           </div>
 
           <div className="space-y-3">
-            <p className="text-xs font-bold text-gray-400 uppercase">{chapters[activeChapter].title}</p>
-            {chapters[activeChapter].subChapters.map((sub, i) => (
-              <div key={`${sub.id}-${i}`} className="flex gap-2 items-center">
-                <span className="text-xs font-bold text-gray-400 w-8 shrink-0">{sub.id}</span>
-                <input
-                  type="text"
-                  aria-label={`Judul sub-bab ${sub.id}`}
-                  value={sub.title}
-                  onChange={(e) => patchChapter((ch) => { ch.subChapters[i] = { ...ch.subChapters[i], title: e.target.value }; })}
-                  className="flex-1 min-w-0 p-2 bg-gray-50 rounded-lg border-none text-sm font-medium focus:ring-1 focus:ring-blue-500"
-                  placeholder="Judul sub-bab"
-                />
-                <div className="flex shrink-0">
-                  <button onClick={() => moveSub(i, -1)} disabled={i === 0} aria-label="Geser ke atas" className="p-2 text-gray-400 hover:text-gray-700 disabled:opacity-30"><ArrowUp size={16} /></button>
-                  <button onClick={() => moveSub(i, 1)} disabled={i === chapters[activeChapter].subChapters.length - 1} aria-label="Geser ke bawah" className="p-2 text-gray-400 hover:text-gray-700 disabled:opacity-30"><ArrowDown size={16} /></button>
-                  <button onClick={() => removeSub(i)} aria-label="Hapus sub-bab" className="p-2 text-red-400 hover:text-red-600"><Trash2 size={16} /></button>
-                </div>
-              </div>
-            ))}
-            <div className="flex flex-col sm:flex-row gap-2">
-              <button onClick={addSub} className="flex-1 p-2.5 bg-gray-50 text-gray-600 text-sm font-bold rounded-lg hover:bg-gray-100 transition-colors flex items-center justify-center gap-2">
-                <Plus size={16} /> Tambah sub-bab
-              </button>
-              <button
-                onClick={suggestAI}
-                disabled={busy === "ai"}
-                className="px-4 py-2.5 bg-green-600 text-white text-sm font-bold rounded-lg hover:bg-green-700 transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
-              >
-                {busy === "ai" ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />} Sarankan AI
-              </button>
-            </div>
-            <button onClick={resetChapter} className="w-full p-2 text-gray-400 text-xs font-bold hover:text-gray-600 transition-colors">
-              Reset bab
-            </button>
+            <p className="text-xs font-bold text-gray-400 uppercase">Struktur 4 tingkat (klik judul dua kali untuk edit, gembok untuk kunci)</p>
+            <ChapterTree
+              chapters={chapters}
+              onChange={setChapters}
+              projectTitle={title}
+              method={method}
+            />
           </div>
         </div>
       </Modal>
@@ -783,7 +715,10 @@ function NewProjectForm() {
           <p className="mt-8 text-sm sm:text-base font-bold leading-relaxed uppercase">{title || "JUDUL PENELITIAN ANDA"}</p>
           <div className="my-auto py-6">
             <div className="w-24 h-24 sm:w-32 sm:h-32 mx-auto flex items-center justify-center">
-              {campusLogo ? <img src={campusLogo} alt="Logo kampus" className="w-full h-full object-contain" /> : <BookOpen size={72} className="text-gray-300" />}
+              {campusLogo ? (
+                // eslint-disable-next-line @next/next/no-img-element -- pratinjau logo unggahan pengguna (data URL), next/image tidak cocok
+                <img src={campusLogo} alt="Logo kampus" className="w-full h-full object-contain" />
+              ) : <BookOpen size={72} className="text-gray-300" />}
             </div>
           </div>
           <div className="space-y-1">

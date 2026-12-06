@@ -1,3 +1,16 @@
+export const FONT_SIZE_OPTIONS = [8, 9, 10, 11, 12, 13, 14, 16, 18, 20] as const;
+
+export const FONT_BODY_OPTIONS = [
+  "Times New Roman",
+  "Arial",
+  "Calibri",
+  "Cambria",
+  "Garamond",
+  "Georgia",
+  "Book Antiqua",
+  "Palatino Linotype",
+] as const;
+
 export type NumberingStyle =
   | "roman_dash" // Tabel V-1 / Gambar V-1
   | "roman_dot" // Tabel V.1 / Gambar V.1

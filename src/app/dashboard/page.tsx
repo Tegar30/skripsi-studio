@@ -23,12 +23,14 @@ export default function DashboardPage() {
 
   // ponytail: localStorage demo store; swap for Supabase query once auth data exists.
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem("skripsi_projects");
-      setProjects(saved ? JSON.parse(saved) : []);
-    } catch {
-      setProjects([]);
-    }
+    queueMicrotask(() => {
+      try {
+        const saved = localStorage.getItem("skripsi_projects");
+        setProjects(saved ? JSON.parse(saved) : []);
+      } catch {
+        setProjects([]);
+      }
+    });
   }, []);
 
   const handleDelete = (id: string) => {

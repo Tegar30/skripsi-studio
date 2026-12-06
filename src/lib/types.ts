@@ -9,8 +9,10 @@ export interface SubChapter {
   enabled?: boolean;
   /** Urutan dalam induk yang sama. */
   order?: number;
-  /** 1 = Bab, 2 = Sub-bab, 3 = Sub-sub-bab. */
-  level?: 1 | 2 | 3;
+  /** 1 = Bab, 2 = Sub-bab, 3 = Sub-sub-bab, 4 = Sub-sub-sub-bab. */
+  level?: 1 | 2 | 3 | 4;
+  /** Kunci hanya melindungi dari edit, hapus, dan timpaan AI. */
+  locked?: boolean;
 }
 
 export interface Chapter {
@@ -71,6 +73,8 @@ export interface Project {
   initial_data_text?: string | null;
   initial_data_file_url?: string | null;
   ref_settings: Record<string, unknown>;
+  layout_preferences?: Record<string, unknown> | null;
+  writing_style_prompts?: Record<string, unknown> | null;
   chapters?: Chapter[];
   guideline?: WritingGuideline;
 }

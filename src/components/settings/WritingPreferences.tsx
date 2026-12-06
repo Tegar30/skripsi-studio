@@ -166,7 +166,7 @@ export function WritingPreferencesTab() {
   }
 
   return (
-    <section className="space-y-6">
+    <section className="space-y-5">
       <div>
         <h2 className="text-lg font-semibold text-ink">Preferensi Penulisan</h2>
         <p className="mt-1 text-sm text-muted">
@@ -192,34 +192,46 @@ export function WritingPreferencesTab() {
         </div>
       )}
 
-      {/* Live preview strip */}
-      <div className="rounded-lg border border-accent/30 bg-accent-soft p-4">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-          Pratinjau penomoran saat ini
-        </p>
-        <div className="mt-2 flex flex-wrap gap-4 text-sm font-mono text-ink">
-          <span>{previewTable}</span>
-          <span className="text-muted">|</span>
-          <span>{previewFigure}</span>
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        {/* Kolom kiri: 6 kartu format, ringkas 2 kolom */}
+        <div className="xl:col-span-7">
+          <div className="grid gap-4 lg:grid-cols-2">
+            <TypographySection layout={layout} update={updateLayout} />
+            <NumberingSection layout={layout} update={updateLayout} />
+            <PaperMarginSection layout={layout} update={updateLayout} />
+            <PageNumberSection layout={layout} update={updateLayout} />
+            <SpacingSection layout={layout} update={updateLayout} />
+            <HierarchyCitationSection layout={layout} update={updateLayout} />
+          </div>
+        </div>
+
+        {/* Kolom kanan: pratinjau, prompt, simpan sticky */}
+        <div className="space-y-5 xl:col-span-5">
+          <div className="rounded-lg border border-accent/30 bg-accent-soft p-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+              Pratinjau penomoran saat ini
+            </p>
+            <div className="mt-2 flex flex-wrap gap-4 font-mono text-sm text-ink">
+              <span>{previewTable}</span>
+              <span className="text-muted">|</span>
+              <span>{previewFigure}</span>
+            </div>
+          </div>
+
+          <StylePromptCards prompts={prompts} update={updatePrompt} reset={resetPrompt} />
+
+          <div className="sticky bottom-4 z-10 rounded-lg border border-line bg-paper/95 p-3 backdrop-blur supports-[backdrop-filter]:bg-paper/80">
+            <button
+              onClick={save}
+              disabled={saving}
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-ink px-5 text-sm font-semibold text-white hover:bg-accent disabled:opacity-50"
+            >
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              Simpan preferensi
+            </button>
+          </div>
         </div>
       </div>
-
-      <TypographySection layout={layout} update={updateLayout} />
-      <NumberingSection layout={layout} update={updateLayout} />
-      <PaperMarginSection layout={layout} update={updateLayout} />
-      <PageNumberSection layout={layout} update={updateLayout} />
-      <SpacingSection layout={layout} update={updateLayout} />
-      <HierarchyCitationSection layout={layout} update={updateLayout} />
-      <StylePromptCards prompts={prompts} update={updatePrompt} reset={resetPrompt} />
-
-      <button
-        onClick={save}
-        disabled={saving}
-        className="inline-flex min-h-11 items-center gap-2 rounded-md bg-ink px-5 text-sm font-semibold text-white hover:bg-accent disabled:opacity-50"
-      >
-        {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-        Simpan preferensi
-      </button>
     </section>
   );
 }

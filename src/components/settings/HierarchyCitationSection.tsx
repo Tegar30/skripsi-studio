@@ -27,8 +27,9 @@ export function HierarchyCitationSection({
             value={String(layout.max_subchapter_depth)}
             onChange={(v) => update({ max_subchapter_depth: Number(v) })}
             options={[
-              { value: "2", label: "2 tingkat" },
-              { value: "3", label: "3 tingkat" },
+              { value: "2", label: "2 tingkat (2.1)" },
+              { value: "3", label: "3 tingkat (2.1.1)" },
+              { value: "4", label: "4 tingkat (2.1.1.1)" },
             ]}
           />
         </Field>

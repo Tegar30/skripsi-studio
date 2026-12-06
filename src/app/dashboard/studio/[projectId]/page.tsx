@@ -1,13 +1,13 @@
 "use client";
 
-import { Suspense, useState, useEffect } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   ArrowLeft, Download, Save, Sparkles, Menu, X,
   Plus, FileText, BookOpen, Settings, Loader2, Check, Clock,
-  Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight,
-  List, ListOrdered, Upload, Trash2,
+  Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, AlignJustify,
+  List, ListOrdered, Upload, Trash2, Undo2, Lock,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { loadProject, saveProject, loadChapterContent, saveChapterContent, getDefaultChapters, toRomanNumeral, mergeChapterContent, extractSubchapterContent } from "@/lib/project-store";
@@ -15,6 +15,21 @@ import { exportProjectToDocx } from "@/lib/exportDocx";
 import { createClient, authFetch } from "@/lib/supabase";
 import type { Project, Chapter } from "@/lib/types";
 import { ChapterTree } from "@/components/structure/ChapterTree";
+import { academicTextToHtml, htmlToAcademicText, LIST_MARKERS } from "@/lib/rich-text";
+import {
+  FONT_BODY_OPTIONS,
+  FONT_SIZE_OPTIONS,
+  parseLayoutPreferences,
+  type LayoutPreferences,
+} from "@/lib/preferences";
+import { generateFrontMatter } from "@/lib/academic/front-matter-generator";
+import Modal from "@/components/ui/Modal";
+import { TypographySection } from "@/components/settings/TypographySection";
+import { NumberingSection } from "@/components/settings/NumberingSection";
+import { PaperMarginSection } from "@/components/settings/PaperMarginSection";
+import { PageNumberSection } from "@/components/settings/PageNumberSection";
+import { SpacingSection } from "@/components/settings/SpacingSection";
+import { HierarchyCitationSection } from "@/components/settings/HierarchyCitationSection";
 
 type ReferenceItem = {
   id: string;
@@ -32,9 +47,54 @@ type ReferenceItem = {
 
 type ReferenceSourceType = "journal" | "book" | "regulation" | "web";
 
+type RefSettings = {
+  minYear: number;
+  refOrigin: string;
+  refSource: string;
+  language: string;
+};
+
+const REF_ORIGINS = ["Campuran", "Nasional", "Internasional"];
+const REF_SOURCES = ["Umum", "Jurnal", "Buku", "Peraturan", "Web"];
+const REF_LANGUAGES = ["Indonesia", "Inggris", "Indonesia + Inggris"];
+
+function readRefSettings(raw: Record<string, unknown> | undefined): RefSettings {
+  const value = raw ?? {};
+  const year = Number(value.minYear);
+  return {
+    minYear: Number.isFinite(year) && year > 0 ? year : 2015,
+    refOrigin: typeof value.refOrigin === "string" ? value.refOrigin : REF_ORIGINS[0],
+    refSource: typeof value.refSource === "string" ? value.refSource : REF_SOURCES[0],
+    language: typeof value.language === "string" ? value.language : REF_LANGUAGES[0],
+  };
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function rowsToTableHtml(rows: Array<Array<string | number | boolean>>): string {
+  const filled = rows.filter((row) => row.some((cell) => String(cell ?? "").trim() !== ""));
+  if (filled.length === 0) return "";
+  const width = Math.max(...filled.map((row) => row.length));
+  const pad = (row: Array<string | number | boolean>) => {
+    const next = row.map((cell) => escapeHtml(String(cell ?? "").trim()));
+    while (next.length < width) next.push("");
+    return next;
+  };
+  const [header, ...body] = filled.map(pad);
+  const head = `<thead><tr>${header.map((cell) => `<th>${cell}</th>`).join("")}</tr></thead>`;
+  const bodyHtml = body.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join("")}</tr>`).join("");
+  return `<table class="academic-table" style="border-collapse:collapse;width:100%">${head}<tbody>${bodyHtml}</tbody></table><p><br></p>`;
+}
+
 function EditorContent() {
   const params = useParams();
   const projectId = params.projectId as string;
+
+  const editorRef = useRef<HTMLDivElement>(null);
+  const loadedChapterRef = useRef<string | null>(null);
+  const rangeRef = useRef<Range | null>(null);
 
   const [project, setProject] = useState<Project | null>(null);
   const [chapters, setChapters] = useState<Chapter[]>(getDefaultChapters());
@@ -45,14 +105,20 @@ function EditorContent() {
   const [rightOpen, setRightOpen] = useState(false);
   const [saved, setSaved] = useState(true);
   const [saveTime, setSaveTime] = useState("");
-  const [aiPrompt, setAiPrompt] = useState("");
+  const [aiInstruction, setAiInstruction] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
-  const [aiResult, setAiResult] = useState("");
+  const [aiError, setAiError] = useState("");
+  const [aiNotice, setAiNotice] = useState("");
+  const [selectedText, setSelectedText] = useState("");
+  const [aiSnapshot, setAiSnapshot] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [references, setReferences] = useState<ReferenceItem[]>([]);
   const [referenceBusy, setReferenceBusy] = useState(false);
   const [referenceError, setReferenceError] = useState("");
   const [referenceType, setReferenceType] = useState<ReferenceSourceType>("journal");
+  const [refSettings, setRefSettings] = useState<RefSettings>(readRefSettings(undefined));
+  const [formatOpen, setFormatOpen] = useState(false);
+  const [layoutDraft, setLayoutDraft] = useState<LayoutPreferences>(parseLayoutPreferences(null));
 
   const refreshReferences = async () => {
     try {
@@ -67,6 +133,11 @@ function EditorContent() {
     }
   };
 
+  const setEditorContent = (text: string) => {
+    const el = editorRef.current;
+    if (el) el.innerHTML = academicTextToHtml(text);
+  };
+
   useEffect(() => {
     async function init() {
       setLoading(true);
@@ -74,20 +145,93 @@ function EditorContent() {
       if (proj) {
         setProject(proj);
         if (proj.chapters && proj.chapters.length > 0) setChapters(proj.chapters);
+        setRefSettings(readRefSettings(proj.ref_settings));
+        setLayoutDraft(parseLayoutPreferences(proj.layout_preferences));
       }
       const savedContent = await loadChapterContent(projectId, "1.1");
       const initialChapter = proj?.chapters?.find((ch) => ch.subchapters.some((s) => s.id === "1.1"));
-      setContent(savedContent || (initialChapter ? extractSubchapterContent(initialChapter, "1.1") : ""));
+      const text = savedContent || (initialChapter ? extractSubchapterContent(initialChapter, "1.1") : "");
+      setContent(text);
+      loadedChapterRef.current = null; // biarkan efek mengisi editor saat sudah ter-mount
       setLoading(false);
     }
     init();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
+
+  // Tulis teks akademik ke editor hanya saat sub-bab berganti, bukan tiap ketikan.
+  useEffect(() => {
+    if (loading) return;
+    if (loadedChapterRef.current === activeChapterId) return;
+    setEditorContent(content);
+    loadedChapterRef.current = activeChapterId;
+  }, [activeChapterId, content, loading]);
 
   const activeChapter = chapters.find((ch) => ch.subchapters.some((s) => s.id === activeChapterId));
   const activeSubchapter = activeChapter?.subchapters.find((s) => s.id === activeChapterId);
+  const sectionLocked = Boolean(activeSubchapter?.locked);
+
+  const readEditorText = (): string => {
+    const el = editorRef.current;
+    return el ? htmlToAcademicText(el.innerHTML) : content;
+  };
+
+  const markDirty = () => setSaved(false);
+
+  const syncSelection = useCallback(() => {
+    const el = editorRef.current;
+    const sel = typeof window !== "undefined" ? window.getSelection() : null;
+    if (!el || !sel || sel.rangeCount === 0) {
+      setSelectedText("");
+      return;
+    }
+    const anchor = sel.anchorNode;
+    if (anchor && el.contains(anchor)) {
+      rangeRef.current = sel.getRangeAt(0).cloneRange();
+      setSelectedText(sel.toString().trim());
+    } else {
+      setSelectedText("");
+    }
+  }, []);
+
+  useEffect(() => {
+    document.addEventListener("selectionchange", syncSelection);
+    return () => document.removeEventListener("selectionchange", syncSelection);
+  }, [syncSelection]);
+
+  const exec = (command: string, value?: string) => {
+    editorRef.current?.focus();
+    document.execCommand(command, false, value);
+    markDirty();
+    syncSelection();
+  };
+
+  // execCommand fontSize hanya menerima 1–7; bungkus hasilnya lalu ganti ke pt sebenarnya.
+  const applyFontSize = (pt: number) => {
+    const el = editorRef.current;
+    if (!el) return;
+    el.focus();
+    document.execCommand("fontSize", false, "7");
+    el.querySelectorAll('font[size="7"]').forEach((node) => {
+      const span = document.createElement("span");
+      span.style.fontSize = `${pt}pt`;
+      span.innerHTML = node.innerHTML;
+      node.replaceWith(span);
+    });
+    markDirty();
+    syncSelection();
+  };
+
+  const insertMarker = (marker: string) => {
+    editorRef.current?.focus();
+    document.execCommand("insertText", false, `${marker} `);
+    markDirty();
+  };
 
   const handleSave = async () => {
-    await saveChapterContent(projectId, activeChapterId, content);
+    const text = readEditorText();
+    setContent(text);
+    await saveChapterContent(projectId, activeChapterId, text);
     if (project && activeChapter) {
       const localContents: Record<string, string> = {};
       await Promise.all(
@@ -98,17 +242,16 @@ function EditorContent() {
 
       const updatedChapters = chapters.map((ch) => {
         if (ch.id === activeChapter.id) {
-          return { ...ch, content: mergeChapterContent(ch, activeChapterId, content, localContents) };
+          return { ...ch, content: mergeChapterContent(ch, activeChapterId, text, localContents) };
         }
         return ch;
       });
+      setChapters(updatedChapters);
       await saveProject({ ...project, chapters: updatedChapters });
     }
     setSaved(true);
     setSaveTime(new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }));
   };
-
-  const handleContentChange = (value: string) => { setContent(value); setSaved(false); };
 
   const handleExport = async () => {
     if (!project) return;
@@ -126,36 +269,191 @@ function EditorContent() {
   };
 
   const handleChapterClick = async (subId: string) => {
-    if (content) await saveChapterContent(projectId, activeChapterId, content);
+    if (content || editorRef.current) await saveChapterContent(projectId, activeChapterId, readEditorText());
     setActiveChapterId(subId);
     setLeftOpen(false);
     const c = await loadChapterContent(projectId, subId);
     setContent(c);
+    setEditorContent(c);
+    loadedChapterRef.current = subId;
     setSaved(true);
   };
 
-  const handleAiGenerate = async () => {
-    if (!aiPrompt.trim()) return;
+  const persistRefSettings = async (next: RefSettings) => {
+    setRefSettings(next);
+    if (project) {
+      const updated = { ...project, ref_settings: { ...project.ref_settings, ...next } };
+      setProject(updated);
+      await saveProject(updated);
+    }
+  };
+
+  const callAi = async (payload: Record<string, unknown>): Promise<string> => {
     setAiLoading(true);
-    setAiResult("");
+    setAiError("");
+    setAiNotice("");
     try {
       const res = await authFetch("/api/ai/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chapterTitle: activeChapter ? `BAB ${toRomanNumeral(activeChapter.chapter_number)}` : "BAB I",
-          subchapterTitle: activeSubchapter?.title || "Latar Belakang",
-          prompt: aiPrompt,
-          guideline: project?.guideline || {},
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
-      setAiResult(res.ok ? (data.text || "") : `Error: ${data.error || "Gagal menghasilkan teks"}`);
-    } catch (err) {
-      console.error(err);
-      setAiResult("Error: Tidak dapat terhubung ke layanan AI.");
-    } finally { setAiLoading(false); }
+      if (!res.ok) throw new Error(data.error || "Gagal menghasilkan teks");
+      const warnings = Array.isArray(data.warnings) ? data.warnings.map(String).join(" ") : "";
+      if (warnings) setAiNotice(warnings);
+      return String(data.text || "");
+    } catch (error) {
+      setAiError((error as Error).message);
+      return "";
+    } finally {
+      setAiLoading(false);
+    }
   };
+
+  const baseAiPayload = () => ({
+    projectId,
+    chapterTitle: activeChapter ? `BAB ${toRomanNumeral(activeChapter.chapter_number)}` : "BAB I",
+    chapterNumber: activeChapter?.chapter_number ?? 1,
+    subchapterTitle: activeSubchapter?.title || "Latar Belakang",
+    subchapterId: activeSubchapter?.id,
+  });
+
+  const captureSnapshot = () => {
+    const el = editorRef.current;
+    if (el) setAiSnapshot(el.innerHTML);
+  };
+
+  const handleAutoWrite = async () => {
+    if (sectionLocked) return;
+    const text = await callAi({ ...baseAiPayload(), action: "auto_write" });
+    if (!text) return;
+    captureSnapshot();
+    const el = editorRef.current;
+    if (el) {
+      el.insertAdjacentHTML("beforeend", academicTextToHtml(text));
+      markDirty();
+    }
+  };
+
+  const handleRevise = async () => {
+    if (!aiInstruction.trim()) return;
+    const el = editorRef.current;
+    if (!el) return;
+
+    if (selectedText) {
+      const surrounding = htmlToAcademicText(el.innerHTML);
+      const text = await callAi({
+        ...baseAiPayload(),
+        action: "revise_selection",
+        instruction: aiInstruction,
+        selectedText,
+        surroundingText: surrounding,
+      });
+      if (!text) return;
+      captureSnapshot();
+      el.focus();
+      const sel = window.getSelection();
+      if (sel && rangeRef.current) {
+        sel.removeAllRanges();
+        sel.addRange(rangeRef.current);
+      }
+      document.execCommand("insertText", false, text);
+      markDirty();
+      setSelectedText("");
+      return;
+    }
+
+    const current = htmlToAcademicText(el.innerHTML);
+    if (!current.trim()) {
+      setAiError("Tulis atau pilih teks terlebih dahulu untuk direvisi.");
+      return;
+    }
+    const text = await callAi({
+      ...baseAiPayload(),
+      action: "revise_instruction",
+      instruction: aiInstruction,
+      currentContent: current,
+    });
+    if (!text) return;
+    captureSnapshot();
+    el.innerHTML = academicTextToHtml(text);
+    markDirty();
+  };
+
+  const undoAi = () => {
+    const el = editorRef.current;
+    if (el && aiSnapshot !== null) {
+      el.innerHTML = aiSnapshot;
+      markDirty();
+      setAiSnapshot(null);
+    }
+  };
+
+  const handleExcelImport = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = reader.result;
+      if (!(result instanceof ArrayBuffer)) return;
+      const workbook = XLSX.read(new Uint8Array(result), { type: "array" });
+      const sheetName = workbook.SheetNames[0];
+      if (!sheetName) return;
+      const rows = XLSX.utils.sheet_to_json<Array<string | number | boolean>>(
+        workbook.Sheets[sheetName],
+        { header: 1, blankrows: false, defval: "" }
+      );
+      const html = rowsToTableHtml(rows);
+      if (!html) return;
+      editorRef.current?.focus();
+      document.execCommand("insertHTML", false, html);
+      markDirty();
+    };
+    reader.readAsArrayBuffer(file);
+  };
+
+  const handleAddChapter = async () => {
+    const maxNumber = chapters.reduce((max, ch) => Math.max(max, ch.chapter_number), 0);
+    if (maxNumber >= 6) {
+      setAiError("Maksimal 6 bab. Ubah judul bab yang ada atau nonaktifkan sub-bab.");
+      return;
+    }
+    const nextNumber = maxNumber + 1;
+    const newChapter: Chapter = {
+      id: `bab${nextNumber}`,
+      chapter_number: nextNumber,
+      title: "BAB BARU",
+      subchapters: [{ id: `${nextNumber}.1`, title: "Sub-bab baru", level: 2, order: 1, enabled: true, locked: false }],
+      content: "",
+      is_locked: false,
+    };
+    const next = [...chapters, newChapter];
+    setChapters(next);
+    if (project) await saveProject({ ...project, chapters: next });
+    handleChapterClick(newChapter.subchapters[0].id);
+  };
+
+  const openFormatModal = () => {
+    setLayoutDraft(parseLayoutPreferences(project?.layout_preferences));
+    setFormatOpen(true);
+  };
+
+  const saveFormat = async () => {
+    if (!project) return;
+    const updated = { ...project, layout_preferences: { ...layoutDraft } };
+    setProject(updated);
+    const remoteSaved = await saveProject(updated);
+    if (!remoteSaved) {
+      // Kolom database gagal: saveProject sudah menyimpan salinan lokal; tandai fallback.
+      setProject({ ...updated, ref_settings: { ...updated.ref_settings, editor: layoutDraft } });
+    }
+    setFormatOpen(false);
+  };
+
+  const manuscriptText = [
+    ...chapters.filter((ch) => ch.id !== activeChapter?.id).map((ch) => ch.content),
+    content,
+  ].join("\n\n");
+  const frontMatter = generateFrontMatter(chapters, manuscriptText, layoutDraft.numbering_style);
 
   const handleReferenceUpload = async (file?: File) => {
     if (!file) return;
@@ -227,15 +525,6 @@ function EditorContent() {
       setReferenceError((error as Error).message);
     } finally {
       setReferenceBusy(false);
-    }
-  };
-
-  const insertAiResult = () => {
-    if (aiResult && !aiResult.startsWith("Error:")) {
-      setContent((prev) => prev + "\n\n" + aiResult);
-      setSaved(false);
-      setAiResult("");
-      setAiPrompt("");
     }
   };
 
@@ -316,11 +605,11 @@ function EditorContent() {
             />
           </nav>
           <div className="shrink-0 border-t border-line p-3 space-y-0.5">
-            <button className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-muted hover:bg-accent-soft hover:text-ink">
+            <button onClick={handleAddChapter} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-muted hover:bg-accent-soft hover:text-ink">
               <Plus className="h-4 w-4" /> Tambah Bab
             </button>
-            <button className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-muted hover:bg-accent-soft hover:text-ink">
-              <Settings className="h-4 w-4" /> Pengaturan Pedoman
+            <button onClick={openFormatModal} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-muted hover:bg-accent-soft hover:text-ink">
+              <Settings className="h-4 w-4" /> Pengaturan Format Proyek
             </button>
           </div>
         </aside>
@@ -332,27 +621,59 @@ function EditorContent() {
         {/* Center editor */}
         <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
           {/* Toolbar */}
-          <div className="flex h-11 shrink-0 items-center gap-0.5 overflow-x-auto border-b border-line bg-paper px-3">
-            {[Bold, Italic, Underline].map((Icon, i) => (
-              <button key={i} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink" aria-label={["Tebal", "Miring", "Garis bawah"][i]}>
-                <Icon className="h-3.5 w-3.5" />
-              </button>
-            ))}
+          <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-0.5 overflow-x-auto border-b border-line bg-paper px-3 py-1">
+            <select
+              aria-label="Jenis font"
+              onChange={(e) => exec("fontName", e.target.value)}
+              defaultValue="Times New Roman"
+              className="h-7 shrink-0 rounded border border-line bg-paper px-1 text-xs text-ink focus:border-accent focus:outline-none"
+            >
+              {FONT_BODY_OPTIONS.map((font) => (
+                <option key={font} value={font}>{font}</option>
+              ))}
+            </select>
+            <select
+              aria-label="Ukuran font"
+              onChange={(e) => applyFontSize(Number(e.target.value))}
+              defaultValue="12"
+              className="h-7 shrink-0 rounded border border-line bg-paper px-1 text-xs text-ink focus:border-accent focus:outline-none"
+            >
+              {FONT_SIZE_OPTIONS.map((pt) => (
+                <option key={pt} value={pt}>{pt} pt</option>
+              ))}
+            </select>
             <div className="mx-1.5 h-4 w-px shrink-0 bg-line" />
-            {[AlignLeft, AlignCenter, AlignRight].map((Icon, i) => (
-              <button key={i} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink" aria-label={["Rata kiri", "Rata tengah", "Rata kanan"][i]}>
-                <Icon className="h-3.5 w-3.5" />
-              </button>
-            ))}
+            <button onClick={() => exec("bold")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink" aria-label="Tebal"><Bold className="h-3.5 w-3.5" /></button>
+            <button onClick={() => exec("italic")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink" aria-label="Miring"><Italic className="h-3.5 w-3.5" /></button>
+            <button onClick={() => exec("underline")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink" aria-label="Garis bawah"><Underline className="h-3.5 w-3.5" /></button>
             <div className="mx-1.5 h-4 w-px shrink-0 bg-line" />
-            {[List, ListOrdered].map((Icon, i) => (
-              <button key={i} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink" aria-label={["Daftar poin", "Daftar bernomor"][i]}>
-                <Icon className="h-3.5 w-3.5" />
+            <button onClick={() => exec("justifyLeft")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink" aria-label="Rata kiri"><AlignLeft className="h-3.5 w-3.5" /></button>
+            <button onClick={() => exec("justifyCenter")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink" aria-label="Rata tengah"><AlignCenter className="h-3.5 w-3.5" /></button>
+            <button onClick={() => exec("justifyRight")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink" aria-label="Rata kanan"><AlignRight className="h-3.5 w-3.5" /></button>
+            <button onClick={() => exec("justifyFull")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink" aria-label="Rata kanan kiri"><AlignJustify className="h-3.5 w-3.5" /></button>
+            <div className="mx-1.5 h-4 w-px shrink-0 bg-line" />
+            <div className="group relative shrink-0">
+              <button className="flex h-7 items-center gap-1 rounded px-1.5 text-muted hover:bg-accent-soft hover:text-ink" aria-haspopup="true" aria-label="Daftar poin inline">
+                <List className="h-3.5 w-3.5" />
+                <ListOrdered className="h-3.5 w-3.5" />
               </button>
-            ))}
+              <div className="invisible absolute left-0 top-full z-30 w-36 rounded-md border border-line bg-paper p-1 opacity-0 shadow-lg transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
+                {LIST_MARKERS.map((marker) => (
+                  <button
+                    key={marker}
+                    onClick={() => insertMarker(marker)}
+                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-ink hover:bg-accent-soft"
+                  >
+                    <span className="w-4 text-center font-mono">{marker}</span>
+                    <span className="text-muted">{marker === "•" ? "Bullet" : marker}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
             <button
               onClick={() => document.getElementById("excel-import")?.click()}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink" aria-label="Import Excel/CSV"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink"
+              aria-label="Import Excel/CSV"
             >
               <FileText className="h-3.5 w-3.5" />
             </button>
@@ -363,27 +684,10 @@ function EditorContent() {
               className="sr-only"
               onChange={(e) => {
                 const file = e.target.files?.[0];
-                if (file) {
-                  const reader = new FileReader();
-                  reader.onload = (e: any) => {
-                    const data = new Uint8Array(e.target.result);
-                    const workbook = XLSX.read(data, { type: "array" });
-                    const firstSheetName = workbook.SheetNames[0];
-                    const rowObject: any[] = XLSX.utils.sheet_to_json(workbook.Sheets[firstSheetName]);
-                    // Process row data and populate chapter content
-                    if (rowObject.length > 0) {
-                      const firstRow = rowObject[0];
-                      // Simple: set content from first row values joined with newlines
-                      setContent(String(firstRow ? Object.values(firstRow).join(" ") : ""));
-                      setSaved(false);
-                    }
-                  };
-                  reader.readAsArrayBuffer(file);
-                }
+                e.target.value = "";
+                if (file) handleExcelImport(file);
               }}
             />
-            <div className="mx-1.5 h-4 w-px shrink-0 bg-line" />
-            <span className="shrink-0 rounded px-2 py-1 text-xs font-medium text-muted">Times New Roman · 12pt</span>
           </div>
 
           {/* Writing area */}
@@ -399,12 +703,22 @@ function EditorContent() {
                   {activeSubchapter.id} {activeSubchapter.title}
                 </h3>
               ) : null}
-              <textarea
-                value={content}
-                onChange={(e) => handleContentChange(e.target.value)}
-                className="min-h-[55vh] w-full resize-none bg-transparent font-serif text-[15px] leading-8 text-ink outline-none placeholder:text-muted/40 sm:text-base"
-                placeholder="Mulai tulis konten bab di sini..."
-                spellCheck={false}
+              {sectionLocked ? (
+                <p className="mb-4 flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                  <Lock className="h-3.5 w-3.5" /> Bagian ini terkunci. Buka kunci lewat daftar isi untuk mengedit.
+                </p>
+              ) : null}
+              <div
+                ref={editorRef}
+                contentEditable={!sectionLocked}
+                suppressContentEditableWarning
+                onInput={() => { markDirty(); syncSelection(); }}
+                onKeyUp={syncSelection}
+                onMouseUp={syncSelection}
+                className="min-h-[55vh] w-full bg-transparent font-serif text-[15px] leading-8 text-ink outline-none [&_h2]:mb-4 [&_h2]:text-center [&_h2]:text-base [&_h2]:font-bold [&_h3]:mb-3 [&_h3]:text-sm [&_h3]:font-bold [&_h4]:mb-2 [&_h4]:text-sm [&_h4]:font-semibold [&_p]:my-2 [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:bg-accent-soft [&_th]:px-2 [&_th]:py-1 [&_th]:text-left"
+                data-placeholder="Mulai tulis konten bab di sini..."
+                role="textbox"
+                aria-multiline="true"
                 aria-label="Konten sub-bab"
               />
             </div>
@@ -412,7 +726,7 @@ function EditorContent() {
         </main>
 
         {/* Right sidebar - AI */}
-        <aside className={`absolute inset-y-0 right-0 z-20 flex w-[300px] flex-col border-l border-line bg-paper transition-transform duration-200 xl:relative xl:translate-x-0 ${rightOpen ? "translate-x-0" : "translate-x-full"}`}>
+        <aside className={`absolute inset-y-0 right-0 z-20 flex w-[320px] flex-col border-l border-line bg-paper transition-transform duration-200 xl:relative xl:translate-x-0 ${rightOpen ? "translate-x-0" : "translate-x-full"}`}>
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-line px-4">
             <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
               <Sparkles className="h-3.5 w-3.5 text-accent" /> Asisten AI
@@ -422,15 +736,107 @@ function EditorContent() {
             </button>
           </div>
           <div className="flex-1 space-y-5 overflow-y-auto p-4">
+            {/* Mode 1 */}
             <div className="rounded-lg bg-accent-soft p-4">
-              <h3 className="text-sm font-semibold text-ink">Tulis dengan AI</h3>
-              <p className="mt-1 text-xs leading-5 text-muted">Instruksikan AI untuk menghasilkan teks akademik sesuai pedoman kampus Anda.</p>
+              <h3 className="text-sm font-semibold text-ink">Tulis Otomatis Bagian Ini</h3>
+              <p className="mt-1 text-xs leading-5 text-muted">Hasilkan draf untuk sub-bab aktif sesuai pedoman dan struktur.</p>
+              <button
+                onClick={handleAutoWrite}
+                disabled={aiLoading || sectionLocked}
+                className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md bg-ink text-sm font-semibold text-white hover:bg-accent disabled:opacity-40"
+              >
+                {aiLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                {sectionLocked ? "Bagian terkunci" : "Tulis Otomatis"}
+              </button>
             </div>
 
+            {/* Mode 2 */}
+            <div className="space-y-2 border-t border-line pt-4">
+              <h4 className="text-xs font-semibold text-muted">Revisi Cerdas</h4>
+              {selectedText ? (
+                <p className="flex items-center gap-1.5 rounded-md border border-accent/30 bg-accent-soft px-2.5 py-2 text-[11px] font-medium text-accent">
+                  <Check className="h-3.5 w-3.5" /> Teks terpilih siap direvisi
+                </p>
+              ) : null}
+              <textarea
+                value={aiInstruction}
+                onChange={(e) => setAiInstruction(e.target.value)}
+                placeholder='Contoh: "ubah latar belakang paragraf ketiga agar menjadi lebih jelas datanya"'
+                className="h-24 w-full resize-none rounded-md border border-line bg-paper px-3 py-2.5 text-sm leading-6 text-ink placeholder:text-muted/50 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
+                aria-label="Instruksi revisi"
+              />
+              <button
+                onClick={handleRevise}
+                disabled={aiLoading || !aiInstruction.trim()}
+                className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md border border-line bg-paper text-sm font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-40"
+              >
+                {aiLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                {selectedText ? "Revisi Teks Terpilih" : "Revisi Naskah"}
+              </button>
+              {aiSnapshot !== null ? (
+                <button
+                  onClick={undoAi}
+                  className="inline-flex min-h-9 w-full items-center justify-center gap-2 rounded-md border border-line bg-paper text-xs font-semibold text-muted hover:text-ink"
+                >
+                  <Undo2 className="h-3.5 w-3.5" /> Batalkan Perubahan AI Terakhir
+                </button>
+              ) : null}
+              {aiError ? (
+                <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-2.5 py-2 text-xs leading-5 text-red-800">{aiError}</p>
+              ) : null}
+              {aiNotice ? (
+                <p role="status" className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs leading-5 text-amber-800">{aiNotice}</p>
+              ) : null}
+            </div>
+
+            {/* Referensi terverifikasi */}
             <div className="space-y-2 border-t border-line pt-4">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-semibold text-muted">Referensi terverifikasi</h4>
                 <span className="text-xs tabular-nums text-muted">{references.length}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="space-y-1">
+                  <span className="block text-[11px] text-muted">Tahun min</span>
+                  <input
+                    type="number"
+                    min={1900}
+                    max={2100}
+                    value={refSettings.minYear}
+                    onChange={(e) => persistRefSettings({ ...refSettings, minYear: Number(e.target.value) || 2015 })}
+                    className="min-h-9 w-full rounded-md border border-line bg-paper px-2 text-xs text-ink focus:border-accent focus:outline-none"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="block text-[11px] text-muted">Bahasa</span>
+                  <select
+                    value={refSettings.language}
+                    onChange={(e) => persistRefSettings({ ...refSettings, language: e.target.value })}
+                    className="min-h-9 w-full rounded-md border border-line bg-paper px-2 text-xs text-ink focus:border-accent focus:outline-none"
+                  >
+                    {REF_LANGUAGES.map((v) => <option key={v} value={v}>{v}</option>)}
+                  </select>
+                </label>
+                <label className="space-y-1">
+                  <span className="block text-[11px] text-muted">Asal</span>
+                  <select
+                    value={refSettings.refOrigin}
+                    onChange={(e) => persistRefSettings({ ...refSettings, refOrigin: e.target.value })}
+                    className="min-h-9 w-full rounded-md border border-line bg-paper px-2 text-xs text-ink focus:border-accent focus:outline-none"
+                  >
+                    {REF_ORIGINS.map((v) => <option key={v} value={v}>{v}</option>)}
+                  </select>
+                </label>
+                <label className="space-y-1">
+                  <span className="block text-[11px] text-muted">Sumber</span>
+                  <select
+                    value={refSettings.refSource}
+                    onChange={(e) => persistRefSettings({ ...refSettings, refSource: e.target.value })}
+                    className="min-h-9 w-full rounded-md border border-line bg-paper px-2 text-xs text-ink focus:border-accent focus:outline-none"
+                  >
+                    {REF_SOURCES.map((v) => <option key={v} value={v}>{v}</option>)}
+                  </select>
+                </label>
               </div>
               <select
                 aria-label="Tipe sumber referensi"
@@ -489,38 +895,7 @@ function EditorContent() {
                 <p className="text-xs leading-5 text-muted">Belum ada referensi tersimpan. AI akan memakai penanda butuh referensi.</p>
               )}
             </div>
-            <div className="space-y-2">
-              <label htmlFor="ai-prompt" className="block text-xs font-semibold text-muted">Instruksi penulisan</label>
-              <textarea
-                id="ai-prompt"
-                value={aiPrompt}
-                onChange={(e) => setAiPrompt(e.target.value)}
-                placeholder="Contoh: Tulis latar belakang tentang pentingnya teknologi dalam pendidikan..."
-                className="h-28 w-full resize-none rounded-md border border-line bg-paper px-3 py-2.5 text-sm leading-6 text-ink placeholder:text-muted/50 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
-              />
-              <button
-                onClick={handleAiGenerate}
-                disabled={aiLoading || !aiPrompt.trim()}
-                className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md bg-ink text-sm font-semibold text-white hover:bg-accent disabled:opacity-40"
-              >
-                {aiLoading ? <><Loader2 className="h-4 w-4 animate-spin" /> Menghasilkan...</> : <><Sparkles className="h-4 w-4" /> Hasilkan teks</>}
-              </button>
-            </div>
-            {aiResult ? (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-muted">Hasil</span>
-                  {!aiResult.startsWith("Error:") ? (
-                    <button onClick={insertAiResult} className="text-xs font-semibold text-accent underline decoration-line underline-offset-2 hover:decoration-accent">
-                      Sisipkan ke dokumen
-                    </button>
-                  ) : null}
-                </div>
-                <div className={`rounded-md border p-3 text-sm leading-relaxed ${aiResult.startsWith("Error:") ? "border-red-200 bg-red-50 text-red-800" : "border-line bg-canvas text-ink"}`}>
-                  {aiResult}
-                </div>
-              </div>
-            ) : null}
+
             <div className="border-t border-line pt-4">
               <h4 className="text-xs font-semibold text-muted">Panduan cepat</h4>
               <ul className="mt-3 space-y-2.5">
@@ -543,6 +918,51 @@ function EditorContent() {
           <div className="absolute inset-0 z-10 bg-ink/30 xl:hidden" onClick={() => setRightOpen(false)} aria-hidden="true" />
         ) : null}
       </div>
+
+      {/* Format project modal */}
+      <Modal isOpen={formatOpen} onClose={() => setFormatOpen(false)} title="Pengaturan Format Proyek" actionLabel="Tutup">
+        <div className="space-y-5">
+          <TypographySection layout={layoutDraft} update={(patch) => setLayoutDraft((prev) => ({ ...prev, ...patch }))} />
+          <NumberingSection layout={layoutDraft} update={(patch) => setLayoutDraft((prev) => ({ ...prev, ...patch }))} />
+          <PaperMarginSection layout={layoutDraft} update={(patch) => setLayoutDraft((prev) => ({ ...prev, ...patch }))} />
+          <PageNumberSection layout={layoutDraft} update={(patch) => setLayoutDraft((prev) => ({ ...prev, ...patch }))} />
+          <SpacingSection layout={layoutDraft} update={(patch) => setLayoutDraft((prev) => ({ ...prev, ...patch }))} />
+          <HierarchyCitationSection layout={layoutDraft} update={(patch) => setLayoutDraft((prev) => ({ ...prev, ...patch }))} />
+
+          <div className="rounded-lg border border-line bg-canvas p-4">
+            <h4 className="mb-3 text-sm font-semibold text-ink">Pratinjau Daftar Isi, Tabel, Gambar</h4>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div>
+                <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Daftar Isi</p>
+                <ul className="space-y-0.5 text-[11px] leading-5 text-ink">
+                  {frontMatter.toc.slice(0, 10).map((entry) => (
+                    <li key={entry.id} style={{ paddingLeft: `${(entry.level - 1) * 8}px` }}>{entry.label}</li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Daftar Tabel</p>
+                <ul className="space-y-0.5 text-[11px] leading-5 text-ink">
+                  {frontMatter.lot.length ? frontMatter.lot.map((entry) => <li key={entry.id}>{entry.label}</li>) : <li className="text-muted">Belum ada</li>}
+                </ul>
+              </div>
+              <div>
+                <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Daftar Gambar</p>
+                <ul className="space-y-0.5 text-[11px] leading-5 text-ink">
+                  {frontMatter.lof.length ? frontMatter.lof.map((entry) => <li key={entry.id}>{entry.label}</li>) : <li className="text-muted">Belum ada</li>}
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <button
+            onClick={saveFormat}
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-ink px-5 text-sm font-semibold text-white hover:bg-accent"
+          >
+            <Save className="h-4 w-4" /> Simpan Format Proyek
+          </button>
+        </div>
+      </Modal>
     </div>
   );
 }
