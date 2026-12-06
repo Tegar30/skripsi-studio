@@ -44,7 +44,7 @@ function replaceEmDashes(text: string): string {
 export function validateOutput(input: ValidateOutputInput): ValidationResult {
   const warnings: string[] = [];
   const emDashReplaced = (input.text.match(/—/g) || []).length;
-  let cleanedText = replaceEmDashes(input.text).trim();
+  const cleanedText = replaceEmDashes(input.text).trim();
 
   let clicheCount = 0;
   for (const cliche of CLICHES) {

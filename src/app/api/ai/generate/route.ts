@@ -6,6 +6,7 @@ import { getChapterRules } from "@/lib/academic/chapter-rules";
 import { buildPrompt } from "@/lib/academic/prompt-builder";
 import { retrieveReferences } from "@/lib/academic/reference-retriever";
 import { validateOutput } from "@/lib/academic/output-validator";
+import { type ReferenceRecord } from "@/lib/academic/reference-retriever";
 import { loadPreferenceInstruction } from "@/lib/preference-prompt";
 import { shouldUseOpenAlexOnly, searchOpenAlex } from "@/lib/academic/source-search";
 import type { Project } from "@/lib/types";
@@ -61,7 +62,7 @@ export async function POST(request: NextRequest) {
     const providerType = activeProv?.provider_type || "gemini";
 
     // References retrieval
-    let dbRefs: unknown[] = [];
+    let dbRefs: ReferenceRecord[] = [];
     if (project) {
       const { data } = await supabase
         .from("project_references")
@@ -70,7 +71,7 @@ export async function POST(request: NextRequest) {
       dbRefs = data || [];
     }
 
-    const minYear = project?.ref_settings?.minYear || 2015;
+    const minYear = Number(project?.ref_settings?.minYear ?? 2015);
     const selectedRefs = retrieveReferences({
       references: dbRefs,
       chapterTitle,

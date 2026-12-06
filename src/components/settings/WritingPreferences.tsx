@@ -205,7 +205,7 @@ export function WritingPreferencesTab() {
       </div>
 
       <TypographySection layout={layout} update={updateLayout} />
-      <NumberingSection layout={layout} update={updateLayout} previewTable={previewTable} previewFigure={previewFigure} />
+      <NumberingSection layout={layout} update={updateLayout} />
       <PaperMarginSection layout={layout} update={updateLayout} />
       <PageNumberSection layout={layout} update={updateLayout} />
       <SpacingSection layout={layout} update={updateLayout} />

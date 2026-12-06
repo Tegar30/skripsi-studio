@@ -81,7 +81,7 @@ export function TemplateSelector() {
                     type="radio"
                     name="template_selector"
                     checked={selectedId === t.id}
-                    onChange={() => setSelectedId(t.id)}
+                    onChange={() => setSelectedId(t.id ?? null)}
                     className="h-4 w-4 text-accent border-line focus:ring-accent"
                   />
                   <span className="text-sm font-medium text-ink">{t.campus_name}</span>

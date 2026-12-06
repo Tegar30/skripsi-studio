@@ -1,6 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getRouteAuth } from "@/lib/supabase";
-import { v4 as uuidv4 } from "uuid";
 
 export async function GET(request: NextRequest) {
   try {
@@ -29,7 +28,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Sesi login tidak ditemukan" }, { status: 401 });
     }
 
-    const body = await request.json();
+    const body = (await request.json()) as { extractedText?: string; filename?: string };
     const { extractedText, filename } = body;
 
     if (!extractedText) {
@@ -57,7 +56,7 @@ export async function POST(request: NextRequest) {
     const { data, error } = await supabase
       .from("writing_guidelines")
       .insert({
-        id: uuidv4(),
+        id: crypto.randomUUID(),
         user_id: user.id,
         campus_name: title || "Pedoman Baru",
         is_public_template: false,

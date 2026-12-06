@@ -4,6 +4,8 @@ import { useState, useCallback } from "react";
 import { Check, AlertCircle, Loader2, X, Save } from "lucide-react";
 import { authFetch } from "@/lib/supabase";
 
+const buttonCls = "inline-flex min-h-11 items-center gap-2 rounded-md bg-ink px-5 text-sm font-semibold text-white hover:bg-accent disabled:opacity-50";
+
 
 export function GuidelineUploader() {
   const [loading, setLoading] = useState(false);

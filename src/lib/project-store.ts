@@ -102,7 +102,7 @@ async function saveSupabaseProject(project: Project): Promise<boolean> {
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return false;
 
-  const { chapters, guideline, ...projectData } = project;
+  const { chapters, ...projectData } = project;
 
   const { error } = await supabase.from("projects").upsert({
     ...projectData,
@@ -208,6 +208,7 @@ export function getDefaultChapters(): Chapter[] {
     { id: "bab3", chapter_number: 3, title: "METODE PENELITIAN", subchapters: [{ id: "3.1", title: "Jenis Penelitian" }, { id: "3.2", title: "Subjek Penelitian" }, { id: "3.3", title: "Teknik Pengumpulan Data" }, { id: "3.4", title: "Analisis Data" }], content: "", is_locked: false },
     { id: "bab4", chapter_number: 4, title: "HASIL DAN PEMBAHASAN", subchapters: [{ id: "4.1", title: "Deskripsi Data" }, { id: "4.2", title: "Analisis Statistik" }, { id: "4.3", title: "Pembahasan" }], content: "", is_locked: false },
     { id: "bab5", chapter_number: 5, title: "KESIMPULAN DAN SARAN", subchapters: [{ id: "5.1", title: "Kesimpulan" }, { id: "5.2", title: "Saran" }], content: "", is_locked: false },
+    { id: "bab6", chapter_number: 6, title: "BAB TAMBAHAN", subchapters: [{ id: "6.1", title: "Lampiran" }, { id: "6.2", title: "Glossarium" }, { id: "6.3", title: "Daftar Pustaka Tambahan" }], content: "", is_locked: false },
   ];
 }
 

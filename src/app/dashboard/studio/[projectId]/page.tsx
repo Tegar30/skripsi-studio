@@ -4,7 +4,7 @@ import { Suspense, useState, useEffect } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
-  ArrowLeft, Download, Save, Sparkles, Menu, X, ChevronDown,
+  ArrowLeft, Download, Save, Sparkles, Menu, X,
   Plus, FileText, BookOpen, Settings, Loader2, Check, Clock,
   Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight,
   List, ListOrdered, Upload, Trash2,
@@ -13,6 +13,7 @@ import { loadProject, saveProject, loadChapterContent, saveChapterContent, getDe
 import { exportProjectToDocx } from "@/lib/exportDocx";
 import { createClient, authFetch } from "@/lib/supabase";
 import type { Project, Chapter } from "@/lib/types";
+import { ChapterTree } from "@/components/structure/ChapterTree";
 
 type ReferenceItem = {
   id: string;
@@ -46,7 +47,6 @@ function EditorContent() {
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
   const [aiResult, setAiResult] = useState("");
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({ bab1: true });
   const [exporting, setExporting] = useState(false);
   const [references, setReferences] = useState<ReferenceItem[]>([]);
   const [referenceBusy, setReferenceBusy] = useState(false);
@@ -304,31 +304,15 @@ function EditorContent() {
             </button>
           </div>
           <nav className="flex-1 overflow-y-auto p-3" aria-label="Daftar bab">
-            {chapters.map((chapter) => (
-              <div key={chapter.id} className="mb-0.5">
-                <button
-                  onClick={() => setExpanded((prev) => ({ ...prev, [chapter.id]: !prev[chapter.id] }))}
-                  className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm font-semibold text-ink hover:bg-accent-soft"
-                >
-                  <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-muted transition-transform ${expanded[chapter.id] ? "" : "-rotate-90"}`} />
-                  <span className="truncate">BAB {toRomanNumeral(chapter.chapter_number)} · {chapter.title}</span>
-                </button>
-                {expanded[chapter.id] ? (
-                  <div className="ml-5 mt-0.5 space-y-0.5 border-l border-line pl-2">
-                    {chapter.subchapters.map((sub) => (
-                      <button
-                        key={sub.id}
-                        onClick={() => handleChapterClick(sub.id)}
-                        className={`flex w-full items-start gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors ${activeChapterId === sub.id ? "bg-accent-soft font-medium text-accent" : "text-muted hover:bg-accent-soft/50 hover:text-ink"}`}
-                      >
-                        <span className="shrink-0 tabular-nums text-xs text-muted/70">{sub.id}</span>
-                        <span className="leading-snug">{sub.title}</span>
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-            ))}
+            <ChapterTree
+              chapters={chapters}
+              activeChapterId={activeChapterId}
+              onChange={(next) => {
+                setChapters(next);
+                if (project) saveProject({ ...project, chapters: next });
+              }}
+              onSelect={handleChapterClick}
+            />
           </nav>
           <div className="shrink-0 border-t border-line p-3 space-y-0.5">
             <button className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-muted hover:bg-accent-soft hover:text-ink">

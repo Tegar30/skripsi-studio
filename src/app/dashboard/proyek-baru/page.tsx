@@ -373,9 +373,9 @@ function NewProjectForm() {
         }).select("id").single();
         if (error) throw error;
         projectId = row.id;
-        // ponytail: tabel chapters dibatasi nomor 1-5; outline penuh tetap di custom_outline.
+        // ponytail: tabel chapters dibatasi nomor 1-6; outline penuh tetap di custom_outline.
         await supabase.from("chapters").insert(
-          chapters.slice(0, 5).map((ch, i) => ({
+          chapters.slice(0, 6).map((ch, i) => ({
             project_id: projectId,
             chapter_number: i + 1,
             title: ch.title,

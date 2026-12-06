@@ -6,3 +6,5 @@ Task 1: complete (commits 800fdbc..37e79d7, tests: npx tsx tests/preferences.tes
 Ruling: Task 2 file names differ from plan (Section suffix, single tab component); parser/UI contract same — cost: plan test import path differs, use actual export test.
 Task 2: complete (commits 785d839, tests: npx tsx tests/settings-visual.test.ts → 1/1)
 Task 3: complete (commits b529ac5, tests: npx tsx tests/preference-prompt.test.ts → 3/3)
+Task 4: complete (commits 8a64aab, tests: npx tsx tests/pedoman.test.ts → 2/2)
+Task 5: complete (commits 8a64aab, tests: npx tsx tests/structure.test.ts → 3/3)
