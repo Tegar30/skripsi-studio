@@ -1,5 +1,39 @@
+import { Suspense } from "react";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { createServerClient } from "@supabase/ssr";
+
+async function RootRedirect() {
+  const cookieStore = await cookies();
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        getAll() {
+          return cookieStore.getAll();
+        },
+        setAll() {},
+      },
+    }
+  );
+  const { data } = await supabase.auth.getUser();
+  if (data.user) {
+    return redirect("/dashboard");
+  }
+  return redirect("/login?redirect=%2Fdashboard");
+}
 
 export default function HomePage() {
-  redirect("/dashboard");
+  return (
+    <Suspense
+      fallback={
+        <div role="status" aria-live="polite" className="flex min-h-dvh items-center justify-center bg-canvas text-sm text-muted">
+          Memeriksa sesi…
+        </div>
+      }
+    >
+      <RootRedirect />
+    </Suspense>
+  );
 }

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { LogOut, Settings, ChevronDown } from "lucide-react";
 import { createClient, signOut } from "@/lib/supabase";
+import { clearLocalProjectCache } from "@/lib/project-store";
 
 export default function AccountMenu() {
   const [isOpen, setIsOpen] = useState(false);
@@ -45,6 +46,7 @@ export default function AccountMenu() {
 
   const handleSignOut = async () => {
     await signOut();
+    clearLocalProjectCache();
     router.refresh();
     router.push("/login");
   };

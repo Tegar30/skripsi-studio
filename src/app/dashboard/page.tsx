@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, FilePlus2, Lightbulb, Pencil, Plus, Trash2 } from "lucide-react";
-import { createClient } from "@/lib/supabase";
+import { useRouter } from "next/navigation";
+import { ArrowRight, FilePlus2, Lightbulb, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { authFetch } from "@/lib/supabase";
+import { clearLocalProjectCache } from "@/lib/project-store";
 
 interface Project {
   id: string;
@@ -19,61 +21,74 @@ const stages: Record<string, string> = {
   full: "Skripsi penuh",
 };
 
-function readLocalList(): Project[] {
-  try {
-    const saved = localStorage.getItem("skripsi_projects");
-    return saved ? (JSON.parse(saved) as Project[]) : [];
-  } catch {
-    return [];
-  }
-}
-
 export default function DashboardPage() {
+  const router = useRouter();
   const [projects, setProjects] = useState<Project[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
-      // 1) Sumber utama: Supabase.
+      let redirected = false;
       try {
-        const supabase = createClient();
-        const { data: auth } = await supabase.auth.getUser();
-        if (auth.user) {
-          const { data, error } = await supabase
-            .from("projects")
-            .select("id,title,method,stage,updated_at")
-            .order("updated_at", { ascending: false });
-          if (!error && data && data.length > 0 && !cancelled) {
-            setProjects(data as Project[]);
-            localStorage.setItem("skripsi_projects", JSON.stringify(data));
-            return;
+        const res = await authFetch("/api/projects");
+        if (res.status === 401) {
+          redirected = true;
+          clearLocalProjectCache();
+          if (!cancelled) router.replace("/login?redirect=%2Fdashboard");
+          return;
+        }
+        if (res.ok) {
+          const data = await res.json();
+          if (!cancelled) {
+            const list = (data.projects || []) as Project[];
+            setProjects(list);
+            try {
+              localStorage.setItem("skripsi_projects", JSON.stringify(list));
+            } catch { /* abaikan jika localStorage penuh */ }
           }
         }
-      } catch { /* jatuh ke localStorage */ }
-
-      // 2) Cadangan: localStorage.
-      if (!cancelled) setProjects(readLocalList());
+      } finally {
+        if (!cancelled && !redirected) setLoading(false);
+      }
     };
     load();
     return () => { cancelled = true; };
-  }, []);
+  }, [router]);
 
   const handleDelete = async (id: string) => {
     if (!confirm("Hapus proyek ini?")) return;
+    const prev = projects;
     const updated = projects.filter((p) => p.id !== id);
     setProjects(updated);
-    localStorage.setItem("skripsi_projects", JSON.stringify(updated));
-    localStorage.removeItem(`project_${id}`);
     try {
-      const supabase = createClient();
-      const { data: auth } = await supabase.auth.getUser();
-      if (auth.user) {
-        await supabase.from("projects").delete().eq("id", id);
+      const res = await authFetch(`/api/projects?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (res.status === 401) {
+        clearLocalProjectCache();
+        router.replace("/login?redirect=%2Fdashboard");
+        return;
       }
+      if (!res.ok) {
+        setProjects(prev);
+        return;
+      }
+      try {
+        localStorage.setItem("skripsi_projects", JSON.stringify(updated));
+        localStorage.removeItem(`project_${id}`);
+      } catch { /* abaikan */ }
     } catch {
-      // Gagal menghapus di server: daftar lokal tetap diperbarui.
+      setProjects(prev);
     }
   };
+
+  if (loading) {
+    return (
+      <div role="status" aria-live="polite" className="flex min-h-[40vh] items-center justify-center gap-2 text-sm text-muted">
+        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+        Memuat proyek…
+      </div>
+    );
+  }
 
   return (
     <div className="w-full">

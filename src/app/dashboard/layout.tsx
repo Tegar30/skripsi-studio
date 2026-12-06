@@ -4,6 +4,7 @@ import Link from "next/link";
 import { BookOpen, PenLine, Plus } from "lucide-react";
 import DashboardNav from "@/components/DashboardNav";
 import AccountMenu from "@/components/AccountMenu";
+import AuthGuard from "@/components/AuthGuard";
 
 // Rute studio punya layout sendiri di route group (studio), jadi header dan
 // footer dasbor di sini tidak menyentuhnya.
@@ -13,7 +14,8 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex min-h-screen flex-col bg-canvas">
+    <AuthGuard>
+      <div className="flex min-h-screen flex-col bg-canvas">
       <header className="sticky top-0 z-40 border-b border-line bg-canvas">
         <div className="page flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 sm:gap-x-6 sm:px-8 lg:px-12">
           <Link href="/dashboard" className="flex shrink-0 items-center gap-2.5" aria-label="Skripsi Studio, dasbor">
@@ -43,5 +45,6 @@ export default function DashboardLayout({
         Ruang kerja untuk menyusun naskah akademik.
       </footer>
     </div>
+    </AuthGuard>
   );
 }

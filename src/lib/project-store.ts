@@ -53,6 +53,19 @@ function setLocalChapterContent(projectId: string, chapterId: string, content: s
   localStorage.setItem(`content_${projectId}_${chapterId}`, content);
 }
 
+export function clearLocalProjectCache() {
+  try {
+    const toRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key === LS_PROJECTS_KEY || key?.startsWith(LS_PROJECT_PREFIX) || key?.startsWith("content_")) {
+        toRemove.push(key);
+      }
+    }
+    for (const key of toRemove) localStorage.removeItem(key);
+  } catch { /* localStorage tidak tersedia */ }
+}
+
 // --- Supabase adapter ---
 
 async function getSupabaseProject(id: string): Promise<Project | null> {
@@ -142,7 +155,12 @@ async function saveSupabaseProject(project: Project): Promise<boolean> {
 // --- Public interface (the seam) ---
 
 export async function loadProject(id: string): Promise<Project | null> {
-  // Try Supabase first, fallback to localStorage
+  const supabase = createClient();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) {
+    clearLocalProjectCache();
+    return null;
+  }
   const remote = await getSupabaseProject(id);
   if (remote) {
     setLocalProject(remote);
