@@ -11,7 +11,8 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { title, chapterId, parentId, method, researchType } = body;
+    const { title, chapterId, method, researchType, chapterTitle, projectTitle, guidelineText } = body;
+    const parentId = typeof body?.parentId === "string" ? body.parentId : null;
     const targetLevel = body?.targetLevel === 2 || body?.targetLevel === 4 ? body.targetLevel : 3;
     const existingChildren: string[] = Array.isArray(body?.existingChildren)
       ? body.existingChildren.filter((item: unknown): item is string => typeof item === "string").slice(0, 30)
@@ -20,8 +21,12 @@ export async function POST(request: NextRequest) {
       ? body.existingTitles.filter((item: unknown): item is string => typeof item === "string").slice(0, 30)
       : [];
 
-    if (!title || !chapterId || !parentId) {
-      return NextResponse.json({ error: "title, chapterId, parentId wajib diisi" }, { status: 400 });
+    if (!title || !chapterId) {
+      return NextResponse.json({ error: "title dan chapterId wajib diisi" }, { status: 400 });
+    }
+    // Tingkat 3 dan 4 butuh induk; tingkat 2 boleh langsung di bawah bab.
+    if (targetLevel !== 2 && !parentId) {
+      return NextResponse.json({ error: "parentId wajib untuk targetLevel 3 atau 4" }, { status: 400 });
     }
 
     const avoidBlock = [
@@ -29,11 +34,17 @@ export async function POST(request: NextRequest) {
       existingChildren.length > 0 ? `Anak yang sudah ada pada induk ini (jangan diulang): ${existingChildren.join("; ")}` : "",
     ].filter(Boolean).join("\n");
 
+    const contextBlock = [
+      chapterTitle ? `Bab aktif: ${cleanText(chapterTitle, 300)}` : "",
+      projectTitle ? `Judul skripsi: ${cleanText(projectTitle, 400)}` : "",
+      guidelineText ? `Pedoman kampus (ringkas): ${cleanText(guidelineText, 3000)}` : "",
+    ].filter(Boolean).join("\n");
+
     const result = await runAiGeneration({
       supabase,
       userId: user.id,
       systemInstruction: `Anda adalah penulis akademik. Berikan 3-7 judul sub-bab yang sesuai untuk konteks tersebut. Setiap judul harus singkat (3-8 kata) dan relevan. Format: satu per baris.`,
-      prompt: `Berikan daftar sub-bab untuk topik "${cleanText(title, 300)}" pada level ${targetLevel} dalam konteks skripsi ${cleanText(researchType || "kualitatif", 100)} dengan metode ${cleanText(method || "kualitatif", 100)}.\n${avoidBlock ? avoidBlock + "\n" : ""}Hanya kembalikan daftar judul, tanpa penomoran dan tanpa penjelasan tambahan.`,
+      prompt: `Berikan daftar sub-bab untuk bagian "${cleanText(title, 300)}" pada level ${targetLevel} dalam konteks skripsi ${cleanText(researchType || "kualitatif", 100)} dengan metode ${cleanText(method || "kualitatif", 100)}.\n${contextBlock ? contextBlock + "\n" : ""}${avoidBlock ? avoidBlock + "\n" : ""}Hanya kembalikan daftar judul, tanpa penomoran dan tanpa penjelasan tambahan.`,
     });
 
     const suggestions = result.text
@@ -44,7 +55,7 @@ export async function POST(request: NextRequest) {
       .map((t) => ({
         id: crypto.randomUUID(),
         title: t,
-        parent_id: parentId,
+        parent_id: targetLevel === 2 ? null : parentId,
         level: targetLevel,
         enabled: true,
         order: 0,

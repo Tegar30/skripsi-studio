@@ -1,13 +1,36 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Loader2, Lightbulb } from "lucide-react";
+import { Check, Loader2, Lightbulb, Pencil, Trash2, Save, ExternalLink, X } from "lucide-react";
 import { authFetch } from "@/lib/supabase";
 import Select from "@/components/ui/Select";
 
 const inputCls = "min-h-12 w-full rounded-md border border-line bg-paper px-3.5 text-base text-ink placeholder:text-muted/70 hover:border-muted/50 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15";
 const labelCls = "mb-2 block text-sm font-semibold text-ink";
+const LS_KEY = "skripsi_brainstorming";
+
+interface BrainstormSource {
+  title: string;
+  authors: string[];
+  year: number;
+  journal?: string;
+  doi?: string;
+  url?: string;
+  snippet?: string;
+}
+
+interface Recommendation {
+  id: string;
+  title: string;
+  description: string;
+  sources: BrainstormSource[];
+}
+
+function sourceLink(source: BrainstormSource): string | null {
+  if (source.doi) return `https://doi.org/${source.doi.replace(/^https?:\/\/doi\.org\//i, "")}`;
+  return source.url || null;
+}
 
 export default function BrainstormingPage() {
   const router = useRouter();
@@ -18,8 +41,28 @@ export default function BrainstormingPage() {
   const [workType, setWorkType] = useState("Skripsi");
   const [method, setMethod] = useState("Kuantitatif");
   const [loading, setLoading] = useState(false);
-  const [titles, setTitles] = useState<string[]>([]);
+  const [recs, setRecs] = useState<Recommendation[]>([]);
   const [error, setError] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editDesc, setEditDesc] = useState("");
+
+  // Muat hasil brainstorming tersimpan.
+  useEffect(() => {
+    queueMicrotask(() => {
+      try {
+        const raw = localStorage.getItem(LS_KEY);
+        if (raw) setRecs(JSON.parse(raw) as Recommendation[]);
+      } catch { /* abaikan */ }
+    });
+  }, []);
+
+  const persist = (next: Recommendation[]) => {
+    setRecs(next);
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify(next));
+    } catch { /* abaikan */ }
+  };
 
   const handleBrainstorm = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,8 +82,14 @@ export default function BrainstormingPage() {
 
       const data = await res.json();
       if (res.ok) {
-        setTitles(data.titles || []);
-        if (!data.titles?.length) setError("Belum ada judul yang dihasilkan. Coba topik yang lebih spesifik.");
+        const items: Recommendation[] = (data.recommendations || []).map((rec: Omit<Recommendation, "id">, idx: number) => ({
+          id: `${Date.now()}-${idx}`,
+          title: rec.title,
+          description: rec.description,
+          sources: Array.isArray(rec.sources) ? rec.sources : [],
+        }));
+        persist(items);
+        if (!items.length) setError("Belum ada judul yang dihasilkan. Coba topik yang lebih spesifik.");
       } else {
         setError(data.error || "Gagal membuat rekomendasi judul. Coba lagi.");
       }
@@ -54,6 +103,22 @@ export default function BrainstormingPage() {
 
   const handleUseTitle = (title: string) => {
     router.push(`/dashboard/proyek-baru?title=${encodeURIComponent(title)}&method=${encodeURIComponent(method)}`);
+  };
+
+  const startEdit = (rec: Recommendation) => {
+    setEditingId(rec.id);
+    setEditTitle(rec.title);
+    setEditDesc(rec.description);
+  };
+
+  const commitEdit = () => {
+    if (!editingId) return;
+    persist(recs.map((rec) => (rec.id === editingId ? { ...rec, title: editTitle.trim() || rec.title, description: editDesc.trim() || rec.description } : rec)));
+    setEditingId(null);
+  };
+
+  const handleDelete = (id: string) => {
+    persist(recs.filter((rec) => rec.id !== id));
   };
 
   return (
@@ -185,27 +250,116 @@ export default function BrainstormingPage() {
         </aside>
       </div>
 
-      {titles.length > 0 ? (
+      {recs.length > 0 ? (
         <section aria-labelledby="hasil-judul" className="mt-16 border-t border-line pt-10">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <h2 id="hasil-judul" className="text-2xl font-semibold tracking-[-0.025em]">Pilihan judul</h2>
-            <p className="text-sm text-muted">{titles.length} rekomendasi untuk ditinjau</p>
+            <p className="text-sm text-muted">{recs.length} rekomendasi untuk ditinjau</p>
           </div>
           <ol className="mt-6 border-t border-line">
-            {titles.map((title, idx) => (
-              <li key={`${title}-${idx}`} className="grid gap-5 border-b border-line py-6 sm:grid-cols-[2rem_minmax(0,1fr)_auto] sm:items-center sm:gap-5">
-                <span className="text-sm tabular-nums text-muted" aria-hidden="true">{String(idx + 1).padStart(2, "0")}</span>
-                <p className="text-[17px] font-medium leading-7 text-ink">{title}</p>
-                <button
-                  type="button"
-                  onClick={() => handleUseTitle(title)}
-                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-line bg-paper px-4 text-sm font-semibold text-accent hover:border-accent sm:justify-self-end"
-                >
-                  <Check className="h-4 w-4" aria-hidden="true" />
-                  Gunakan judul
-                </button>
-              </li>
-            ))}
+            {recs.map((rec, idx) => {
+              const isEditing = editingId === rec.id;
+              return (
+                <li key={rec.id} className="grid gap-4 border-b border-line py-6 sm:grid-cols-[2rem_minmax(0,1fr)_auto] sm:items-start sm:gap-5">
+                  <span className="text-sm tabular-nums text-muted" aria-hidden="true">{String(idx + 1).padStart(2, "0")}</span>
+                  <div className="min-w-0 space-y-2">
+                    {isEditing ? (
+                      <div className="space-y-2">
+                        <input
+                          value={editTitle}
+                          onChange={(e) => setEditTitle(e.target.value)}
+                          className={`${inputCls} min-h-10 text-sm`}
+                          aria-label="Judul rekomendasi"
+                        />
+                        <textarea
+                          value={editDesc}
+                          onChange={(e) => setEditDesc(e.target.value)}
+                          rows={3}
+                          className={`${inputCls} min-h-20 resize-y py-2 text-sm`}
+                          aria-label="Deskripsi rekomendasi"
+                        />
+                        <div className="flex gap-2">
+                          <button onClick={commitEdit} className="inline-flex min-h-9 items-center gap-1.5 rounded-md bg-ink px-3 text-xs font-semibold text-white hover:bg-accent">
+                            <Save className="h-3.5 w-3.5" /> Simpan
+                          </button>
+                          <button onClick={() => setEditingId(null)} className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line px-3 text-xs font-semibold text-muted hover:text-ink">
+                            <X className="h-3.5 w-3.5" /> Batal
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <p className="text-[17px] font-medium leading-7 text-ink">{rec.title}</p>
+                        {rec.description ? <p className="text-sm leading-6 text-muted">{rec.description}</p> : null}
+                        {rec.sources.length > 0 ? (
+                          <ul className="mt-2 space-y-1.5">
+                            {rec.sources.map((source, sIdx) => {
+                              const link = sourceLink(source);
+                              return (
+                                <li key={`${source.title}-${sIdx}`} className="text-xs leading-5 text-muted">
+                                  <span className="inline-flex items-start gap-1">
+                                    <span className="text-muted/70">•</span>
+                                    <span>
+                                      {source.authors.slice(0, 3).join(", ")}
+                                      {source.authors.length > 0 ? " " : ""}({source.year}). {source.title}
+                                      {source.journal ? `. ${source.journal}` : ""}
+                                      {link ? (
+                                        <>
+                                          {" "}
+                                          <a
+                                            href={link}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex items-center gap-0.5 font-medium text-accent hover:underline"
+                                          >
+                                            {source.doi ? "DOI" : "Tautan"}
+                                            <ExternalLink className="h-3 w-3" />
+                                          </a>
+                                        </>
+                                      ) : null}
+                                    </span>
+                                  </span>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        ) : null}
+                      </>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 sm:justify-self-end">
+                    {!isEditing ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleUseTitle(rec.title)}
+                          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-line bg-paper px-4 text-sm font-semibold text-accent hover:border-accent"
+                        >
+                          <Check className="h-4 w-4" aria-hidden="true" />
+                          Gunakan judul
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => startEdit(rec)}
+                          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-accent-soft hover:text-accent"
+                          aria-label={`Edit ${rec.title}`}
+                        >
+                          <Pencil className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(rec.id)}
+                          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-red-50 hover:text-red-700"
+                          aria-label={`Hapus ${rec.title}`}
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
+                </li>
+              );
+            })}
           </ol>
           <p className="mt-5 text-sm leading-6 text-muted">Judul yang dipilih akan dibawa ke formulir proyek baru dan masih dapat Anda ubah.</p>
         </section>

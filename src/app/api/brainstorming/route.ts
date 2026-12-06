@@ -2,8 +2,52 @@ import { NextResponse, type NextRequest } from "next/server";
 import { runAiGeneration } from "@/lib/ai-client";
 import { getRouteAuth } from "@/lib/supabase";
 import { cleanText } from "@/lib/server-validation";
-import { searchOpenAlex, shouldUseOpenAlexOnly } from "@/lib/academic/source-search";
+import { searchAcademicSources, type SourceSearchResult } from "@/lib/academic/source-search";
 import { loadPreferenceInstruction } from "@/lib/preference-prompt";
+
+interface BrainstormSource {
+  title: string;
+  authors: string[];
+  year: number;
+  journal?: string;
+  doi?: string;
+  url?: string;
+  sourceType: string;
+  snippet: string;
+}
+
+interface BrainstormRecommendation {
+  title: string;
+  description: string;
+  sourceIds: string[];
+  sources?: BrainstormSource[];
+}
+
+function parseJsonArray(raw: string): BrainstormRecommendation[] {
+  let text = raw.trim();
+  // Buang pembungkus code block markdown.
+  text = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  const start = text.indexOf("[");
+  const end = text.lastIndexOf("]");
+  if (start === -1 || end === -1) return [];
+  const jsonText = text.slice(start, end + 1);
+  try {
+    const parsed = JSON.parse(jsonText);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null)
+      .map((item) => ({
+        title: String(item.title ?? "").trim(),
+        description: String(item.description ?? "").trim(),
+        sourceIds: Array.isArray(item.sourceIds)
+          ? item.sourceIds.filter((s): s is string => typeof s === "string").slice(0, 6)
+          : [],
+      }))
+      .filter((item) => item.title);
+  } catch {
+    return [];
+  }
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -28,47 +72,71 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Cek apakah penyedia aktif bertipe openai_compatible untuk memakai OpenAlex
-    // Kita jalankan runAiGeneration untuk mendeteksi activeProvider & usedModel sekaligus mendapatkan hasil.
-    // Tapi kita butuh tahu providerType duluan atau biarkan runAiGeneration yang menangani.
-    // Spec: "Pada src/lib/academic/source-search.ts dan /api/brainstorming, lewati Google Search Grounding dan gunakan OpenAlex saja jika penyedia aktif bertipe openai_compatible."
-    
-    // Mari ambil penyedia aktif pertama pengguna:
-    const { data: activeProv } = await supabase
-      .from("user_api_providers")
-      .select("provider_type")
-      .eq("user_id", user.id)
-      .eq("is_active", true)
-      .order("priority", { ascending: true })
-      .limit(1)
-      .maybeSingle();
+    // Cari 12-15 artikel ilmiah nyata dari OpenAlex + Crossref.
+    const searchQuery = [topic, field, location].filter(Boolean).join(" ");
+    const sources = await searchAcademicSources(searchQuery, { minYear: 2010, limit: 15 });
 
-    const providerType = activeProv?.provider_type || "gemini";
-    let externalContext = "";
+    const sourceLines = sources.map(
+      (source, index) =>
+        `[S${index + 1}] ${source.title} — ${source.authors.slice(0, 3).join(", ")} (${source.year})${source.journal ? `. ${source.journal}` : ""}${source.doi ? `. DOI: ${source.doi}` : source.url ? `. ${source.url}` : ""}`
+    );
 
-    if (shouldUseOpenAlexOnly(providerType)) {
-      const openAlexResults = await searchOpenAlex(`${topic} ${field}`, { limit: 3 });
-      if (openAlexResults.length > 0) {
-        externalContext = "\n\nReferensi Terkait (OpenAlex):\n" + openAlexResults.map((r) => `- ${r.title} (${r.year})`).join("\n");
-      }
-    }
+    const sourceBlock = sourceLines.length > 0
+      ? `\n\n=== SUMBER ARTIKEL ILMIAH ===\n${sourceLines.join("\n")}\n`
+      : "";
 
-    const prompt = `Buat 10 judul akademik untuk ${workType} dengan topik "${topic}", bidang "${field}", lokasi "${location || "-"}", bahasa "${language}", metode "${method || "-"}".${externalContext}\n\nGunakan format daftar 1-10 tanpa pengantar.`;
+    const prompt = `Buat 10 rekomendasi judul ${workType} untuk topik "${topic}", bidang "${field}", lokasi "${location || "-"}", bahasa "${language}", metode "${method || "-"}".${sourceBlock}\n\nKembalikan HANYA JSON array berisi 10 objek dengan struktur {"title": string, "description": string, "sourceIds": string[]}. Isi description dengan deskripsi singkat 2-3 kalimat tentang fokus masalah dan arah penelitian. Isi sourceIds dengan 2-3 kode sumber paling relevan dari daftar [S1]..[S${sources.length}] di atas. Jangan tambahkan teks di luar JSON.`;
 
     const result = await runAiGeneration({
       supabase,
       userId: user.id,
-      systemInstruction: prefsInstruction,
+      systemInstruction: `${prefsInstruction}\n\nKamu asisten akademik. Keluarkan JSON valid sesuai format yang diminta tanpa teks tambahan.`,
       prompt,
     });
 
-    const titles = result.text
-      .split("\n")
-      .map((line) => line.replace(/^\d+[\.\)]\s*/, "").trim())
-      .filter((line) => line.length > 0);
+    const recommendations = parseJsonArray(result.text);
+
+    // Petakan sourceIds ke artikel asli; jika kosong pasangkan 2 sumber relevan otomatis.
+    const mapped = recommendations.slice(0, 10).map((rec, recIndex) => {
+      const matched = rec.sourceIds
+        .map((sid) => {
+          const match = sid.match(/^S(\d+)$/i);
+          if (!match) return null;
+          const idx = Number(match[1]) - 1;
+          return idx >= 0 && idx < sources.length ? sources[idx] : null;
+        })
+        .filter((s): s is SourceSearchResult => s !== null);
+
+      let finalSources = matched.slice(0, 3);
+      if (finalSources.length === 0 && sources.length > 0) {
+        const offset = recIndex % sources.length;
+        finalSources = sources.slice(offset, offset + 2);
+        if (finalSources.length < 2 && sources.length >= 2) {
+          finalSources = sources.slice(0, 2);
+        }
+      }
+
+      const sourceIds = finalSources.map((s) => `S${sources.indexOf(s) + 1}`);
+
+      return {
+        title: rec.title,
+        description: rec.description || "Deskripsi tidak tersedia.",
+        sourceIds,
+        sources: finalSources.map((s): BrainstormSource => ({
+          title: s.title,
+          authors: s.authors,
+          year: s.year,
+          journal: s.journal,
+          doi: s.doi,
+          url: s.url,
+          sourceType: s.sourceType,
+          snippet: s.snippet,
+        })),
+      };
+    });
 
     return NextResponse.json({
-      titles,
+      recommendations: mapped,
       activeProvider: result.activeProvider,
       usedModel: result.usedModel,
     });

@@ -22,6 +22,7 @@ import { saveAs } from "file-saver"
 import type { Project, Chapter, WritingGuideline } from "./types"
 import { DEFAULT_GUIDELINE, mergeGuideline } from "./format-guidelines"
 import { parseLayoutPreferences } from "./preferences"
+import { normalizeChapterTitle } from "./project-store"
 
 type DocxAlign = (typeof AlignmentType)[keyof typeof AlignmentType]
 
@@ -532,7 +533,7 @@ export async function exportProjectToDocx(
   // Body: format mengikuti layout_preferences (di atas)
   const chapterSections: ISectionOptions[] = sortedChapters.map((chapter, index) => {
     const roman = toRomanNumeral(chapter.chapter_number)
-    const chTitle = chapter.title.toUpperCase()
+    const chTitle = normalizeChapterTitle(chapter.title).toUpperCase()
 
     const headerParagraph = new Paragraph({
       heading: HeadingLevel.HEADING_1,
@@ -540,10 +541,17 @@ export async function exportProjectToDocx(
       spacing: { after: 240, line: lineSpacing },
       children: [
         new TextRun({
-          text: `BAB ${roman} ${chTitle}`,
+          text: `BAB ${roman}`,
           font,
           size: headingSizeHalfPt,
           bold: boldHeading,
+        }),
+        new TextRun({
+          text: chTitle,
+          font,
+          size: headingSizeHalfPt,
+          bold: boldHeading,
+          break: 1,
         }),
       ],
     })

@@ -1,5 +1,5 @@
 import type { Chapter, SubChapter } from "../types";
-import { toRomanNumeral } from "../project-store";
+import { toRomanNumeral, normalizeChapterTitle } from "../project-store";
 
 export interface TocEntry {
   id: string;
@@ -90,7 +90,7 @@ function buildToc(chapters: Chapter[], style: string): TocEntry[] {
     const numeral = isRomanStyle(style) ? toRomanNumeral(chapter.chapter_number) : String(chapter.chapter_number);
     entries.push({
       id: chapter.id,
-      label: `BAB ${numeral} ${chapter.title}`,
+      label: `BAB ${numeral} ${normalizeChapterTitle(chapter.title)}`,
       level: 1,
       parentId: null,
     });

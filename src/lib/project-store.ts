@@ -102,7 +102,9 @@ async function saveSupabaseProject(project: Project): Promise<boolean> {
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return false;
 
-  const { chapters, ...projectData } = project;
+  // `guideline` bukan kolom tabel projects dan `chapters` ditangani terpisah.
+  const { chapters, guideline, ...projectData } = project;
+  void guideline;
 
   const { error } = await supabase.from("projects").upsert({
     ...projectData,
@@ -111,7 +113,7 @@ async function saveSupabaseProject(project: Project): Promise<boolean> {
 
   if (error) return false;
 
-  if (chapters && chapters.length > 0) {
+  if (chapters) {
     for (const ch of chapters) {
       await supabase.from("chapters").upsert({
         project_id: project.id,
@@ -119,7 +121,18 @@ async function saveSupabaseProject(project: Project): Promise<boolean> {
         title: ch.title,
         subchapters: ch.subchapters,
         content: ch.content,
+        is_locked: ch.is_locked,
       }, { onConflict: "project_id,chapter_number" });
+    }
+
+    // Hapus baris bab yang nomor babnya sudah tidak ada di naskah.
+    const numbers = chapters.map((ch) => ch.chapter_number);
+    if (numbers.length > 0) {
+      await supabase
+        .from("chapters")
+        .delete()
+        .eq("project_id", project.id)
+        .not("chapter_number", "in", `(${numbers.join(",")})`);
     }
   }
 
@@ -139,11 +152,85 @@ export async function loadProject(id: string): Promise<Project | null> {
 }
 
 export async function saveProject(project: Project): Promise<boolean> {
-  const remoteSaved = await saveSupabaseProject(project);
-  if (!remoteSaved) {
-    setLocalProject(project);
+  // Salinan lokal selalu diperbarui agar daftar proyek tetap sinkron
+  // baik saat Supabase berhasil maupun gagal.
+  setLocalProject(project);
+  return saveSupabaseProject(project);
+}
+
+/** Hapus awalan berulang seperti "BAB I:", "BAB 1 -", atau "BAB I" pada judul bab. */
+export function normalizeChapterTitle(title: string): string {
+  let cleaned = title.trim();
+  let previous = "";
+  while (previous !== cleaned) {
+    previous = cleaned;
+    cleaned = cleaned.replace(/^bab\s*(?:[IVXLC]+|\d+)\s*[:.\-–—]?\s*/i, "").trim();
   }
-  return remoteSaved;
+  return cleaned;
+}
+
+function subchapterLevel(sub: SubChapter): number {
+  if (sub.level === 2 || sub.level === 3 || sub.level === 4) return sub.level;
+  return sub.parent_id ? 3 : 2;
+}
+
+/**
+ * Susun ulang ID sub-bab sesuai hierarki (1.1, 1.1.1, 1.1.1.1) berdasarkan
+ * parent_id dan order. Mengembalikan peta id lama -> id baru untuk migrasi konten.
+ */
+export function renumberChapterSubchapters(
+  chapter: Chapter
+): { chapter: Chapter; idMap: Record<string, string> } {
+  const idMap: Record<string, string> = {};
+  const childrenOf = new Map<string, SubChapter[]>();
+  for (const sub of chapter.subchapters) {
+    const key = sub.parent_id ?? "";
+    const list = childrenOf.get(key) ?? [];
+    list.push(sub);
+    childrenOf.set(key, list);
+  }
+  for (const list of childrenOf.values()) {
+    list.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  }
+
+  const orderOf = new Map<string, number>();
+  const assign = (parentId: string, prefix: string) => {
+    let index = 1;
+    for (const sub of childrenOf.get(parentId) ?? []) {
+      const nextId = prefix + index;
+      if (sub.id !== nextId) idMap[sub.id] = nextId;
+      orderOf.set(sub.id, index);
+      assign(sub.id, nextId + ".");
+      index += 1;
+    }
+  };
+  assign("", chapter.chapter_number + ".");
+
+  // Anak yang orangtuanya sudah hilang tetap diberi nomor agar tidak lenyap.
+  const knownIds = new Set(chapter.subchapters.map((sub) => sub.id));
+  let orphanIndex = (childrenOf.get("") ?? []).length;
+  for (const key of childrenOf.keys()) {
+    if (key !== "" && !knownIds.has(key)) {
+      for (const sub of childrenOf.get(key) ?? []) {
+        orphanIndex += 1;
+        const nextId = chapter.chapter_number + "." + orphanIndex;
+        if (sub.id !== nextId) idMap[sub.id] = nextId;
+        orderOf.set(sub.id, orphanIndex);
+      }
+    }
+  }
+
+  const remap = (sub: SubChapter): SubChapter => ({
+    ...sub,
+    id: idMap[sub.id] ?? sub.id,
+    parent_id: sub.parent_id ? (idMap[sub.parent_id] ?? sub.parent_id) : sub.parent_id,
+    order: orderOf.get(sub.id) ?? sub.order,
+  });
+
+  return {
+    chapter: { ...chapter, subchapters: chapter.subchapters.map(remap) },
+    idMap,
+  };
 }
 
 export async function loadChapterContent(projectId: string, chapterId: string): Promise<string> {
@@ -152,6 +239,37 @@ export async function loadChapterContent(projectId: string, chapterId: string): 
 
 export async function saveChapterContent(projectId: string, chapterId: string, content: string): Promise<void> {
   setLocalChapterContent(projectId, chapterId, content);
+}
+
+/**
+ * Pindahkan konten lokal ke ID sub-bab baru setelah penomoran ulang hierarki.
+ * `removedIds` adalah sub-bab yang dihapus; kontennya dibuang.
+ */
+export function renameChapterContentKeys(
+  projectId: string,
+  idMap: Record<string, string>,
+  removedIds: string[]
+): void {
+  try {
+    const key = (id: string) => `content_${projectId}_${id}`;
+    const saved = new Map<string, string>();
+    for (const oldId of Object.keys(idMap)) {
+      const value = localStorage.getItem(key(oldId));
+      if (value !== null) saved.set(oldId, value);
+    }
+
+    for (const oldId of Object.keys(idMap)) localStorage.removeItem(key(oldId));
+    for (const removedId of removedIds) localStorage.removeItem(key(removedId));
+
+    for (const [oldId, newId] of Object.entries(idMap)) {
+      const value = saved.get(oldId);
+      if (value !== undefined && localStorage.getItem(key(newId)) === null) {
+        localStorage.setItem(key(newId), value);
+      }
+    }
+  } catch {
+    // localStorage tidak tersedia: biarkan editor bekerja dalam memori.
+  }
 }
 
 function parseChapterSections(content: string): Map<string, string> {
@@ -165,7 +283,7 @@ function parseChapterSections(content: string): Map<string, string> {
   };
 
   for (const line of content.split(/\r?\n/)) {
-    const heading = line.match(/^###\s+(.+?)\s*$/);
+    const heading = line.match(/^#{2,4}\s+(.+?)\s*$/);
     if (heading) {
       flush();
       title = heading[1];
@@ -181,7 +299,12 @@ export function extractSubchapterContent(chapter: Chapter, subchapterId: string)
   const sub = chapter.subchapters.find((s) => s.id === subchapterId);
   if (!sub) return "";
   const sections = parseChapterSections(chapter.content);
-  return sections.get(sub.title) ?? sections.get(`${sub.id} ${sub.title}`) ?? sections.get(sub.id) ?? "";
+  return (
+    sections.get(sub.title) ??
+    sections.get(`${sub.id} ${sub.title}`) ??
+    sections.get(sub.id) ??
+    ""
+  );
 }
 
 export function mergeChapterContent(
@@ -191,15 +314,36 @@ export function mergeChapterContent(
   localContents: Record<string, string>
 ): string {
   const stored = parseChapterSections(chapter.content);
+  const contentFor = (sub: SubChapter): string => {
+    const local = localContents[sub.id];
+    const fallback = stored.get(sub.title) ?? stored.get(`${sub.id} ${sub.title}`) ?? stored.get(sub.id) ?? "";
+    if (sub.id === activeSubchapterId) return activeContent;
+    return local && local.trim() ? local : fallback;
+  };
 
-  return chapter.subchapters
-    .map((sub) => {
-      const local = localContents[sub.id];
-      const fallback = stored.get(sub.title) ?? stored.get(`${sub.id} ${sub.title}`) ?? stored.get(sub.id) ?? "";
-      const content = sub.id === activeSubchapterId ? activeContent : local && local.trim() ? local : fallback;
-      return `### ${sub.title}\n${content}`;
-    })
-    .join("\n\n");
+  const childrenOf = new Map<string, SubChapter[]>();
+  for (const sub of chapter.subchapters) {
+    const key = sub.parent_id ?? "";
+    const list = childrenOf.get(key) ?? [];
+    list.push(sub);
+    childrenOf.set(key, list);
+  }
+  for (const list of childrenOf.values()) {
+    list.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  }
+
+  const blocks: string[] = [];
+  const walk = (parentId: string) => {
+    for (const sub of childrenOf.get(parentId) ?? []) {
+      const level = subchapterLevel(sub);
+      const hashes = "#".repeat(Math.min(Math.max(level, 2), 4));
+      blocks.push(`${hashes} ${sub.id} ${sub.title}\n${contentFor(sub)}`.trimEnd());
+      walk(sub.id);
+    }
+  };
+  walk("");
+
+  return blocks.join("\n\n");
 }
 
 export function getDefaultChapters(): Chapter[] {

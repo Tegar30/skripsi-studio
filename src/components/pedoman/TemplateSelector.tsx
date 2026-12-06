@@ -1,41 +1,138 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Check, AlertCircle, Loader2 } from "lucide-react";
+import { Check, AlertCircle, Loader2, Pencil, Trash2, Save } from "lucide-react";
 import { authFetch } from "@/lib/supabase";
+import Modal from "@/components/ui/Modal";
 import type { WritingGuideline } from "@/lib/types";
 
+interface EditDraft {
+  id: string;
+  campusName: string;
+  font: string;
+  fontSize: number;
+  lineSpacing: number;
+  marginTop: number;
+  marginBottom: number;
+  marginLeft: number;
+  marginRight: number;
+  structureNotes: string;
+}
 
-export function TemplateSelector() {
+const inputCls = "min-h-10 w-full rounded-md border border-line bg-paper px-3 text-sm text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15";
+const labelCls = "mb-1 block text-xs font-semibold uppercase tracking-wide text-muted";
+
+function readTypography(guideline: WritingGuideline): Record<string, unknown> {
+  return (guideline.typography ?? {}) as unknown as Record<string, unknown>;
+}
+function readPageSetup(guideline: WritingGuideline): Record<string, unknown> {
+  return (guideline.page_setup ?? {}) as unknown as Record<string, unknown>;
+}
+
+function toDraft(guideline: WritingGuideline): EditDraft {
+  const typo = readTypography(guideline);
+  const page = readPageSetup(guideline);
+  const meta = ((guideline as unknown as { metadata?: Record<string, unknown> }).metadata ?? {}) as Record<string, unknown>;
+  return {
+    id: guideline.id ?? "",
+    campusName: guideline.campus_name ?? "",
+    font: typeof typo.font_family === "string" ? typo.font_family : "Times New Roman",
+    fontSize: typeof typo.body_size === "number" ? typo.body_size : 12,
+    lineSpacing: typeof typo.line_spacing === "number" ? typo.line_spacing : 1.5,
+    marginTop: typeof page.margin_top === "number" ? page.margin_top : 4,
+    marginBottom: typeof page.margin_bottom === "number" ? page.margin_bottom : 3,
+    marginLeft: typeof page.margin_left === "number" ? page.margin_left : 4,
+    marginRight: typeof page.margin_right === "number" ? page.margin_right : 3,
+    structureNotes: typeof meta.structureNotes === "string" ? meta.structureNotes : "",
+  };
+}
+
+export function TemplateSelector({ refreshKey = 0 }: { refreshKey?: number }) {
   const [templates, setTemplates] = useState<WritingGuideline[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: "success" | "error"; msg: string } | null>(null);
+  const [draft, setDraft] = useState<EditDraft | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const flash = useCallback((type: "success" | "error", msg: string) => {
     setNotice({ type, msg });
     setTimeout(() => setNotice(null), 5000);
   }, []);
 
+  const loadTemplates = useCallback(async () => {
+    try {
+      const res = await authFetch("/api/guidelines");
+      if (res.ok) {
+        const data = await res.json();
+        setTemplates(data.guidelines || []);
+      } else {
+        const err = await res.json();
+        throw new Error(err.error || "Gagal memuat pedoman");
+      }
+    } catch (e) {
+      flash("error", e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [flash]);
+
   useEffect(() => {
-    const loadTemplates = async () => {
+    let cancelled = false;
+    (async () => {
       try {
         const res = await authFetch("/api/guidelines");
         if (res.ok) {
           const data = await res.json();
-          setTemplates(data.guidelines || []);
+          if (!cancelled) setTemplates(data.guidelines || []);
         } else {
           const err = await res.json();
           throw new Error(err.error || "Gagal memuat pedoman");
         }
       } catch (e) {
-        flash("error", e instanceof Error ? e.message : String(e));
+        if (!cancelled) flash("error", e instanceof Error ? e.message : String(e));
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
-    };
-    loadTemplates();
-  }, [flash]);
+    })();
+    return () => { cancelled = true; };
+  }, [flash, refreshKey]);
+
+  const handleDelete = async (template: WritingGuideline) => {
+    if (!template.id) return;
+    if (!confirm(`Hapus pedoman "${template.campus_name}"?`)) return;
+    try {
+      const res = await authFetch(`/api/guidelines?id=${encodeURIComponent(template.id)}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Gagal menghapus pedoman");
+      setSelectedId((prev) => (prev === template.id ? null : prev));
+      await loadTemplates();
+      flash("success", "Pedoman dihapus.");
+    } catch (e) {
+      flash("error", e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const saveEdit = async () => {
+    if (!draft) return;
+    setSavingEdit(true);
+    try {
+      const res = await authFetch("/api/guidelines", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(draft),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Gagal menyimpan perubahan");
+      await loadTemplates();
+      setDraft(null);
+      flash("success", "Pedoman diperbarui.");
+    } catch (e) {
+      flash("error", e instanceof Error ? e.message : String(e));
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -72,11 +169,11 @@ export function TemplateSelector() {
             templates.map((t) => (
               <div
                 key={t.id}
-                className={`flex items-center justify-between p-3 rounded-md border transition-colors ${
+                className={`flex items-center justify-between gap-3 p-3 rounded-md border transition-colors ${
                   selectedId === t.id ? "border-accent bg-accent-soft" : "border-line bg-paper hover:bg-accent-soft/30"
                 }`}
               >
-                <div className="flex items-center gap-3">
+                <div className="flex min-w-0 items-center gap-3">
                   <input
                     type="radio"
                     name="template_selector"
@@ -84,16 +181,128 @@ export function TemplateSelector() {
                     onChange={() => setSelectedId(t.id ?? null)}
                     className="h-4 w-4 text-accent border-line focus:ring-accent"
                   />
-                  <span className="text-sm font-medium text-ink">{t.campus_name}</span>
+                  <span className="truncate text-sm font-medium text-ink">{t.campus_name}</span>
+                  <span className="shrink-0 text-xs text-muted">
+                    {t.is_public_template ? "Publik" : "Pribadi"}
+                  </span>
                 </div>
-                <span className="text-xs text-muted">
-                  {t.is_public_template ? "Publik" : "Pribadi"}
-                </span>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setDraft(toDraft(t))}
+                    className="rounded p-1.5 text-muted hover:bg-accent-soft hover:text-accent"
+                    aria-label={`Edit pedoman ${t.campus_name}`}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(t)}
+                    className="rounded p-1.5 text-muted hover:bg-red-50 hover:text-red-700"
+                    aria-label={`Hapus pedoman ${t.campus_name}`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
             ))
           )}
         </div>
       </div>
+
+      <Modal isOpen={draft !== null} onClose={() => setDraft(null)} title="Edit Pedoman">
+        {draft ? (
+          <div className="space-y-4">
+            <div>
+              <label className={labelCls} htmlFor="edit-campus">Nama kampus / pedoman</label>
+              <input
+                id="edit-campus"
+                type="text"
+                value={draft.campusName}
+                onChange={(e) => setDraft({ ...draft, campusName: e.target.value })}
+                className={inputCls}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className={labelCls} htmlFor="edit-font">Font</label>
+                <input
+                  id="edit-font"
+                  type="text"
+                  value={draft.font}
+                  onChange={(e) => setDraft({ ...draft, font: e.target.value })}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className={labelCls} htmlFor="edit-size">Ukuran huruf (pt)</label>
+                <input
+                  id="edit-size"
+                  type="number"
+                  min={8}
+                  max={20}
+                  value={draft.fontSize}
+                  onChange={(e) => setDraft({ ...draft, fontSize: Number(e.target.value) || 12 })}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className={labelCls} htmlFor="edit-spacing">Spasi baris</label>
+                <input
+                  id="edit-spacing"
+                  type="number"
+                  min={1}
+                  max={3}
+                  step={0.5}
+                  value={draft.lineSpacing}
+                  onChange={(e) => setDraft({ ...draft, lineSpacing: Number(e.target.value) || 1.5 })}
+                  className={inputCls}
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              {([
+                ["edit-mt", "Margin atas", "marginTop"],
+                ["edit-mb", "Margin bawah", "marginBottom"],
+                ["edit-ml", "Margin kiri", "marginLeft"],
+                ["edit-mr", "Margin kanan", "marginRight"],
+              ] as const).map(([id, label, key]) => (
+                <div key={id}>
+                  <label className={labelCls} htmlFor={id}>{label} (cm)</label>
+                  <input
+                    id={id}
+                    type="number"
+                    min={0}
+                    max={10}
+                    step={0.5}
+                    value={draft[key]}
+                    onChange={(e) => setDraft({ ...draft, [key]: Number(e.target.value) || 0 })}
+                    className={inputCls}
+                  />
+                </div>
+              ))}
+            </div>
+            <div>
+              <label className={labelCls} htmlFor="edit-structure">Catatan struktur bab</label>
+              <textarea
+                id="edit-structure"
+                value={draft.structureNotes}
+                onChange={(e) => setDraft({ ...draft, structureNotes: e.target.value })}
+                rows={3}
+                className={`${inputCls} min-h-20 resize-y py-2`}
+              />
+            </div>
+            <button
+              onClick={saveEdit}
+              disabled={savingEdit}
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-ink px-5 text-sm font-semibold text-white hover:bg-accent disabled:opacity-60"
+            >
+              {savingEdit ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              Simpan Perubahan
+            </button>
+          </div>
+        ) : null}
+      </Modal>
     </section>
   );
 }

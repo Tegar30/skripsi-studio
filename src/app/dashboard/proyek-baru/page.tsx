@@ -12,6 +12,7 @@ import { createClient, authFetch } from "@/lib/supabase";
 import type { Chapter, StageKey } from "@/lib/types";
 
 import { ChapterTree } from "@/components/structure/ChapterTree";
+import { loadProject, normalizeChapterTitle } from "@/lib/project-store";
 
 // --- Types ---
 type UploadInfo = { name: string; size: number };
@@ -45,11 +46,11 @@ const METHODS = [
 const CITATIONS = ["APA 7th", "Harvard", "IEEE", "Vancouver", "MLA 9th", "Chicago", "Chicago Fullnote", "Turabian"];
 
 const DEFAULT_CHAPTERS: Chapter[] = [
-  { id: "1", chapter_number: 1, title: "BAB I: PENDAHULUAN", subchapters: [{ id: "1.1", title: "Latar Belakang", level: 2, enabled: true, order: 1 }, { id: "1.2", title: "Rumusan Masalah", level: 2, enabled: true, order: 2 }, { id: "1.3", title: "Tujuan Penelitian", level: 2, enabled: true, order: 3 }], content: "", is_locked: false },
-  { id: "2", chapter_number: 2, title: "BAB II: TINJAUAN PUSTAKA", subchapters: [{ id: "2.1", title: "Landasan Teori", level: 2, enabled: true, order: 1 }, { id: "2.2", title: "Penelitian Terdahulu", level: 2, enabled: true, order: 2 }], content: "", is_locked: false },
-  { id: "3", chapter_number: 3, title: "BAB III: METODE PENELITIAN", subchapters: [{ id: "3.1", title: "Desain Penelitian", level: 2, enabled: true, order: 1 }, { id: "3.2", title: "Teknik Pengumpulan Data", level: 2, enabled: true, order: 2 }], content: "", is_locked: false },
-  { id: "4", chapter_number: 4, title: "BAB IV: HASIL DAN PEMBAHASAN", subchapters: [{ id: "4.1", title: "Hasil Penelitian", level: 2, enabled: true, order: 1 }, { id: "4.2", title: "Pembahasan", level: 2, enabled: true, order: 2 }], content: "", is_locked: false },
-  { id: "5", chapter_number: 5, title: "BAB V: PENUTUP", subchapters: [{ id: "5.1", title: "Kesimpulan", level: 2, enabled: true, order: 1 }, { id: "5.2", title: "Saran", level: 2, enabled: true, order: 2 }], content: "", is_locked: false },
+  { id: "1", chapter_number: 1, title: "PENDAHULUAN", subchapters: [{ id: "1.1", title: "Latar Belakang", level: 2, enabled: true, order: 1 }, { id: "1.2", title: "Rumusan Masalah", level: 2, enabled: true, order: 2 }, { id: "1.3", title: "Tujuan Penelitian", level: 2, enabled: true, order: 3 }], content: "", is_locked: false },
+  { id: "2", chapter_number: 2, title: "TINJAUAN PUSTAKA", subchapters: [{ id: "2.1", title: "Landasan Teori", level: 2, enabled: true, order: 1 }, { id: "2.2", title: "Penelitian Terdahulu", level: 2, enabled: true, order: 2 }], content: "", is_locked: false },
+  { id: "3", chapter_number: 3, title: "METODE PENELITIAN", subchapters: [{ id: "3.1", title: "Desain Penelitian", level: 2, enabled: true, order: 1 }, { id: "3.2", title: "Teknik Pengumpulan Data", level: 2, enabled: true, order: 2 }], content: "", is_locked: false },
+  { id: "4", chapter_number: 4, title: "HASIL DAN PEMBAHASAN", subchapters: [{ id: "4.1", title: "Hasil Penelitian", level: 2, enabled: true, order: 1 }, { id: "4.2", title: "Pembahasan", level: 2, enabled: true, order: 2 }], content: "", is_locked: false },
+  { id: "5", chapter_number: 5, title: "PENUTUP", subchapters: [{ id: "5.1", title: "Kesimpulan", level: 2, enabled: true, order: 1 }, { id: "5.2", title: "Saran", level: 2, enabled: true, order: 2 }], content: "", is_locked: false },
 ];
 const freshChapters = () => JSON.parse(JSON.stringify(DEFAULT_CHAPTERS)) as Chapter[];
 
@@ -125,6 +126,8 @@ function Row({ label, value, action, onClick }: { label: string; value: string; 
 function NewProjectForm() {
   const router = useRouter();
   const params = useSearchParams();
+  const editId = params.get("edit");
+  const isEdit = Boolean(editId);
   const supabase = createClient();
 
   // --- Main State ---
@@ -159,10 +162,12 @@ function NewProjectForm() {
   const [activeChapter, setActiveChapter] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
+  const [loadingProject, setLoadingProject] = useState(false);
   const close = () => setModal(null);
 
   // Prefill dari brainstorming + nama akun login.
   useEffect(() => {
+    if (isEdit) return;
     const t = params.get("title");
     const m = params.get("method");
     queueMicrotask(() => {
@@ -178,6 +183,7 @@ function NewProjectForm() {
 
   // Prefill profil akademik + gaya sitasi dari /api/account/settings.
   useEffect(() => {
+    if (isEdit) return;
     const loadDefaults = async () => {
       try {
         const res = await authFetch("/api/account/settings");
@@ -198,9 +204,50 @@ function NewProjectForm() {
       } catch { /* abaikan, gunakan nilai default */ }
     };
     loadDefaults();
-  }, []);
+  }, [isEdit]);
 
   const flash = (msg: string) => { setNotice(msg); setTimeout(() => setNotice(""), 4000); };
+
+  // Mode edit: muat seluruh data proyek ke form.
+  useEffect(() => {
+    if (!editId) return;
+    let cancelled = false;
+    (async () => {
+      setLoadingProject(true);
+      try {
+        const proj = await loadProject(editId);
+        if (!proj || cancelled) return;
+        setTitle(proj.title || "");
+        setType(proj.research_type?.includes("Artikel") ? TYPES[1] : TYPES[0]);
+        setMethod(METHODS.includes(proj.method) ? proj.method : METHODS[0]);
+        setStage(proj.stage);
+        setStudentName(proj.student_name || "");
+        setStudentNim(proj.student_nim || "");
+        setUniversityName(proj.university_name || "");
+        setMajor(proj.major || "");
+        setFaculty(proj.faculty || "");
+        setCampusLogo(proj.logo_url ?? null);
+        setCitationStyle(proj.citation_style || "APA 7th");
+        setInitialDataText(proj.initial_data_text ?? "");
+        const rs = (proj.ref_settings ?? {}) as Record<string, unknown>;
+        if (typeof rs.minYear === "number" && rs.minYear > 0) setMinYear(rs.minYear);
+        if (typeof rs.refOrigin === "string") setRefOrigin(rs.refOrigin);
+        if (typeof rs.refSource === "string") setRefSource(rs.refSource);
+        if (typeof rs.language === "string") setLanguage(rs.language);
+        if (typeof rs.internetSearch === "boolean") setInternetSearch(rs.internetSearch);
+        setLayoutPreferences(proj.layout_preferences ?? null);
+        setWritingStylePrompts(proj.writing_style_prompts ?? null);
+        const loaded = proj.chapters && proj.chapters.length > 0
+          ? proj.chapters.map((ch) => ({ ...ch, title: normalizeChapterTitle(ch.title) }))
+          : freshChapters();
+        setChapters(loaded);
+        setCustomChapter(loaded.length !== 5 || loaded.some((ch) => ch.subchapters.length > 0 && ch.subchapters.some((s) => s.parent_id)));
+      } catch { /* biarkan form kosong */ } finally {
+        if (!cancelled) setLoadingProject(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [editId]);
 
   // --- File helpers ---
   const readFile = (file: File, maxMB: number): Promise<string> => {
@@ -285,7 +332,7 @@ function NewProjectForm() {
   // --- Chapter helpers ---
   const addChapter = () => {
     const n = chapters.length + 1;
-    setChapters([...chapters, { id: String(n), chapter_number: n, title: `BAB ${n}`, subchapters: [], content: "", is_locked: false }]);
+    setChapters([...chapters, { id: String(n), chapter_number: n, title: "BAB BARU", subchapters: [], content: "", is_locked: false }]);
     setActiveChapter(n - 1);
   };
 
@@ -306,60 +353,90 @@ function NewProjectForm() {
       updated_at: new Date().toISOString(),
     };
     const canonicalChapters = toCanonicalChapters(chapters);
-    let projectId = crypto.randomUUID();
+    let projectId = editId ?? crypto.randomUUID();
+    const projectPayload = {
+      title,
+      research_type: type.includes("Artikel") ? "Artikel Ilmiah" : "Skripsi S1",
+      method,
+      stage,
+      custom_outline: customChapter ? canonicalChapters : null,
+      student_name: studentName,
+      student_nim: studentNim,
+      university_name: universityName,
+      major,
+      faculty,
+      logo_url: campusLogo,
+      citation_style: citationStyle,
+      initial_data_text: initialDataText,
+      ref_settings: { minYear, refOrigin, refSource, language, internetSearch },
+      layout_preferences: layoutPreferences,
+      writing_style_prompts: writingStylePrompts,
+      updated_at: payload.updated_at,
+    };
 
     try {
       const { data: auth } = await supabase.auth.getUser();
       if (auth.user) {
-        let guidelineId: string | null = null;
-        if (guidelineText.trim()) {
-          const { data: guidelineRow } = await supabase
-            .from("writing_guidelines")
-            .insert({
-              user_id: auth.user.id,
-              campus_name: universityName.trim() || title.trim() || "Pedoman Proyek",
-              is_public_template: false,
-              typography: {},
-              page_setup: {},
-              numbering_rules: {},
-              chapter_templates: buildChapterTemplates(chapters),
-            })
-            .select("id")
-            .single();
-          guidelineId = guidelineRow?.id ?? null;
-        }
+        if (isEdit) {
+          const { error } = await supabase.from("projects").update(projectPayload).eq("id", projectId);
+          if (error) throw error;
 
-        const { data: row, error } = await supabase.from("projects").insert({
-          user_id: auth.user.id,
-          guideline_id: guidelineId,
-          title,
-          research_type: type.includes("Artikel") ? "Artikel Ilmiah" : "Skripsi S1",
-          method,
-          stage,
-          custom_outline: customChapter ? canonicalChapters : null,
-          student_name: studentName,
-          student_nim: studentNim,
-          university_name: universityName,
-          major,
-          faculty,
-          logo_url: campusLogo,
-          citation_style: citationStyle,
-          initial_data_text: initialDataText,
-          ref_settings: { minYear, refOrigin, refSource, language, internetSearch },
-          layout_preferences: layoutPreferences,
-          writing_style_prompts: writingStylePrompts,
-        }).select("id").single();
-        if (error) throw error;
-        projectId = row.id;
-        // ponytail: tabel chapters dibatasi nomor 1-6; outline penuh tetap di custom_outline.
-        await supabase.from("chapters").insert(
-          canonicalChapters.map((ch) => ({
-            project_id: projectId,
-            chapter_number: ch.chapter_number,
-            title: ch.title,
-            subchapters: ch.subchapters,
-          }))
-        );
+          // Sinkronkan baris bab: upsert lalu hapus nomor yang sudah tidak ada.
+          const numbers = canonicalChapters.map((ch) => ch.chapter_number);
+          await supabase.from("chapters").upsert(
+            canonicalChapters.map((ch) => ({
+              project_id: projectId,
+              chapter_number: ch.chapter_number,
+              title: ch.title,
+              subchapters: ch.subchapters,
+              is_locked: ch.is_locked,
+            })),
+            { onConflict: "project_id,chapter_number" }
+          );
+          if (numbers.length > 0) {
+            await supabase
+              .from("chapters")
+              .delete()
+              .eq("project_id", projectId)
+              .not("chapter_number", "in", `(${numbers.join(",")})`);
+          }
+        } else {
+          let guidelineId: string | null = null;
+          if (guidelineText.trim()) {
+            const { data: guidelineRow } = await supabase
+              .from("writing_guidelines")
+              .insert({
+                user_id: auth.user.id,
+                campus_name: universityName.trim() || title.trim() || "Pedoman Proyek",
+                is_public_template: false,
+                typography: {},
+                page_setup: {},
+                numbering_rules: {},
+                chapter_templates: buildChapterTemplates(chapters),
+              })
+              .select("id")
+              .single();
+            guidelineId = guidelineRow?.id ?? null;
+          }
+
+          const { data: row, error } = await supabase.from("projects").insert({
+            user_id: auth.user.id,
+            guideline_id: guidelineId,
+            ...projectPayload,
+          }).select("id").single();
+          if (error) throw error;
+          projectId = row.id;
+          // ponytail: tabel chapters dibatasi nomor 1-6; outline penuh tetap di custom_outline.
+          await supabase.from("chapters").insert(
+            canonicalChapters.map((ch) => ({
+              project_id: projectId,
+              chapter_number: ch.chapter_number,
+              title: ch.title,
+              subchapters: ch.subchapters,
+              is_locked: ch.is_locked,
+            }))
+          );
+        }
 
         if (refFiles.length > 0) {
           const results = await Promise.allSettled(
@@ -370,19 +447,30 @@ function NewProjectForm() {
         }
       }
     } catch {
-      flash("Supabase tidak tersedia. Proyek disimpan lokal di perangkat ini.");
+      flash("Supabase tidak tersedia. Perubahan disimpan lokal di perangkat ini.");
     }
 
     try {
       localStorage.setItem(`project_${projectId}`, JSON.stringify({ id: projectId, ...payload }));
-      const list = JSON.parse(localStorage.getItem("skripsi_projects") || "[]");
-      list.unshift({ id: projectId, title, method, stage, updated_at: payload.updated_at });
+      const list = JSON.parse(localStorage.getItem("skripsi_projects") || "[]") as Array<{ id: string }>;
+      const entry = { id: projectId, title, method, stage, updated_at: payload.updated_at };
+      const idx = list.findIndex((p) => p.id === projectId);
+      if (idx >= 0) list[idx] = entry;
+      else list.unshift(entry);
       localStorage.setItem("skripsi_projects", JSON.stringify(list));
     } catch { /* localStorage penuh/di-blok: lanjut ke studio */ }
 
     setBusy(null);
     router.push(`/dashboard/studio/${projectId}`);
   };
+
+  if (loadingProject) {
+    return (
+      <div className="flex min-h-[40vh] items-center justify-center gap-2 text-sm text-muted">
+        <Loader2 className="h-4 w-4 animate-spin" /> Memuat proyek...
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-8 pb-32">
@@ -394,8 +482,8 @@ function NewProjectForm() {
 
       {/* Header */}
       <div className="border-b border-line pb-6">
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">Buat proyek baru</h1>
-        <p className="mt-2 text-sm leading-6 text-muted">Isi data singkat di bawah. Klik tiap bagian untuk memilih detailnya.</p>
+        <h1 className="text-2xl font-semibold tracking-tight text-ink">{isEdit ? "Edit Proyek" : "Buat proyek baru"}</h1>
+        <p className="mt-2 text-sm leading-6 text-muted">Isi data singkat di bawah. Klik tiap bagian untuk memilih detailnya.{isEdit ? " Perubahan diterapkan pada proyek yang sama." : ""}</p>
         <Link href="/dashboard/pedoman" className="mt-1 inline-block text-sm font-semibold text-accent underline decoration-line underline-offset-4 hover:decoration-accent">
           Pakai pedoman kampus dari katalog
         </Link>
@@ -530,7 +618,7 @@ function NewProjectForm() {
         className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3.5 text-sm font-semibold text-white shadow-pop transition-colors hover:bg-accent active:scale-95 disabled:opacity-60"
       >
         {busy === "save" ? <Loader2 size={20} className="animate-spin" /> : <Plus size={20} />}
-        <span>{busy === "save" ? "Menyimpan..." : "Lanjutkan"}</span>
+        <span>{busy === "save" ? "Menyimpan..." : isEdit ? "Simpan Perubahan" : "Lanjutkan"}</span>
       </button>
 
       {/* --- MODALS --- */}
@@ -619,6 +707,8 @@ function NewProjectForm() {
               onChange={setChapters}
               projectTitle={title}
               method={method}
+              guidelineText={guidelineText}
+              focusChapterIndex={activeChapter}
             />
           </div>
         </div>

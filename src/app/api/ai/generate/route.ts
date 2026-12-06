@@ -4,12 +4,11 @@ import { getRouteAuth } from "@/lib/supabase";
 import { cleanText, isUuid } from "@/lib/server-validation";
 import { getChapterRules } from "@/lib/academic/chapter-rules";
 import { buildPrompt } from "@/lib/academic/prompt-builder";
-import { retrieveReferences } from "@/lib/academic/reference-retriever";
+import { retrieveReferences, type ReferenceContext, type ReferenceRecord } from "@/lib/academic/reference-retriever";
 import { validateOutput } from "@/lib/academic/output-validator";
-import { type ReferenceRecord } from "@/lib/academic/reference-retriever";
 import { buildSystemInstruction } from "@/lib/preference-prompt";
 import { parseLayoutPreferences, parseWritingStylePrompts } from "@/lib/preferences";
-import { shouldUseOpenAlexOnly, searchOpenAlex } from "@/lib/academic/source-search";
+import { searchAcademicSources } from "@/lib/academic/source-search";
 import { parseChapterNumber } from "@/lib/academic/chapter-number";
 import { formatSectionBlueprint, getSectionBlueprint } from "@/lib/academic/section-prompts";
 import { buildParagraphSystemInstruction, sanitizeParagraphOutput } from "@/lib/writing-rules";
@@ -136,18 +135,6 @@ export async function POST(request: NextRequest) {
       parseWritingStylePrompts(project?.writing_style_prompts ?? accountSettings?.writing_style_prompts)
     );
 
-    // Resolve provider type for source search
-    const { data: activeProv } = await supabase
-      .from("user_api_providers")
-      .select("provider_type")
-      .eq("user_id", user.id)
-      .eq("is_active", true)
-      .order("priority", { ascending: true })
-      .limit(1)
-      .maybeSingle();
-
-    const providerType = activeProv?.provider_type || "gemini";
-
     // References retrieval
     let dbRefs: ReferenceRecord[] = [];
     if (project) {
@@ -160,7 +147,7 @@ export async function POST(request: NextRequest) {
 
     const { minYear, block: refSettingsBlock } = readRefSettings(project);
     const refQuery = [chapterTitle, subchapterTitle, promptText, instruction, selectedText].filter(Boolean).join(" ");
-    const selectedRefs = retrieveReferences({
+    let selectedRefs: ReferenceContext[] = retrieveReferences({
       references: dbRefs,
       chapterTitle: chapterTitle || `BAB ${chapterNumber}`,
       subchapterTitle,
@@ -168,12 +155,68 @@ export async function POST(request: NextRequest) {
       minYear,
     });
 
-    // Handle source search if openai_compatible
+    // Pencarian sumber internet terverifikasi untuk semua penyedia AI.
+    // Dijalankan otomatis saat korpus referensi proyek kosong dan pengaturan
+    // internetSearch tidak dimatikan.
     let externalContext = "";
-    if (shouldUseOpenAlexOnly(providerType)) {
-      const openAlex = await searchOpenAlex(`${chapterTitle} ${subchapterTitle} ${refQuery}`, { limit: 3 });
-      if (openAlex.length > 0) {
-        externalContext = "\n\nReferensi Tambahan (OpenAlex):\n" + openAlex.map((r) => `- ${r.title} (${r.year})`).join("\n");
+    const refSettings = (project?.ref_settings ?? {}) as Record<string, unknown>;
+    const internetSearchOn = refSettings.internetSearch !== false;
+    const refLanguage = typeof refSettings.language === "string" ? refSettings.language : "Indonesia";
+    if (action === "auto_write" && internetSearchOn && (dbRefs.length === 0 || selectedRefs.length === 0)) {
+      const searchQuery = [project?.title, chapterTitle, subchapterTitle].filter(Boolean).join(" ");
+      if (searchQuery.trim()) {
+        const found = await searchAcademicSources(searchQuery, { minYear, language: refLanguage, limit: 5 });
+        const existingDoi = new Set(
+          dbRefs.map((r) => String(r.metadata?.doi ?? "").toLowerCase().trim()).filter(Boolean)
+        );
+        const existingTitle = new Set(
+          dbRefs.map((r) =>
+            String(r.metadata?.title ?? "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 200)
+          ).filter(Boolean)
+        );
+        const fresh = found.filter((item) => {
+          const doi = (item.doi ?? "").toLowerCase().trim();
+          const title = item.title.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 200);
+          if (doi && existingDoi.has(doi)) return false;
+          if (!doi && title && existingTitle.has(title)) return false;
+          return true;
+        });
+
+        if (fresh.length > 0 && project) {
+          await supabase.from("project_references").insert(
+            fresh.map((item) => ({
+              project_id: project.id,
+              file_url: item.url || (item.doi ? `https://doi.org/${item.doi}` : `search://${encodeURIComponent(item.title)}`),
+              extracted_text: `${item.title}\n\n${item.snippet}`.slice(0, 100_000),
+              metadata: {
+                title: item.title,
+                authors: item.authors,
+                year: item.year,
+                journal: item.journal,
+                doi: item.doi,
+                url: item.url,
+                sourceType: item.sourceType,
+              },
+              is_verified: true,
+            }))
+          );
+
+          const internetRefs: ReferenceContext[] = fresh.map((item, index) => ({
+            citeKey: `[REF-${selectedRefs.length + index + 1}]`,
+            title: item.title,
+            authors: item.authors,
+            year: item.year,
+            sourceType: item.sourceType,
+            snippet: item.snippet,
+            verified: true,
+          }));
+          selectedRefs = [...selectedRefs, ...internetRefs];
+          externalContext =
+            "\n\n=== REFERENSI INTERNET TERVERIFIKASI ===\n" +
+            internetRefs
+              .map((r) => `${r.citeKey} ${r.authors.join(", ")} (${r.year}). ${r.title}`)
+              .join("\n");
+        }
       }
     }
 

@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, FilePlus2, Lightbulb, Plus, Trash2 } from "lucide-react";
+import { ArrowRight, FilePlus2, Lightbulb, Pencil, Plus, Trash2 } from "lucide-react";
+import { createClient } from "@/lib/supabase";
 
 interface Project {
   id: string;
@@ -18,26 +19,60 @@ const stages: Record<string, string> = {
   full: "Skripsi penuh",
 };
 
+function readLocalList(): Project[] {
+  try {
+    const saved = localStorage.getItem("skripsi_projects");
+    return saved ? (JSON.parse(saved) as Project[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 export default function DashboardPage() {
   const [projects, setProjects] = useState<Project[]>([]);
 
-  // ponytail: localStorage demo store; swap for Supabase query once auth data exists.
   useEffect(() => {
-    queueMicrotask(() => {
+    let cancelled = false;
+    const load = async () => {
+      // 1) Sumber utama: Supabase.
       try {
-        const saved = localStorage.getItem("skripsi_projects");
-        setProjects(saved ? JSON.parse(saved) : []);
-      } catch {
-        setProjects([]);
-      }
-    });
+        const supabase = createClient();
+        const { data: auth } = await supabase.auth.getUser();
+        if (auth.user) {
+          const { data, error } = await supabase
+            .from("projects")
+            .select("id,title,method,stage,updated_at")
+            .order("updated_at", { ascending: false });
+          if (!error && data && data.length > 0 && !cancelled) {
+            setProjects(data as Project[]);
+            localStorage.setItem("skripsi_projects", JSON.stringify(data));
+            return;
+          }
+        }
+      } catch { /* jatuh ke localStorage */ }
+
+      // 2) Cadangan: localStorage.
+      if (!cancelled) setProjects(readLocalList());
+    };
+    load();
+    return () => { cancelled = true; };
   }, []);
 
-  const handleDelete = (id: string) => {
+  const handleDelete = async (id: string) => {
     if (!confirm("Hapus proyek ini?")) return;
     const updated = projects.filter((p) => p.id !== id);
     setProjects(updated);
     localStorage.setItem("skripsi_projects", JSON.stringify(updated));
+    localStorage.removeItem(`project_${id}`);
+    try {
+      const supabase = createClient();
+      const { data: auth } = await supabase.auth.getUser();
+      if (auth.user) {
+        await supabase.from("projects").delete().eq("id", id);
+      }
+    } catch {
+      // Gagal menghapus di server: daftar lokal tetap diperbarui.
+    }
   };
 
   return (
@@ -126,6 +161,13 @@ export default function DashboardPage() {
                   >
                     Lanjut menulis
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                  <Link
+                    href={`/dashboard/proyek-baru?edit=${project.id}`}
+                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-accent-soft hover:text-accent"
+                    aria-label={`Edit proyek ${project.title}`}
+                  >
+                    <Pencil className="h-4 w-4" aria-hidden="true" />
                   </Link>
                   <button
                     type="button"

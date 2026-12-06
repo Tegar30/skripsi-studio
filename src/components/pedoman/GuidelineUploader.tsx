@@ -6,12 +6,12 @@ import { authFetch } from "@/lib/supabase";
 
 const buttonCls = "inline-flex min-h-11 items-center gap-2 rounded-md bg-ink px-5 text-sm font-semibold text-white hover:bg-accent disabled:opacity-50";
 
-
-export function GuidelineUploader() {
+export function GuidelineUploader({ onSaved }: { onSaved?: () => void }) {
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<{ type: "success" | "error"; msg: string } | null>(null);
   const [extracted, setExtracted] = useState<string>("");
   const [fileName, setFileName] = useState<string>("");
+  const [campusName, setCampusName] = useState<string>("");
   const [saving, setSaving] = useState(false);
 
   const extractedTextTrimmed = useCallback(() => extracted.trim().length > 0, [extracted]);
@@ -42,6 +42,7 @@ export function GuidelineUploader() {
       const data = await res.json();
       setExtracted(data.extractedText || "");
       setFileName(data.metadata?.fileName || file.name);
+      setCampusName((prev) => prev || String(data.suggestedMetadata?.title || "").slice(0, 200));
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       flash("error", message || "Gagal mengekstrak teks");
@@ -58,8 +59,9 @@ export function GuidelineUploader() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          extractedText: extracted,
+          extractedTextValue: extracted,
           filename: fileName,
+          campusName,
         }),
       });
 
@@ -70,6 +72,7 @@ export function GuidelineUploader() {
 
       const data = await res.json();
       flash("success", `Pedoman "${data.guideline?.campus_name || "baru"}" disimpan (${data.guideline?.id?.slice(0, 8)}...)`);
+      onSaved?.();
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       flash("error", message || "Gagal menyimpan pedoman");
@@ -77,8 +80,9 @@ export function GuidelineUploader() {
       setSaving(false);
       setExtracted("");
       setFileName("");
+      setCampusName("");
     }
-  }, [extracted, fileName, extractedTextTrimmed, flash]);
+  }, [extracted, fileName, campusName, extractedTextTrimmed, flash, onSaved]);
 
   if (loading) {
     return (
@@ -127,13 +131,27 @@ export function GuidelineUploader() {
         </div>
 
         {extracted && (
-          <div>
-            <h3 className="text-sm font-medium text-ink mb-2">Pratinjau teks ter-ekstrak:</h3>
-            <textarea
-              rows={4}
-              className={`w-full rounded-md border border-accent-soft bg-accent-soft/20 px-3 py-2 text-sm text-ink resize-y focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/10`}
-              disabled
-            >{extracted.slice(0, 500)}{extracted.length > 500 ? `... (${extracted.length} chars)` : ""}</textarea>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <label htmlFor="nama-pedoman" className="block text-xs font-semibold uppercase tracking-wide text-muted">Nama pedoman</label>
+              <input
+                id="nama-pedoman"
+                type="text"
+                value={campusName}
+                onChange={(e) => setCampusName(e.target.value)}
+                placeholder="Contoh: Pedoman Skripsi Universitas X"
+                className="min-h-11 w-full rounded-md border border-line bg-paper px-3 text-sm text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
+              />
+            </div>
+            <div>
+              <h3 className="text-sm font-medium text-ink mb-2">Pratinjau teks ter-ekstrak (dapat disunting):</h3>
+              <textarea
+                rows={6}
+                value={extracted}
+                onChange={(e) => setExtracted(e.target.value)}
+                className="w-full rounded-md border border-accent-soft bg-accent-soft/20 px-3 py-2 text-sm text-ink resize-y focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/10"
+              />
+            </div>
           </div>
         )}
 
@@ -148,7 +166,7 @@ export function GuidelineUploader() {
           </button>
           <button
             type="button"
-            onClick={() => setExtracted("")}
+            onClick={() => { setExtracted(""); setFileName(""); setCampusName(""); }}
             disabled={!extractedTextTrimmed()}
             className="inline-flex min-h-11 items-center gap-2 rounded-md border border-line bg-paper px-5 text-sm font-medium text-muted hover:bg-accent-soft hover:text-ink"
           >

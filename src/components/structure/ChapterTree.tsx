@@ -1,23 +1,25 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   ChevronDown, Plus, Trash2, Pencil, Lock, Unlock, Sparkles, Loader2,
 } from "lucide-react";
 import { authFetch } from "@/lib/supabase";
+import { normalizeChapterTitle, renumberChapterSubchapters, toRomanNumeral } from "@/lib/project-store";
 import type { Chapter, SubChapter } from "@/lib/types";
 
 type SubLevel = 2 | 3 | 4;
 
 interface Props {
   chapters: Chapter[];
-  onChange: (chapters: Chapter[]) => void;
+  onChange: (chapters: Chapter[], idMap?: Record<string, string>) => void;
   activeChapterId?: string | null;
   onSelect?: (subId: string) => void;
   projectId?: string;
-  /** Konteks untuk memanggil saran AI struktur. Opsional. */
   projectTitle?: string;
   method?: string;
+  guidelineText?: string;
+  focusChapterIndex?: number | null;
 }
 
 function levelOf(sub: SubChapter): SubLevel {
@@ -45,7 +47,34 @@ function buildChildrenMap(subchapters: SubChapter[]): Map<string, SubChapter[]> 
   return map;
 }
 
-export function ChapterTree({ chapters, onChange, activeChapterId, onSelect, projectId, projectTitle, method }: Props) {
+function descendantLocked(chapter: Chapter, subId: string): boolean {
+  const queue = [subId];
+  const visited = new Set<string>();
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    if (visited.has(current)) continue;
+    visited.add(current);
+    for (const sub of chapter.subchapters) {
+      if (sub.parent_id === current) {
+        if (sub.locked) return true;
+        queue.push(sub.id);
+      }
+    }
+  }
+  return false;
+}
+
+export function ChapterTree({
+  chapters,
+  onChange,
+  activeChapterId,
+  onSelect,
+  projectId,
+  projectTitle,
+  method,
+  guidelineText,
+  focusChapterIndex,
+}: Props) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
@@ -53,8 +82,18 @@ export function ChapterTree({ chapters, onChange, activeChapterId, onSelect, pro
 
   const toggle = (id: string) => setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
 
-  const patchChapter = (chapterId: string, patch: (chapter: Chapter) => Chapter) => {
-    onChange(chapters.map((ch) => (ch.id === chapterId ? patch(ch) : ch)));
+  useEffect(() => {
+    if (focusChapterIndex == null) return;
+    const chapter = chapters[focusChapterIndex];
+    if (chapter) queueMicrotask(() => setExpanded((prev) => ({ ...prev, [chapter.id]: true })));
+  }, [focusChapterIndex, chapters]);
+
+  const updateChapter = (chapterId: string, mutator: (chapter: Chapter) => Chapter) => {
+    const chapter = chapters.find((ch) => ch.id === chapterId);
+    if (!chapter) return;
+    const candidate = mutator(chapter);
+    const { chapter: renumbered, idMap } = renumberChapterSubchapters(candidate);
+    onChange(chapters.map((ch) => (ch.id === chapterId ? renumbered : ch)), idMap);
   };
 
   const startEdit = (id: string, title: string) => {
@@ -65,7 +104,7 @@ export function ChapterTree({ chapters, onChange, activeChapterId, onSelect, pro
   const commitEdit = (chapterId: string, subId: string) => {
     const value = editValue.trim();
     if (value) {
-      patchChapter(chapterId, (ch) => ({
+      updateChapter(chapterId, (ch) => ({
         ...ch,
         subchapters: ch.subchapters.map((sub) => (sub.id === subId ? { ...sub, title: value } : sub)),
       }));
@@ -76,10 +115,10 @@ export function ChapterTree({ chapters, onChange, activeChapterId, onSelect, pro
   const addChild = (chapterId: string, parent: SubChapter) => {
     const nextLevel = childLevel(levelOf(parent));
     if (!nextLevel) return;
-    patchChapter(chapterId, (ch) => {
+    updateChapter(chapterId, (ch) => {
       const siblings = ch.subchapters.filter((sub) => sub.parent_id === parent.id);
       const newSub: SubChapter = {
-        id: `${parent.id}.${siblings.length + 1}`,
+        id: crypto.randomUUID(),
         title: "Judul baru",
         parent_id: parent.id,
         level: nextLevel,
@@ -93,10 +132,10 @@ export function ChapterTree({ chapters, onChange, activeChapterId, onSelect, pro
   };
 
   const addTopSub = (chapterId: string) => {
-    patchChapter(chapterId, (ch) => {
+    updateChapter(chapterId, (ch) => {
       const roots = ch.subchapters.filter((sub) => !sub.parent_id);
       const newSub: SubChapter = {
-        id: `${ch.chapter_number}.${roots.length + 1}`,
+        id: crypto.randomUUID(),
         title: "Judul baru",
         parent_id: null,
         level: 2,
@@ -108,15 +147,21 @@ export function ChapterTree({ chapters, onChange, activeChapterId, onSelect, pro
     });
   };
 
-  const toggleLock = (chapterId: string, subId: string) => {
-    patchChapter(chapterId, (ch) => ({
+  const toggleSubLock = (chapterId: string, subId: string) => {
+    updateChapter(chapterId, (ch) => ({
       ...ch,
       subchapters: ch.subchapters.map((sub) => (sub.id === subId ? { ...sub, locked: !sub.locked } : sub)),
     }));
   };
 
+  const toggleChapterLock = (chapterId: string) => {
+    onChange(chapters.map((ch) => (ch.id === chapterId ? { ...ch, is_locked: !ch.is_locked } : ch)));
+  };
+
   const removeSub = (chapterId: string, subId: string) => {
-    patchChapter(chapterId, (ch) => {
+    const chapter = chapters.find((ch) => ch.id === chapterId);
+    if (chapter && descendantLocked(chapter, subId)) return;
+    updateChapter(chapterId, (ch) => {
       const removeIds = new Set<string>([subId]);
       let changed = true;
       while (changed) {
@@ -132,15 +177,36 @@ export function ChapterTree({ chapters, onChange, activeChapterId, onSelect, pro
     });
   };
 
-  const suggestChildren = async (chapterId: string, parent: SubChapter) => {
-    const nextLevel = childLevel(levelOf(parent));
-    if (!nextLevel) return;
+  const removeChapter = (chapterId: string) => {
+    onChange(chapters.filter((ch) => ch.id !== chapterId));
+  };
+
+  const startChapterEdit = (chapterId: string, title: string) => {
+    setEditingId(chapterId);
+    setEditValue(normalizeChapterTitle(title));
+  };
+
+  const commitChapterEdit = (chapterId: string) => {
+    const value = editValue.trim();
+    if (value) {
+      onChange(chapters.map((ch) => (ch.id === chapterId ? { ...ch, title: value } : ch)));
+    }
+    setEditingId(null);
+  };
+
+  const suggestChildren = async (chapterId: string, parent: SubChapter | null) => {
     const chapter = chapters.find((ch) => ch.id === chapterId);
     if (!chapter) return;
-    const existingChildren = chapter.subchapters.filter((sub) => sub.parent_id === parent.id).map((sub) => sub.title);
+    const nextLevel = parent ? childLevel(levelOf(parent)) : 2;
+    if (!nextLevel) return;
+    const targetParentId = parent?.id ?? null;
+    const existingChildren = chapter.subchapters
+      .filter((sub) => (sub.parent_id ?? null) === targetParentId)
+      .map((sub) => sub.title);
     const existingTitles = chapter.subchapters.map((sub) => sub.title);
 
-    setBusyId(parent.id);
+    const busyKey = parent?.id ?? chapterId;
+    setBusyId(busyKey);
     try {
       const res = await authFetch("/api/ai/suggest-subchapters", {
         method: "POST",
@@ -148,29 +214,34 @@ export function ChapterTree({ chapters, onChange, activeChapterId, onSelect, pro
         body: JSON.stringify({
           projectId,
           chapterId,
-          parentId: parent.id,
-          title: parent.title,
+          parentId: targetParentId,
+          title: parent ? parent.title : chapter.title,
+          chapterTitle: `BAB ${toRomanNumeral(chapter.chapter_number)}: ${normalizeChapterTitle(chapter.title)}`,
           targetLevel: nextLevel,
           method,
           researchType: projectTitle,
           existingChildren,
           existingTitles,
+          guidelineText,
         }),
       });
       const data = (await res.json()) as { suggestions?: SubChapter[] };
       const suggestions = res.ok ? (data.suggestions ?? []) : [];
       if (suggestions.length > 0) {
-        patchChapter(chapterId, (ch) => {
-          const start = ch.subchapters.filter((sub) => sub.parent_id === parent.id).length;
+        updateChapter(chapterId, (ch) => {
+          const siblings = ch.subchapters.filter((sub) => (sub.parent_id ?? null) === targetParentId);
           const additions = suggestions.map((suggestion, index) => ({
             ...suggestion,
-            parent_id: parent.id,
+            id: crypto.randomUUID(),
+            parent_id: targetParentId,
             level: nextLevel,
-            order: start + index + 1,
+            enabled: true,
+            order: siblings.length + index + 1,
+            locked: false,
           }));
           return { ...ch, subchapters: [...ch.subchapters, ...additions] };
         });
-        setExpanded((prev) => ({ ...prev, [parent.id]: true }));
+        if (parent) setExpanded((prev) => ({ ...prev, [parent.id]: true }));
       }
     } finally {
       setBusyId(null);
@@ -191,9 +262,13 @@ export function ChapterTree({ chapters, onChange, activeChapterId, onSelect, pro
           const level = levelOf(sub);
           const hasChildren = (childrenMap.get(sub.id) ?? []).length > 0;
           const isEditing = editingId === sub.id;
+          const locked = Boolean(sub.locked);
+          const chapterLocked = chapter.is_locked;
+          const blocked = locked || chapterLocked;
+          const lockedDescendant = descendantLocked(chapter, sub.id);
           return (
             <div key={sub.id}>
-              <div className={`group flex items-center gap-1 rounded-md px-2 py-1.5 text-sm ${activeChapterId === sub.id ? "bg-accent-soft font-medium text-accent" : "text-muted hover:bg-accent-soft/50 hover:text-ink"}`}>
+              <div className={`flex items-center gap-1 rounded-md px-2 py-1.5 text-sm ${activeChapterId === sub.id ? "bg-accent-soft font-medium text-accent" : "text-muted hover:bg-accent-soft/50 hover:text-ink"}`}>
                 <button
                   onClick={() => toggle(sub.id)}
                   className={`shrink-0 rounded p-0.5 text-muted hover:text-ink ${hasChildren ? "" : "invisible"}`}
@@ -219,16 +294,16 @@ export function ChapterTree({ chapters, onChange, activeChapterId, onSelect, pro
                   <span
                     className="min-w-0 flex-1 truncate"
                     onClick={() => onSelect?.(sub.id)}
-                    onDoubleClick={() => { if (!sub.locked) startEdit(sub.id, sub.title); }}
-                    title={sub.locked ? "Terkunci" : "Klik dua kali untuk mengedit"}
+                    onDoubleClick={() => { if (!blocked) startEdit(sub.id, sub.title); }}
+                    title={locked ? "Terkunci" : "Klik dua kali untuk mengedit"}
                   >
                     <span className="text-xs tabular-nums text-muted mr-1">{sub.id}</span>
                     {sub.title}
                   </span>
                 )}
 
-                <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-                  {!sub.locked ? (
+                <span className="flex shrink-0 items-center gap-0.5">
+                  {!blocked ? (
                     <>
                       <button onClick={() => startEdit(sub.id, sub.title)} className="rounded p-1 hover:bg-accent-soft" aria-label="Edit judul">
                         <Pencil className="h-3 w-3" />
@@ -248,13 +323,13 @@ export function ChapterTree({ chapters, onChange, activeChapterId, onSelect, pro
                           {busyId === sub.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
                         </button>
                       ) : null}
-                      <button onClick={() => removeSub(chapter.id, sub.id)} className="rounded p-1 hover:bg-red-50 hover:text-red-600" aria-label="Hapus">
+                      <button onClick={() => removeSub(chapter.id, sub.id)} disabled={lockedDescendant} className="rounded p-1 hover:bg-red-50 hover:text-red-600 disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-current" aria-label="Hapus">
                         <Trash2 className="h-3 w-3" />
                       </button>
                     </>
                   ) : null}
-                  <button onClick={() => toggleLock(chapter.id, sub.id)} className="rounded p-1 hover:bg-accent-soft" aria-label={sub.locked ? "Buka kunci" : "Kunci"}>
-                    {sub.locked ? <Lock className="h-3 w-3 text-amber-600" /> : <Unlock className="h-3 w-3" />}
+                  <button onClick={() => toggleSubLock(chapter.id, sub.id)} className="rounded p-1 hover:bg-accent-soft" aria-label={locked ? "Buka kunci" : "Kunci"}>
+                    {locked ? <Lock className="h-3 w-3 text-amber-600" /> : <Unlock className="h-3 w-3" />}
                   </button>
                 </span>
               </div>
@@ -270,20 +345,56 @@ export function ChapterTree({ chapters, onChange, activeChapterId, onSelect, pro
     <div>
       {chapters.map((chapter) => {
         const childrenMap = buildChildrenMap(chapter.subchapters ?? []);
+        const isEditing = editingId === chapter.id;
+        const chapterLocked = chapter.is_locked;
         return (
           <div key={chapter.id} className="mb-0.5">
             <div className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm font-semibold text-ink hover:bg-accent-soft">
               <button onClick={() => toggle(chapter.id)} className="flex min-w-0 items-center gap-2">
                 <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-muted transition-transform ${expanded[chapter.id] ? "" : "-rotate-90"}`} />
-                <span className="truncate">BAB {chapter.chapter_number} · {chapter.title}</span>
+                {isEditing ? (
+                  <input
+                    autoFocus
+                    value={editValue}
+                    onChange={(e) => setEditValue(e.target.value)}
+                    onBlur={() => commitChapterEdit(chapter.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") commitChapterEdit(chapter.id);
+                      if (e.key === "Escape") setEditingId(null);
+                    }}
+                    className="min-w-0 rounded border border-accent bg-paper px-1.5 py-0.5 text-sm text-ink focus:outline-none"
+                    aria-label="Judul bab"
+                  />
+                ) : (
+                  <span className="truncate">BAB {toRomanNumeral(chapter.chapter_number)}: {normalizeChapterTitle(chapter.title)}</span>
+                )}
               </button>
-              <button
-                onClick={() => addTopSub(chapter.id)}
-                className="ml-auto rounded p-1 text-muted hover:bg-accent-soft hover:text-ink"
-                aria-label="Tambah sub-bab"
-              >
-                <Plus className="h-3.5 w-3.5" />
-              </button>
+              <span className="ml-auto flex shrink-0 items-center gap-0.5">
+                {!chapterLocked ? (
+                  <>
+                    <button onClick={() => startChapterEdit(chapter.id, chapter.title)} className="rounded p-1 text-muted hover:bg-accent-soft hover:text-ink" aria-label="Edit judul bab">
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button onClick={() => addTopSub(chapter.id)} className="rounded p-1 text-muted hover:bg-accent-soft hover:text-ink" aria-label="Tambah sub-bab">
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      onClick={() => suggestChildren(chapter.id, null)}
+                      disabled={busyId === chapter.id}
+                      className="rounded p-1 text-muted hover:bg-accent-soft hover:text-ink disabled:opacity-40"
+                      aria-label="Saran AI sub-bab"
+                    >
+                      {busyId === chapter.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                    </button>
+                    <button onClick={() => removeChapter(chapter.id)} className="rounded p-1 text-muted hover:bg-red-50 hover:text-red-600" aria-label="Hapus bab">
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </>
+                ) : null}
+                <button onClick={() => toggleChapterLock(chapter.id)} className="rounded p-1 text-muted hover:bg-accent-soft" aria-label={chapterLocked ? "Buka kunci bab" : "Kunci bab"}>
+                  {chapterLocked ? <Lock className="h-3.5 w-3.5 text-amber-600" /> : <Unlock className="h-3.5 w-3.5" />}
+                </button>
+              </span>
             </div>
             {expanded[chapter.id] ? (
               <>

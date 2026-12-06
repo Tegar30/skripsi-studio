@@ -125,7 +125,7 @@ export const DEFAULT_LAYOUT: LayoutPreferences = {
   hanging_indent_bibliography: 1.25,
 
   chapter_number_format: "roman",
-  max_subchapter_depth: 3,
+  max_subchapter_depth: 4,
   citation_style: "APA 7th",
 };
 

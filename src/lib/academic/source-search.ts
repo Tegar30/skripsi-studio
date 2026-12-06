@@ -1,19 +1,29 @@
 export interface OpenAlexWork {
   id: string;
   doi?: string;
-  title: string;
+  title?: string;
   display_name: string;
   publication_year: number;
+  type?: string;
   authorships: { author: { display_name: string } }[];
-  host_venue?: { display_name: string };
+  primary_location?: { source?: { display_name?: string } };
   open_access?: { is_oa: boolean; url?: string };
   cited_by_count: number;
+  abstract_inverted_index?: Record<string, number[]>;
+}
+
+export interface SourceSearchOptions {
+  minYear?: number;
+  language?: string;
+  sourceType?: string;
+  limit?: number;
 }
 
 export interface SourceSearchResult {
   title: string;
   authors: string[];
   year: number;
+  journal?: string;
   doi?: string;
   url?: string;
   sourceType: "journal" | "book" | "web";
@@ -22,13 +32,37 @@ export interface SourceSearchResult {
 }
 
 const OPENALEX_API = "https://api.openalex.org/works";
+const CROSSREF_API = "https://api.crossref.org/works";
+
+function reconstructAbstract(inverted?: Record<string, number[]>): string {
+  if (!inverted) return "";
+  const words: string[] = [];
+  for (const [word, positions] of Object.entries(inverted)) {
+    for (const pos of positions) words[pos] = word;
+  }
+  return words.filter(Boolean).join(" ");
+}
+
+function mapOpenAlexType(type?: string): "journal" | "book" | "web" {
+  if (!type) return "web";
+  if (type.includes("journal") || type.includes("article")) return "journal";
+  if (type.includes("book")) return "book";
+  return "web";
+}
 
 export async function searchOpenAlex(
   query: string,
-  { limit = 5 }: { limit?: number } = {}
+  options: SourceSearchOptions = {}
 ): Promise<SourceSearchResult[]> {
+  const { minYear, limit = 5, language, sourceType } = options;
   const encoded = encodeURIComponent(query);
-  const url = `${OPENALEX_API}?filter=has_abstract:true&search=${encoded}&per-page=${limit}&sort=cited_by_count:desc`;
+  const filters = ["has_abstract:true"];
+  if (minYear) filters.push(`from_publication_date:${minYear}-01-01`);
+  if (language === "Indonesia") filters.push("language:id");
+  if (language === "Inggris") filters.push("language:en");
+  const url =
+    `${OPENALEX_API}?filter=${filters.join(",")}&search=${encoded}` +
+    `&per-page=${limit}&sort=cited_by_count:desc`;
 
   try {
     const response = await fetch(url, { headers: { Accept: "application/json" } });
@@ -39,20 +73,105 @@ export async function searchOpenAlex(
     const data = await response.json();
     const works: OpenAlexWork[] = data.results || [];
 
-    return works.map((work) => ({
-      title: work.display_name,
+    let results = works.map((work) => ({
+      title: work.display_name || work.title || "Tanpa judul",
       authors: work.authorships?.map((a) => a.author?.display_name).filter(Boolean) || [],
       year: work.publication_year || new Date().getFullYear(),
+      journal: work.primary_location?.source?.display_name,
       doi: work.doi,
       url: work.open_access?.url || (work.doi ? `https://doi.org/${work.doi}` : undefined),
-      sourceType: work.host_venue ? "journal" : "web",
-      snippet: work.display_name,
-      verified: true,
+      sourceType: mapOpenAlexType(work.type),
+      snippet: reconstructAbstract(work.abstract_inverted_index) || work.display_name,
+      verified: true as const,
     }));
+
+    if (sourceType === "Jurnal") results = results.filter((r) => r.sourceType === "journal");
+    if (sourceType === "Buku") results = results.filter((r) => r.sourceType === "book");
+
+    return results.slice(0, limit);
   } catch (error) {
     console.error("OpenAlex search error:", error);
     return [];
   }
+}
+
+export async function searchCrossref(
+  query: string,
+  options: SourceSearchOptions = {}
+): Promise<SourceSearchResult[]> {
+  const { minYear, limit = 5 } = options;
+  const params = new URLSearchParams({
+    query,
+    rows: String(limit),
+    select: "title,author,issued,DOI,URL,container-title,abstract,type",
+  });
+  if (minYear) params.set("filter", `from-pub-date:${minYear}-01-01`);
+
+  try {
+    const response = await fetch(`${CROSSREF_API}?${params.toString()}`, {
+      headers: { Accept: "application/json", "User-Agent": "skripsi-studio/0.1 (mailto:research@example.com)" },
+    });
+    if (!response.ok) {
+      console.warn("Crossref request failed:", response.status);
+      return [];
+    }
+    const data = await response.json();
+    const items: Record<string, unknown>[] = data.message?.items || [];
+
+    return items.map((item) => {
+      const titleArr = item.title as string[] | undefined;
+      const authors = (item.author as Array<{ given?: string; family?: string }>)?.map((a) =>
+        [a.given, a.family].filter(Boolean).join(" ")
+      ).filter(Boolean) || [];
+      const issued = item.issued as { "date-parts"?: number[][] } | undefined;
+      const year = issued?.["date-parts"]?.[0]?.[0] || new Date().getFullYear();
+      const container = item["container-title"] as string[] | undefined;
+      const doi = item.DOI as string | undefined;
+      const abstract = String(item.abstract || "").replace(/<[^>]+>/g, "").trim();
+      return {
+        title: (titleArr?.[0] || "Tanpa judul").slice(0, 500),
+        authors,
+        year,
+        journal: container?.[0],
+        doi,
+        url: (item.URL as string) || (doi ? `https://doi.org/${doi}` : undefined),
+        sourceType: ((item.type as string) || "").includes("book") ? ("book" as const) : ("journal" as const),
+        snippet: abstract.slice(0, 1000) || (titleArr?.[0] || ""),
+        verified: true as const,
+      };
+    });
+  } catch (error) {
+    console.error("Crossref search error:", error);
+    return [];
+  }
+}
+
+function normalizeKey(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 200);
+}
+
+/** Gabungkan hasil OpenAlex dan Crossref, hapus duplikasi berdasarkan DOI atau judul. */
+export async function searchAcademicSources(
+  query: string,
+  options: SourceSearchOptions = {}
+): Promise<SourceSearchResult[]> {
+  const limit = options.limit ?? 8;
+  const perSource = Math.ceil(limit * 1.5);
+  const [openAlex, crossref] = await Promise.all([
+    searchOpenAlex(query, { ...options, limit: perSource }),
+    searchCrossref(query, { ...options, limit: perSource }),
+  ]);
+
+  const seen = new Set<string>();
+  const merged: SourceSearchResult[] = [];
+  for (const result of [...openAlex, ...crossref]) {
+    const key = result.doi ? normalizeKey(result.doi) : normalizeKey(result.title);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    merged.push(result);
+    if (merged.length >= limit) break;
+  }
+  return merged;
 }
 
 /**

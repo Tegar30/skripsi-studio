@@ -7,10 +7,10 @@ import {
   ArrowLeft, Download, Save, Sparkles, Menu, X,
   Plus, FileText, BookOpen, Settings, Loader2, Check, Clock,
   Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, AlignJustify,
-  List, ListOrdered, Upload, Trash2, Undo2, Lock,
+  List, ListOrdered, Upload, Trash2, Undo2, Lock, Search,
 } from "lucide-react";
 import * as XLSX from "xlsx";
-import { loadProject, saveProject, loadChapterContent, saveChapterContent, getDefaultChapters, toRomanNumeral, mergeChapterContent, extractSubchapterContent } from "@/lib/project-store";
+import { loadProject, saveProject, loadChapterContent, saveChapterContent, getDefaultChapters, toRomanNumeral, mergeChapterContent, extractSubchapterContent, normalizeChapterTitle, renameChapterContentKeys } from "@/lib/project-store";
 import { exportProjectToDocx } from "@/lib/exportDocx";
 import { createClient, authFetch } from "@/lib/supabase";
 import type { Project, Chapter } from "@/lib/types";
@@ -41,6 +41,9 @@ type ReferenceItem = {
     year?: number;
     sourceType?: string;
     fileName?: string;
+    doi?: string;
+    url?: string;
+    journal?: string;
   };
   is_verified: boolean;
   created_at: string;
@@ -115,6 +118,7 @@ function EditorContent() {
   const [exporting, setExporting] = useState(false);
   const [references, setReferences] = useState<ReferenceItem[]>([]);
   const [referenceBusy, setReferenceBusy] = useState(false);
+  const [referenceSearching, setReferenceSearching] = useState(false);
   const [referenceError, setReferenceError] = useState("");
   const [referenceType, setReferenceType] = useState<ReferenceSourceType>("journal");
   const [refSettings, setRefSettings] = useState<RefSettings>(readRefSettings(undefined));
@@ -172,7 +176,7 @@ function EditorContent() {
 
   const activeChapter = chapters.find((ch) => ch.subchapters.some((s) => s.id === activeChapterId));
   const activeSubchapter = activeChapter?.subchapters.find((s) => s.id === activeChapterId);
-  const sectionLocked = Boolean(activeSubchapter?.locked);
+  const sectionLocked = Boolean(activeSubchapter?.locked) || Boolean(activeChapter?.is_locked);
 
   const readEditorText = (): string => {
     const el = editorRef.current;
@@ -261,11 +265,11 @@ function EditorContent() {
     setExporting(true);
     try {
       const merged = await Promise.all(chapters.map(async (ch) => {
-        const subContents = await Promise.all(ch.subchapters.map(async (sub) => {
-          const c = await loadChapterContent(projectId, sub.id);
-          return `### ${sub.title}\n${c}`;
+        const localContents: Record<string, string> = {};
+        await Promise.all(ch.subchapters.map(async (sub) => {
+          localContents[sub.id] = await loadChapterContent(projectId, sub.id);
         }));
-        return { ...ch, content: subContents.join("\n\n") };
+        return { ...ch, content: mergeChapterContent(ch, "", "", localContents) };
       }));
       await exportProjectToDocx(project, merged);
     } finally { setExporting(false); }
@@ -275,7 +279,11 @@ function EditorContent() {
     if (content || editorRef.current) await saveChapterContent(projectId, activeChapterId, readEditorText());
     setActiveChapterId(subId);
     setLeftOpen(false);
-    const c = await loadChapterContent(projectId, subId);
+    let c = await loadChapterContent(projectId, subId);
+    if (!c) {
+      const chapter = chapters.find((ch) => ch.subchapters.some((s) => s.id === subId));
+      c = chapter ? extractSubchapterContent(chapter, subId) : "";
+    }
     setContent(c);
     setEditorContent(c);
     loadedChapterRef.current = subId;
@@ -337,10 +345,11 @@ function EditorContent() {
       el.insertAdjacentHTML("beforeend", academicTextToHtml(text));
       markDirty();
     }
+    await refreshReferences();
   };
 
   const handleRevise = async () => {
-    if (!aiInstruction.trim()) return;
+    if (!aiInstruction.trim() || sectionLocked) return;
     const el = editorRef.current;
     if (!el) return;
 
@@ -457,6 +466,34 @@ function EditorContent() {
     content,
   ].join("\n\n");
   const frontMatter = generateFrontMatter(chapters, manuscriptText, layoutDraft.numbering_style);
+
+  const handleReferenceSearch = async () => {
+    if (referenceSearching) return;
+    setReferenceSearching(true);
+    setReferenceError("");
+    try {
+      const query = [project?.title, activeChapter?.title, activeSubchapter?.title].filter(Boolean).join(" ");
+      const res = await authFetch("/api/references/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId,
+          query,
+          minYear: refSettings.minYear,
+          language: refSettings.language,
+          refOrigin: refSettings.refOrigin,
+          refSource: refSettings.refSource,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Gagal mencari referensi");
+      setReferences((data.references || []) as ReferenceItem[]);
+    } catch (error) {
+      setReferenceError((error as Error).message);
+    } finally {
+      setReferenceSearching(false);
+    }
+  };
 
   const handleReferenceUpload = async (file?: File) => {
     if (!file) return;
@@ -600,7 +637,18 @@ function EditorContent() {
             <ChapterTree
               chapters={chapters}
               activeChapterId={activeChapterId}
-              onChange={(next) => {
+              projectId={projectId}
+              projectTitle={project?.title}
+              method={project?.method}
+              guidelineText={typeof project?.guideline?.chapter_templates === "object" ? JSON.stringify(project.guideline.chapter_templates).slice(0, 2000) : undefined}
+              onChange={(next, idMap) => {
+                if (idMap && Object.keys(idMap).length > 0) {
+                  const oldIds = new Set(chapters.flatMap((ch) => ch.subchapters.map((s) => s.id)));
+                  const newIds = new Set(next.flatMap((ch) => ch.subchapters.map((s) => s.id)));
+                  const removedIds = [...oldIds].filter((id) => !newIds.has(id));
+                  renameChapterContentKeys(projectId, idMap, removedIds);
+                  setActiveChapterId((current) => idMap[current] ?? current);
+                }
                 setChapters(next);
                 if (project) saveProject({ ...project, chapters: next });
               }}
@@ -696,7 +744,7 @@ function EditorContent() {
             <div className="mx-auto min-h-full max-w-[760px] bg-paper px-8 py-10 shadow-[0_0_0_1px_var(--line)] sm:px-12 sm:py-12 lg:px-16">
               {activeChapter ? (
                 <h2 className="mb-8 text-center text-base font-bold uppercase leading-relaxed tracking-wide text-ink sm:text-lg">
-                  BAB {toRomanNumeral(activeChapter.chapter_number)}<br />{activeChapter.title}
+                  BAB {toRomanNumeral(activeChapter.chapter_number)}<br />{normalizeChapterTitle(activeChapter.title).toUpperCase()}
                 </h2>
               ) : null}
               {activeSubchapter ? (
@@ -768,11 +816,11 @@ function EditorContent() {
               />
               <button
                 onClick={handleRevise}
-                disabled={aiLoading || !aiInstruction.trim()}
+                disabled={aiLoading || !aiInstruction.trim() || sectionLocked}
                 className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md border border-line bg-paper text-sm font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-40"
               >
                 {aiLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-                {selectedText ? "Revisi Teks Terpilih" : "Revisi Naskah"}
+                {sectionLocked ? "Bagian terkunci" : selectedText ? "Revisi Teks Terpilih" : "Revisi Naskah"}
               </button>
               {aiSnapshot !== null ? (
                 <button
@@ -851,6 +899,15 @@ function EditorContent() {
                 ]}
                 className="min-h-9 text-xs"
               />
+              <button
+                type="button"
+                onClick={handleReferenceSearch}
+                disabled={referenceSearching}
+                className="flex min-h-10 w-full items-center justify-center gap-2 rounded-md border border-accent/40 bg-accent-soft px-3 text-xs font-semibold text-accent hover:border-accent disabled:opacity-50"
+              >
+                {referenceSearching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
+                Cari Referensi Otomatis
+              </button>
               <label className="flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-line bg-paper px-3 text-xs font-semibold text-muted hover:border-accent hover:text-accent">
                 {referenceBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
                 Unggah PDF/DOCX
@@ -873,13 +930,25 @@ function EditorContent() {
               ) : null}
               {references.length > 0 ? (
                 <ul className="space-y-1.5">
-                  {references.map((ref) => (
+                  {references.map((ref) => {
+                    const link = ref.metadata?.doi ? `https://doi.org/${ref.metadata.doi.replace(/^https?:\/\/doi\.org\//i, "")}` : (ref.metadata?.url || (ref.file_url?.startsWith("http") ? ref.file_url : null));
+                    return (
                     <li key={ref.id} className="flex items-start gap-2 rounded-md bg-canvas px-2.5 py-2">
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-xs font-medium text-ink">{ref.metadata?.title || "Tanpa judul"}</p>
                         <p className="text-xs text-muted">
                           {[ref.metadata?.authors?.[0], ref.metadata?.year, ref.metadata?.sourceType].filter(Boolean).join(" · ") || "Metadata minim"}
                         </p>
+                        {link ? (
+                          <a
+                            href={link}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-0.5 inline-block truncate text-xs font-medium text-accent hover:underline"
+                          >
+                            {ref.metadata?.doi ? "DOI" : "Sumber"}
+                          </a>
+                        ) : null}
                       </div>
                       <button
                         type="button"
@@ -891,10 +960,11 @@ function EditorContent() {
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </li>
-                  ))}
+                    );
+                  })}
                 </ul>
               ) : (
-                <p className="text-xs leading-5 text-muted">Belum ada referensi tersimpan. AI akan memakai penanda butuh referensi.</p>
+                <p className="text-xs leading-5 text-muted">Belum ada referensi tersimpan. Gunakan tombol Cari Referensi Otomatis atau unggah PDF/DOCX; AI juga mencari sumber internet otomatis bila Anda belum mengunggah file.</p>
               )}
             </div>
 
