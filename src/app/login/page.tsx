@@ -1,12 +1,17 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, BookOpen, Loader2 } from "lucide-react";
 import { signIn, signUp, signInWithGoogle } from "@/lib/supabase";
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const redirectParam = searchParams.get("redirect");
+  const safeRedirect = redirectParam && redirectParam.startsWith("/") && !redirectParam.startsWith("//")
+    ? redirectParam
+    : "/dashboard";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [mode, setMode] = useState<"login" | "signup">("login");
@@ -24,7 +29,7 @@ export default function LoginPage() {
         return;
       }
       router.refresh();
-      router.push("/dashboard");
+      router.push(safeRedirect);
     } finally {
       setLoading(false);
     }
@@ -32,7 +37,7 @@ export default function LoginPage() {
 
   const handleGoogleLogin = async () => {
     setErrorMsg(null);
-    const { error } = await signInWithGoogle();
+    const { error } = await signInWithGoogle(safeRedirect);
     if (error) setErrorMsg(error.message);
   };
 
@@ -79,7 +84,9 @@ export default function LoginPage() {
               <input
                 id="email"
                 type="email"
+                inputMode="email"
                 autoComplete="email"
+                spellCheck={false}
                 placeholder="nama@kampus.ac.id"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -106,7 +113,7 @@ export default function LoginPage() {
               className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-ink px-4 text-[0.9375rem] font-semibold text-white hover:bg-accent disabled:opacity-50"
             >
               {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
-              {loading ? "Memproses..." : mode === "login" ? "Masuk" : "Buat akun"}
+              {loading ? "Memproses…" : mode === "login" ? "Masuk" : "Buat akun"}
               {loading ? null : <ArrowRight className="h-4 w-4" aria-hidden="true" />}
             </button>
           </form>
@@ -138,5 +145,13 @@ export default function LoginPage() {
         </div>
       </section>
     </main>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense>
+      <LoginForm />
+    </Suspense>
   );
 }

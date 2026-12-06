@@ -67,11 +67,12 @@ export async function signUp(email: string, password: string) {
   });
 }
 
-export async function signInWithGoogle() {
+export async function signInWithGoogle(redirectPath = "/dashboard") {
   const supabase = createBrowserClient(supabaseUrl, supabaseAnonKey);
+  const safePath = redirectPath.startsWith("/") && !redirectPath.startsWith("//") ? redirectPath : "/dashboard";
   const redirectTo =
     typeof window !== "undefined"
-      ? `${window.location.origin}/auth/callback`
+      ? `${window.location.origin}/auth/callback?redirect=${encodeURIComponent(safePath)}`
       : undefined;
   return supabase.auth.signInWithOAuth({
     provider: "google",
