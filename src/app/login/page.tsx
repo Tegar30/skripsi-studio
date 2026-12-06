@@ -3,7 +3,7 @@
 import { Suspense, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, BookOpen, CheckCircle2, Loader2 } from "lucide-react";
-import { signIn, signUp, signInWithGoogle } from "@/lib/supabase";
+import { signIn, signUp, signInWithGoogle, signInAsGuest } from "@/lib/supabase";
 
 function mapAuthError(message: string): string {
   const lower = message.toLowerCase();
@@ -15,6 +15,9 @@ function mapAuthError(message: string): string {
   if (lower.includes("at least 6 characters")) return "Kata sandi minimal 6 karakter.";
   if (lower.includes("invalid format") || lower.includes("unable to validate email")) {
     return "Format email tidak valid.";
+  }
+  if (lower.includes("anonymous") && (lower.includes("disabled") || lower.includes("not allowed"))) {
+    return "Login tamu (anonymous sign-in) belum diaktifkan di pengaturan Supabase.";
   }
   if (lower.includes("rate limit")) return "Terlalu banyak percobaan. Tunggu beberapa saat lalu coba lagi.";
   return message;
@@ -38,6 +41,7 @@ function LoginForm() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [guestLoading, setGuestLoading] = useState(false);
 
   const nameRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
@@ -117,6 +121,23 @@ function LoginForm() {
     setSuccessMsg(null);
     const { error } = await signInWithGoogle(safeRedirect);
     if (error) setErrorMsg(mapAuthError(error.message));
+  };
+
+  const handleGuestLogin = async () => {
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    setGuestLoading(true);
+    try {
+      const { error } = await signInAsGuest();
+      if (error) {
+        setErrorMsg(mapAuthError(error.message));
+        return;
+      }
+      router.refresh();
+      router.push(safeRedirect);
+    } finally {
+      setGuestLoading(false);
+    }
   };
 
   return (
@@ -218,7 +239,7 @@ function LoginForm() {
                 inputMode="email"
                 autoComplete="email"
                 spellCheck={false}
-                placeholder="nama@kampus.ac.id"
+                placeholder="nama@email.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -246,12 +267,24 @@ function LoginForm() {
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || guestLoading}
+              aria-busy={loading}
               className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-ink px-4 text-[0.9375rem] font-semibold text-white hover:bg-accent disabled:opacity-50"
             >
               {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
               {loading ? "Memproses…" : mode === "login" ? "Masuk" : "Buat akun"}
               {loading ? null : <ArrowRight className="h-4 w-4" aria-hidden="true" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleGuestLogin}
+              disabled={loading || guestLoading}
+              aria-busy={guestLoading}
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md border border-line bg-canvas px-4 text-[0.9375rem] font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-50"
+            >
+              {guestLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+              {guestLoading ? "Memproses…" : "Masuk sebagai Tamu / Admin"}
             </button>
           </form>
 

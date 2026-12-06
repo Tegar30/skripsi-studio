@@ -112,6 +112,11 @@ export async function signInWithGoogle(redirectPath = "/dashboard") {
   });
 }
 
+export async function signInAsGuest() {
+  const supabase = createBrowserClient(supabaseUrl, supabaseAnonKey);
+  return supabase.auth.signInAnonymously();
+}
+
 export async function signOut() {
   const supabase = createBrowserClient(supabaseUrl, supabaseAnonKey);
   return supabase.auth.signOut();
