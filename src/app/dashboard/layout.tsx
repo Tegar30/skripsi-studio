@@ -1,10 +1,10 @@
-"use client";
-
 import Link from "next/link";
 import { BookOpen, PenLine, Plus } from "lucide-react";
 import DashboardNav from "@/components/DashboardNav";
 import AccountMenu from "@/components/AccountMenu";
 import AuthGuard from "@/components/AuthGuard";
+
+export const instant = false;
 
 // Rute studio punya layout sendiri di route group (studio), jadi header dan
 // footer dasbor di sini tidak menyentuhnya.

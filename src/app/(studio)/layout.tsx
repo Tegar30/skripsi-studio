@@ -1,5 +1,7 @@
 import AuthGuard from "@/components/AuthGuard";
 
+export const instant = false;
+
 export default function StudioLayout({
   children,
 }: {
