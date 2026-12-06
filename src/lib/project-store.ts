@@ -216,3 +216,66 @@ export function toRomanNumeral(num: number): string {
   const map: Record<number, string> = { 1: "I", 2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI", 7: "VII", 8: "VIII", 9: "IX", 10: "X" };
   return map[num] || String(num);
 }
+
+/**
+ * Ekstrak konteks bab sebelumnya untuk suntikan ke prompt AI
+ * Mengambil: latar belakang, rumusan masalah, tujuan, sasaran, variabel, dan metode analisis
+ */
+export function extractPreviousChapterContext(project: Project, currentChapterNumber: number): string {
+  if (!project || currentChapterNumber < 2) return "";
+
+  const chapters = project.chapters || [];
+  // Cari bab sebelumnya
+  const prevChapter = chapters.find((ch) => ch.chapter_number === currentChapterNumber - 1);
+  if (!prevChapter) return "";
+
+  const subchapters = prevChapter.subchapters;
+  if (!subchapters || subchapters.length === 0) return "";
+
+  // Ambil isi setiap sub-bab yang tersedia
+  const contextParts: string[] = [];
+
+  // Latar belakang
+  const bgSection = subchapters.find((s) => s.title.toLowerCase().includes("latar") || s.title.toLowerCase().includes("belakang"));
+  if (bgSection && bgSection.id) {
+    const sectionMap = extractSubchapterContent(prevChapter, bgSection.id);
+    if (sectionMap.trim()) contextParts.push(`Latar belakang: ${sectionMap}`);
+  }
+
+  // Rumusan masalah
+  const rmSection = subchapters.find((s) => s.title.toLowerCase().includes("rumusan") || s.title.toLowerCase().includes("masalah"));
+  if (rmSection && rmSection.id) {
+    const sectionMap = extractSubchapterContent(prevChapter, rmSection.id);
+    if (sectionMap.trim()) contextParts.push(`Rumusan masalah: ${sectionMap}`);
+  }
+
+  // Tujuan
+  const tgSection = subchapters.find((s) => s.title.toLowerCase().includes("tujuan"));
+  if (tgSection && tgSection.id) {
+    const sectionMap = extractSubchapterContent(prevChapter, tgSection.id);
+    if (sectionMap.trim()) contextParts.push(`Tujuan: ${sectionMap}`);
+  }
+
+  // Sasaran
+  const saSection = subchapters.find((s) => s.title.toLowerCase().includes("sasar"));
+  if (saSection && saSection.id) {
+    const sectionMap = extractSubchapterContent(prevChapter, saSection.id);
+    if (sectionMap.trim()) contextParts.push(`Sasaran: ${sectionMap}`);
+  }
+
+  // Variabel
+  const vlSection = subchapters.find((s) => s.title.toLowerCase().includes("variabel") || s.title.toLowerCase().includes("variable"));
+  if (vlSection && vlSection.id) {
+    const sectionMap = extractSubchapterContent(prevChapter, vlSection.id);
+    if (sectionMap.trim()) contextParts.push(`Variabel utama: ${sectionMap}`);
+  }
+
+  // Metode analisis
+  const maSection = subchapters.find((s) => s.title.toLowerCase().includes("metode analisis") || s.title.toLowerCase().includes("analisis data"));
+  if (maSection && maSection.id) {
+    const sectionMap = extractSubchapterContent(prevChapter, maSection.id);
+    if (sectionMap.trim()) contextParts.push(`Metode analisis: ${sectionMap}`);
+  }
+
+  return contextParts.join("\n\n");
+}

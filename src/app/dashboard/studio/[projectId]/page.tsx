@@ -9,6 +9,7 @@ import {
   Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight,
   List, ListOrdered, Upload, Trash2,
 } from "lucide-react";
+import * as XLSX from "xlsx";
 import { loadProject, saveProject, loadChapterContent, saveChapterContent, getDefaultChapters, toRomanNumeral, mergeChapterContent, extractSubchapterContent } from "@/lib/project-store";
 import { exportProjectToDocx } from "@/lib/exportDocx";
 import { createClient, authFetch } from "@/lib/supabase";
@@ -349,6 +350,38 @@ function EditorContent() {
                 <Icon className="h-3.5 w-3.5" />
               </button>
             ))}
+            <button
+              onClick={() => document.getElementById("excel-import")?.click()}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink" aria-label="Import Excel/CSV"
+            >
+              <FileText className="h-3.5 w-3.5" />
+            </button>
+            <input
+              id="excel-import"
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              className="sr-only"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                  const reader = new FileReader();
+                  reader.onload = (e: any) => {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: "array" });
+                    const firstSheetName = workbook.SheetNames[0];
+                    const rowObject: any[] = XLSX.utils.sheet_to_json(workbook.Sheets[firstSheetName]);
+                    // Process row data and populate chapter content
+                    if (rowObject.length > 0) {
+                      const firstRow = rowObject[0];
+                      // Simple: set content from first row values joined with newlines
+                      setContent(String(firstRow ? Object.values(firstRow).join(" ") : ""));
+                      setSaved(false);
+                    }
+                  };
+                  reader.readAsArrayBuffer(file);
+                }
+              }}
+            />
             <div className="mx-1.5 h-4 w-px shrink-0 bg-line" />
             <span className="shrink-0 rounded px-2 py-1 text-xs font-medium text-muted">Times New Roman · 12pt</span>
           </div>
