@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { GuidelineUploader } from "@/components/pedoman/GuidelineUploader";
 import { TemplateSelector } from "@/components/pedoman/TemplateSelector";
+import { CampusCatalogBrowser } from "@/components/pedoman/CampusCatalogBrowser";
 
 export default function PedomanPage() {
   const [refreshKey, setRefreshKey] = useState(0);
@@ -21,6 +22,16 @@ export default function PedomanPage() {
 
       <div className="border-t border-line pt-8" />
       <TemplateSelector refreshKey={refreshKey} />
+
+      <div className="border-t border-line pt-8 space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight text-ink">Katalog 254 Pedoman Kampus</h2>
+          <p className="mt-1 text-sm text-muted">
+            Pilih Pedoman Universal atau cari pedoman resmi kampus untuk langsung diterapkan ke proyek baru.
+          </p>
+        </div>
+        <CampusCatalogBrowser mode="browse" />
+      </div>
 
       <div className="mt-10 flex gap-4">
         <Link href="/dashboard/proyek-baru" className="inline-flex text-sm font-semibold text-accent underline decoration-line underline-offset-4 hover:decoration-accent">

@@ -11,7 +11,7 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { title, chapterId, method, researchType, chapterTitle, projectTitle, guidelineText } = body;
+    const { title, chapterId, method, researchType, chapterTitle, projectTitle, guidelineText, guidelineNote, blueprint } = body;
     const parentId = typeof body?.parentId === "string" ? body.parentId : null;
     const targetLevel = body?.targetLevel === 2 || body?.targetLevel === 4 ? body.targetLevel : 3;
     const existingChildren: string[] = Array.isArray(body?.existingChildren)
@@ -19,6 +19,9 @@ export async function POST(request: NextRequest) {
       : [];
     const existingTitles: string[] = Array.isArray(body?.existingTitles)
       ? body.existingTitles.filter((item: unknown): item is string => typeof item === "string").slice(0, 30)
+      : [];
+    const lockedTitles: string[] = Array.isArray(body?.lockedTitles)
+      ? body.lockedTitles.filter((item: unknown): item is string => typeof item === "string").slice(0, 30)
       : [];
 
     if (!title || !chapterId) {
@@ -32,11 +35,14 @@ export async function POST(request: NextRequest) {
     const avoidBlock = [
       existingTitles.length > 0 ? `Judul yang sudah ada (jangan diulang): ${existingTitles.join("; ")}` : "",
       existingChildren.length > 0 ? `Anak yang sudah ada pada induk ini (jangan diulang): ${existingChildren.join("; ")}` : "",
+      lockedTitles.length > 0 ? `Subbab terkunci (jangan diubah atau diganti): ${lockedTitles.join("; ")}` : "",
     ].filter(Boolean).join("\n");
 
     const contextBlock = [
       chapterTitle ? `Bab aktif: ${cleanText(chapterTitle, 300)}` : "",
       projectTitle ? `Judul skripsi: ${cleanText(projectTitle, 400)}` : "",
+      guidelineNote ? `Penjelasan bab dari pedoman kampus: ${cleanText(guidelineNote, 2000)}` : "",
+      blueprint ? `Blueprint penelitian dari bab sebelumnya: ${cleanText(typeof blueprint === "string" ? blueprint : JSON.stringify(blueprint), 2000)}` : "",
       guidelineText ? `Pedoman kampus (ringkas): ${cleanText(guidelineText, 3000)}` : "",
     ].filter(Boolean).join("\n");
 

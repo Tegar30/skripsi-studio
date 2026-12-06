@@ -13,6 +13,8 @@ export interface SubChapter {
   level?: 1 | 2 | 3 | 4;
   /** Kunci hanya melindungi dari edit, hapus, dan timpaan AI. */
   locked?: boolean;
+  /** Catatan/penjelasan pedoman kampus untuk sub-bab ini. */
+  guidelineNote?: string;
 }
 
 export interface Chapter {
@@ -22,6 +24,7 @@ export interface Chapter {
   subchapters: SubChapter[];
   content: string;
   is_locked: boolean;
+  guidelineNote?: string;
 }
 
 export interface TypographyConfig {
@@ -62,6 +65,7 @@ export interface Project {
   research_type: string;
   method: string;
   stage: StageKey;
+  tahap_pengerjaan?: StageKey;
   custom_outline?: Chapter[] | null;
   student_name: string;
   student_nim: string;
@@ -71,8 +75,12 @@ export interface Project {
   logo_url?: string | null;
   citation_style: string;
   initial_data_text?: string | null;
+  data_awal?: string | null;
   initial_data_file_url?: string | null;
   ref_settings: Record<string, unknown>;
+  sumber_referensi?: string[];
+  pedoman_snapshot?: Record<string, unknown> | null;
+  research_blueprint?: Record<string, unknown> | null;
   layout_preferences?: Record<string, unknown> | null;
   writing_style_prompts?: Record<string, unknown> | null;
   chapters?: Chapter[];

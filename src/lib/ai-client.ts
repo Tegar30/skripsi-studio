@@ -24,11 +24,17 @@ export function getAiClient(): GoogleGenAI {
   return fallbackClient;
 }
 
+export interface GroundingSource {
+  title: string;
+  url: string;
+}
+
 export interface AiRunResult {
   text: string;
   activeProvider: string;
   providerType: ProviderType;
   usedModel: string;
+  groundingSources?: GroundingSource[];
 }
 
 export interface ProviderCandidate {
@@ -71,15 +77,29 @@ async function executeGeminiCall(
   apiKey: string,
   model: string,
   prompt: string,
-  systemInstruction?: string
-): Promise<string> {
+  systemInstruction?: string,
+  useGoogleSearch?: boolean
+): Promise<{ text: string; groundingSources: GroundingSource[] }> {
   const client = new GoogleGenAI({ apiKey });
   const contents = systemInstruction ? `${systemInstruction}\n\n${prompt}` : prompt;
   const response = await client.models.generateContent({
     model,
     contents,
+    config: useGoogleSearch ? { tools: [{ googleSearch: {} }] } : undefined,
   });
-  return response.text || "";
+
+  const groundingSources: GroundingSource[] = [];
+  const candidates = (response as unknown as { candidates?: Array<{ groundingMetadata?: { groundingChunks?: Array<{ web?: { uri?: string; title?: string } }> } }> }).candidates;
+  const chunks = candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
+  for (const chunk of chunks) {
+    const uri = chunk?.web?.uri;
+    const title = chunk?.web?.title;
+    if (uri && typeof uri === "string") {
+      groundingSources.push({ title: title || uri, url: uri });
+    }
+  }
+
+  return { text: response.text || "", groundingSources };
 }
 
 async function executeOpenAiCompatibleCall(
@@ -131,8 +151,9 @@ export async function runAiGeneration(options: {
   userId: string;
   prompt: string;
   systemInstruction?: string;
+  useGoogleSearch?: boolean;
 }): Promise<AiRunResult> {
-  const { supabase, userId, prompt, systemInstruction } = options;
+  const { supabase, userId, prompt, systemInstruction, useGoogleSearch } = options;
   const userProviders = await getUserProviders(supabase, userId);
 
   const candidates: Array<{
@@ -187,8 +208,11 @@ export async function runAiGeneration(options: {
   for (const candidate of candidates) {
     try {
       let text = "";
+      let groundingSources: GroundingSource[] = [];
       if (candidate.type === "gemini") {
-        text = await executeGeminiCall(candidate.apiKey, candidate.model, prompt, systemInstruction);
+        const res = await executeGeminiCall(candidate.apiKey, candidate.model, prompt, systemInstruction, useGoogleSearch);
+        text = res.text;
+        groundingSources = res.groundingSources;
       } else {
         if (!candidate.baseUrl) {
           throw new Error(`base_url tidak ditemukan untuk penyedia ${candidate.label}`);
@@ -207,6 +231,7 @@ export async function runAiGeneration(options: {
         activeProvider: candidate.label,
         providerType: candidate.type,
         usedModel: candidate.model,
+        groundingSources,
       };
     } catch (err: unknown) {
       lastError = err;

@@ -2,7 +2,8 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import {
-  ChevronDown, Plus, Trash2, Pencil, Lock, Unlock, Sparkles, Loader2,
+  ChevronDown, ChevronLeft, ChevronRight, ArrowUp, ArrowDown,
+  Plus, Trash2, Pencil, Lock, Unlock, Sparkles, Loader2,
 } from "lucide-react";
 import { authFetch } from "@/lib/supabase";
 import { normalizeChapterTitle, renumberChapterSubchapters, toRomanNumeral } from "@/lib/project-store";
@@ -181,6 +182,68 @@ export function ChapterTree({
     onChange(chapters.filter((ch) => ch.id !== chapterId));
   };
 
+  const moveSub = (chapterId: string, subId: string, dir: -1 | 1) => {
+    updateChapter(chapterId, (ch) => {
+      const target = ch.subchapters.find((s) => s.id === subId);
+      if (!target) return ch;
+      const parentKey = target.parent_id ?? "";
+      const siblings = ch.subchapters
+        .filter((s) => (s.parent_id ?? "") === parentKey)
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      const idx = siblings.findIndex((s) => s.id === subId);
+      const swapIdx = idx + dir;
+      if (idx < 0 || swapIdx < 0 || swapIdx >= siblings.length) return ch;
+      const reordered = [...siblings];
+      [reordered[idx], reordered[swapIdx]] = [reordered[swapIdx], reordered[idx]];
+      const orderMap = new Map(reordered.map((s, i) => [s.id, i + 1]));
+      return {
+        ...ch,
+        subchapters: ch.subchapters.map((s) => (orderMap.has(s.id) ? { ...s, order: orderMap.get(s.id) } : s)),
+      };
+    });
+  };
+
+  const promoteSub = (chapterId: string, subId: string) => {
+    updateChapter(chapterId, (ch) => {
+      const target = ch.subchapters.find((s) => s.id === subId);
+      if (!target || !target.parent_id) return ch;
+      const parent = ch.subchapters.find((s) => s.id === target.parent_id);
+      if (!parent) return ch;
+      const nextLevel = Math.max(2, levelOf(target) - 1) as SubLevel;
+      const newParentId = parent.parent_id ?? null;
+      const newSiblings = ch.subchapters.filter((s) => (s.parent_id ?? null) === newParentId);
+      return {
+        ...ch,
+        subchapters: ch.subchapters.map((s) =>
+          s.id === subId ? { ...s, parent_id: newParentId, level: nextLevel, order: (parent.order ?? newSiblings.length) + 0.5 } : s
+        ),
+      };
+    });
+  };
+
+  const demoteSub = (chapterId: string, subId: string) => {
+    updateChapter(chapterId, (ch) => {
+      const target = ch.subchapters.find((s) => s.id === subId);
+      if (!target || levelOf(target) >= 4) return ch;
+      const parentKey = target.parent_id ?? "";
+      const siblings = ch.subchapters
+        .filter((s) => (s.parent_id ?? "") === parentKey)
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      const idx = siblings.findIndex((s) => s.id === subId);
+      if (idx <= 0) return ch;
+      const newParent = siblings[idx - 1];
+      const nextLevel = (levelOf(target) + 1) as SubLevel;
+      const newSiblings = ch.subchapters.filter((s) => s.parent_id === newParent.id);
+      setExpanded((prev) => ({ ...prev, [newParent.id]: true }));
+      return {
+        ...ch,
+        subchapters: ch.subchapters.map((s) =>
+          s.id === subId ? { ...s, parent_id: newParent.id, level: nextLevel, order: newSiblings.length + 1 } : s
+        ),
+      };
+    });
+  };
+
   const startChapterEdit = (chapterId: string, title: string) => {
     setEditingId(chapterId);
     setEditValue(normalizeChapterTitle(title));
@@ -305,8 +368,24 @@ export function ChapterTree({
                 <span className="flex shrink-0 items-center gap-0.5">
                   {!blocked ? (
                     <>
-                      <button onClick={() => startEdit(sub.id, sub.title)} className="rounded p-1 hover:bg-accent-soft" aria-label="Edit judul">
-                        <Pencil className="h-3 w-3" />
+                      <button type="button" onClick={() => moveSub(chapter.id, sub.id, -1)} className="rounded p-1 hover:bg-accent-soft" aria-label={`Geser naik ${sub.title}`}>
+                        <ArrowUp className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                      <button type="button" onClick={() => moveSub(chapter.id, sub.id, 1)} className="rounded p-1 hover:bg-accent-soft" aria-label={`Geser turun ${sub.title}`}>
+                        <ArrowDown className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                      {level > 2 ? (
+                        <button type="button" onClick={() => promoteSub(chapter.id, sub.id)} className="rounded p-1 hover:bg-accent-soft" aria-label={`Naikkan level ${sub.title}`}>
+                          <ChevronLeft className="h-3 w-3" aria-hidden="true" />
+                        </button>
+                      ) : null}
+                      {level < 4 ? (
+                        <button type="button" onClick={() => demoteSub(chapter.id, sub.id)} className="rounded p-1 hover:bg-accent-soft" aria-label={`Turunkan level ${sub.title}`}>
+                          <ChevronRight className="h-3 w-3" aria-hidden="true" />
+                        </button>
+                      ) : null}
+                      <button type="button" onClick={() => startEdit(sub.id, sub.title)} className="rounded p-1 hover:bg-accent-soft" aria-label="Edit judul">
+                        <Pencil className="h-3 w-3" aria-hidden="true" />
                       </button>
                       {level < 4 ? (
                         <button onClick={() => addChild(chapter.id, sub)} className="rounded p-1 hover:bg-accent-soft" aria-label="Tambah anak">

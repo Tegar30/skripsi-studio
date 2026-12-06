@@ -10,7 +10,7 @@ import {
   List, ListOrdered, Upload, Trash2, Undo2, Lock, Search,
 } from "lucide-react";
 import * as XLSX from "xlsx";
-import { loadProject, saveProject, loadChapterContent, saveChapterContent, getDefaultChapters, toRomanNumeral, mergeChapterContent, extractSubchapterContent, normalizeChapterTitle, renameChapterContentKeys } from "@/lib/project-store";
+import { loadProject, saveProject, loadChapterContent, saveChapterContent, getDefaultChapters, toRomanNumeral, mergeChapterContent, extractSubchapterContent, normalizeChapterTitle, renameChapterContentKeys, renumberChapterSubchapters } from "@/lib/project-store";
 import { exportProjectToDocx } from "@/lib/exportDocx";
 import { createClient, authFetch } from "@/lib/supabase";
 import type { Project, Chapter } from "@/lib/types";
@@ -55,21 +55,30 @@ type RefSettings = {
   minYear: number;
   refOrigin: string;
   refSource: string;
+  refSources: string[];
   language: string;
 };
 
-const REF_ORIGINS = ["Campuran", "Nasional", "Internasional"];
-const REF_SOURCES = ["Umum", "Jurnal", "Buku", "Peraturan", "Web"];
+const REF_ORIGINS = ["Campuran", "Dalam negeri", "Luar negeri", "Nasional", "Internasional"];
+const REF_SOURCES = ["Umum", "Terindeks Sinta", "Terindeks Scopus"];
 const REF_LANGUAGES = ["Indonesia", "Inggris", "Indonesia + Inggris"];
 
-function readRefSettings(raw: Record<string, unknown> | undefined): RefSettings {
+function readRefSettings(
+  raw: Record<string, unknown> | undefined,
+  sumberReferensi?: string[]
+): RefSettings {
   const value = raw ?? {};
   const year = Number(value.minYear);
+  const fromProject = Array.isArray(sumberReferensi) && sumberReferensi.length > 0 ? sumberReferensi : null;
+  const fromRaw = Array.isArray(value.refSources) && value.refSources.length > 0 ? value.refSources.map(String) : null;
+  const single = typeof value.refSource === "string" && value.refSource ? value.refSource : "Umum";
+  const refSources = fromProject ?? fromRaw ?? [single];
   return {
     minYear: Number.isFinite(year) && year > 0 ? year : 2015,
-    refOrigin: typeof value.refOrigin === "string" ? value.refOrigin : REF_ORIGINS[0],
-    refSource: typeof value.refSource === "string" ? value.refSource : REF_SOURCES[0],
-    language: typeof value.language === "string" ? value.language : REF_LANGUAGES[0],
+    refOrigin: typeof value.refOrigin === "string" && value.refOrigin ? value.refOrigin : REF_ORIGINS[0],
+    refSource: refSources[0] || single,
+    refSources,
+    language: typeof value.language === "string" && value.language ? value.language : REF_LANGUAGES[0],
   };
 }
 
@@ -113,6 +122,7 @@ function EditorContent() {
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState("");
   const [aiNotice, setAiNotice] = useState("");
+  const [batchProgress, setBatchProgress] = useState<string | null>(null);
   const [selectedText, setSelectedText] = useState("");
   const [aiSnapshot, setAiSnapshot] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -122,6 +132,7 @@ function EditorContent() {
   const [referenceError, setReferenceError] = useState("");
   const [referenceType, setReferenceType] = useState<ReferenceSourceType>("journal");
   const [refSettings, setRefSettings] = useState<RefSettings>(readRefSettings(undefined));
+  const [showRefFilterEdit, setShowRefFilterEdit] = useState(false);
   const [formatOpen, setFormatOpen] = useState(false);
   const [toolbarFont, setToolbarFont] = useState("Times New Roman");
   const [toolbarSize, setToolbarSize] = useState("12");
@@ -152,7 +163,7 @@ function EditorContent() {
       if (proj) {
         setProject(proj);
         if (proj.chapters && proj.chapters.length > 0) setChapters(proj.chapters);
-        setRefSettings(readRefSettings(proj.ref_settings));
+        setRefSettings(readRefSettings(proj.ref_settings, proj.sumber_referensi));
         setLayoutDraft(parseLayoutPreferences(proj.layout_preferences));
       }
       const savedContent = await loadChapterContent(projectId, "1.1");
@@ -346,6 +357,107 @@ function EditorContent() {
       markDirty();
     }
     await refreshReferences();
+  };
+
+  const handleWriteChapter = async () => {
+    if (!activeChapter || activeChapter.is_locked || aiLoading) return;
+    setAiLoading(true);
+    setAiError("");
+    setAiNotice("");
+    try {
+      let targetChapter = activeChapter;
+      if (targetChapter.chapter_number >= 2 && (targetChapter.subchapters ?? []).length === 0) {
+        setBatchProgress("Menyusun struktur sub-bab…");
+        const sugRes = await authFetch("/api/ai/suggest-subchapters", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            projectId,
+            chapterId: targetChapter.id,
+            title: targetChapter.title,
+            chapterTitle: `BAB ${toRomanNumeral(targetChapter.chapter_number)}: ${normalizeChapterTitle(targetChapter.title)}`,
+            targetLevel: 2,
+            method: project?.method,
+            researchType: project?.title,
+            guidelineNote: targetChapter.guidelineNote,
+            blueprint: project?.research_blueprint,
+          }),
+        });
+        const sugData = await sugRes.json();
+        if (sugRes.ok && Array.isArray(sugData.suggestions) && sugData.suggestions.length > 0) {
+          const { chapter: renumbered } = renumberChapterSubchapters({
+            ...targetChapter,
+            subchapters: sugData.suggestions.map((s: Record<string, unknown>, idx: number) => ({
+              id: String(s.id || crypto.randomUUID()),
+              title: String(s.title || "Sub-bab"),
+              parent_id: null,
+              level: 2 as const,
+              enabled: true,
+              order: idx + 1,
+              locked: false,
+            })),
+          });
+          targetChapter = renumbered;
+          const nextChapters = chapters.map((ch) => (ch.id === renumbered.id ? renumbered : ch));
+          setChapters(nextChapters);
+          if (project) await saveProject({ ...project, chapters: nextChapters });
+        }
+      }
+
+      const queue = (targetChapter.subchapters ?? []).filter((s) => !s.locked && s.enabled !== false);
+      if (queue.length === 0) {
+        setAiNotice("Semua sub-bab pada bab ini terkunci atau belum tersedia.");
+        return;
+      }
+
+      let prevText = "";
+      for (let i = 0; i < queue.length; i += 1) {
+        const sub = queue[i];
+        setBatchProgress(`Menulis ${sub.id} ${sub.title} (${i + 1}/${queue.length})…`);
+        const res = await authFetch("/api/ai/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            projectId,
+            chapterTitle: `BAB ${toRomanNumeral(targetChapter.chapter_number)}`,
+            chapterNumber: targetChapter.chapter_number,
+            subchapterTitle: sub.title,
+            subchapterId: sub.id,
+            previousSubchapterText: prevText,
+            action: "auto_write",
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `Gagal menulis ${sub.id}`);
+        const generated = String(data.text || "");
+        if (generated) {
+          await saveChapterContent(projectId, sub.id, generated);
+          prevText = generated;
+          if (sub.id === activeSubchapter?.id) {
+            setContent(generated);
+            if (editorRef.current) editorRef.current.innerHTML = academicTextToHtml(generated);
+          }
+        }
+      }
+
+      setBatchProgress("Memperbarui ringkasan konteks bab…");
+      await authFetch("/api/chapter-context", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId,
+          chapterNumber: targetChapter.chapter_number,
+          blueprint: project?.research_blueprint,
+        }),
+      });
+      await refreshReferences();
+      setAiNotice(`Bab ${toRomanNumeral(targetChapter.chapter_number)} selesai ditulis (${queue.length} sub-bab).`);
+    } catch (error) {
+      setAiError((error as Error).message);
+    } finally {
+      setBatchProgress(null);
+      setAiLoading(false);
+    }
   };
 
   const handleRevise = async () => {
@@ -790,13 +902,28 @@ function EditorContent() {
               <h3 className="text-sm font-semibold text-ink">Tulis Otomatis Bagian Ini</h3>
               <p className="mt-1 text-xs leading-5 text-muted">Hasilkan draf untuk sub-bab aktif sesuai pedoman dan struktur.</p>
               <button
+                type="button"
                 onClick={handleAutoWrite}
                 disabled={aiLoading || sectionLocked}
                 className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md bg-ink text-sm font-semibold text-white hover:bg-accent disabled:opacity-40"
               >
-                {aiLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                {aiLoading && !batchProgress ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Sparkles className="h-4 w-4" aria-hidden="true" />}
                 {sectionLocked ? "Bagian terkunci" : "Tulis Otomatis"}
               </button>
+              <button
+                type="button"
+                onClick={handleWriteChapter}
+                disabled={aiLoading || Boolean(activeChapter?.is_locked)}
+                className="mt-2 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md border border-accent/40 bg-paper px-3 text-xs font-semibold text-accent hover:border-accent disabled:opacity-40"
+              >
+                {batchProgress ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />}
+                {activeChapter?.is_locked ? "Bab terkunci" : "Tulis Satu Bab"}
+              </button>
+              {batchProgress && (
+                <p role="status" aria-live="polite" className="mt-2 text-xs text-ink">
+                  {batchProgress}
+                </p>
+              )}
             </div>
 
             {/* Mode 2 */}
@@ -839,54 +966,96 @@ function EditorContent() {
             </div>
 
             {/* Referensi terverifikasi */}
-            <div className="space-y-2 border-t border-line pt-4">
+            <div className="space-y-2.5 border-t border-line pt-4">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-semibold text-muted">Referensi terverifikasi</h4>
                 <span className="text-xs tabular-nums text-muted">{references.length}</span>
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <label className="space-y-1">
-                  <span className="block text-xs text-muted">Tahun min</span>
-                  <input
-                    type="number"
-                    min={1900}
-                    max={2100}
-                    value={refSettings.minYear}
-                    onChange={(e) => persistRefSettings({ ...refSettings, minYear: Number(e.target.value) || 2015 })}
-                    className="min-h-9 w-full rounded-md border border-line bg-paper px-2 text-xs text-ink focus:border-accent focus:outline-none"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="block text-xs text-muted">Bahasa</span>
-                  <Select
-                    label="Bahasa referensi"
-                    value={refSettings.language}
-                    onChange={(v) => persistRefSettings({ ...refSettings, language: v })}
-                    options={REF_LANGUAGES.map((v) => ({ value: v, label: v }))}
-                    className="min-h-9 text-xs"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="block text-xs text-muted">Asal</span>
-                  <Select
-                    label="Asal referensi"
-                    value={refSettings.refOrigin}
-                    onChange={(v) => persistRefSettings({ ...refSettings, refOrigin: v })}
-                    options={REF_ORIGINS.map((v) => ({ value: v, label: v }))}
-                    className="min-h-9 text-xs"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="block text-xs text-muted">Sumber</span>
-                  <Select
-                    label="Sumber referensi"
-                    value={refSettings.refSource}
-                    onChange={(v) => persistRefSettings({ ...refSettings, refSource: v })}
-                    options={REF_SOURCES.map((v) => ({ value: v, label: v }))}
-                    className="min-h-9 text-xs"
-                  />
-                </label>
+
+              <div className="rounded-md border border-line bg-canvas p-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Filter Aktif</p>
+                    <p className="mt-0.5 text-xs leading-5 text-ink">
+                      Min. {refSettings.minYear} · {refSettings.refSources.join(", ")} · {refSettings.refOrigin} · {refSettings.language}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowRefFilterEdit((v) => !v)}
+                    className="shrink-0 rounded border border-line bg-paper px-2 py-1 text-[11px] font-semibold text-ink hover:border-accent hover:text-accent"
+                  >
+                    {showRefFilterEdit ? "Tutup" : "Ubah Filter"}
+                  </button>
+                </div>
+
+                {showRefFilterEdit && (
+                  <div className="mt-3 space-y-2.5 border-t border-line pt-2.5">
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="space-y-1">
+                        <span className="block text-xs text-muted">Tahun min</span>
+                        <input
+                          type="number"
+                          min={1900}
+                          max={2100}
+                          value={refSettings.minYear}
+                          onChange={(e) => persistRefSettings({ ...refSettings, minYear: Number(e.target.value) || 2015 })}
+                          className="min-h-9 w-full rounded-md border border-line bg-paper px-2 text-xs text-ink focus-visible:border-accent focus-visible:outline-none"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="block text-xs text-muted">Bahasa</span>
+                        <Select
+                          label="Bahasa referensi"
+                          value={refSettings.language}
+                          onChange={(v) => persistRefSettings({ ...refSettings, language: v })}
+                          options={REF_LANGUAGES.map((v) => ({ value: v, label: v }))}
+                          className="min-h-9 text-xs"
+                        />
+                      </label>
+                    </div>
+                    <label className="block space-y-1">
+                      <span className="block text-xs text-muted">Asal</span>
+                      <Select
+                        label="Asal referensi"
+                        value={refSettings.refOrigin}
+                        onChange={(v) => persistRefSettings({ ...refSettings, refOrigin: v })}
+                        options={REF_ORIGINS.map((v) => ({ value: v, label: v }))}
+                        className="min-h-9 text-xs"
+                      />
+                    </label>
+                    <div className="space-y-1">
+                      <span className="block text-xs text-muted">Sumber</span>
+                      <div className="flex flex-wrap gap-2">
+                        {REF_SOURCES.map((src) => {
+                          const checked = refSettings.refSources.includes(src);
+                          return (
+                            <label key={src} className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line bg-paper px-2 py-1 text-xs text-ink">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => {
+                                  const next = checked
+                                    ? (refSettings.refSources.length > 1 ? refSettings.refSources.filter((s) => s !== src) : refSettings.refSources)
+                                    : [...refSettings.refSources, src];
+                                  persistRefSettings({ ...refSettings, refSources: next, refSource: next[0] });
+                                }}
+                                className="h-3.5 w-3.5 rounded border-line text-accent"
+                              />
+                              <span>{src}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
+
+              <p className="text-[11px] leading-4 text-muted">
+                Tidak wajib mengunggah PDF atau DOCX — AI otomatis mencari jurnal ilmiah dan data resmi valid dari internet saat menulis.
+              </p>
+
               <Select
                 label="Tipe sumber referensi"
                 value={referenceType}
@@ -905,12 +1074,12 @@ function EditorContent() {
                 disabled={referenceSearching}
                 className="flex min-h-10 w-full items-center justify-center gap-2 rounded-md border border-accent/40 bg-accent-soft px-3 text-xs font-semibold text-accent hover:border-accent disabled:opacity-50"
               >
-                {referenceSearching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
+                {referenceSearching ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Search className="h-3.5 w-3.5" aria-hidden="true" />}
                 Cari Referensi Otomatis
               </button>
               <label className="flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-line bg-paper px-3 text-xs font-semibold text-muted hover:border-accent hover:text-accent">
-                {referenceBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
-                Unggah PDF/DOCX
+                {referenceBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Upload className="h-3.5 w-3.5" aria-hidden="true" />}
+                Unggah PDF/DOCX (Opsional)
                 <input
                   type="file"
                   accept=".pdf,.docx"

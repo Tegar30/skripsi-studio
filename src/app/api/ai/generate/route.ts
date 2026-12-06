@@ -11,6 +11,7 @@ import { parseLayoutPreferences, parseWritingStylePrompts } from "@/lib/preferen
 import { searchAcademicSources } from "@/lib/academic/source-search";
 import { parseChapterNumber } from "@/lib/academic/chapter-number";
 import { formatSectionBlueprint, getSectionBlueprint } from "@/lib/academic/section-prompts";
+import { buildSectionRecipeBlock } from "@/lib/academic/section-recipes";
 import { buildParagraphSystemInstruction, sanitizeParagraphOutput } from "@/lib/writing-rules";
 import { extractPreviousChapterContext } from "@/lib/project-store";
 import type { Project, SubChapter } from "@/lib/types";
@@ -30,22 +31,30 @@ function rulesToResolved(rules: ReturnType<typeof getChapterRules>) {
 function readRefSettings(project: Project | null): { minYear: number; block: string } {
   const settings = project?.ref_settings ?? {};
   const rawYear = Number(settings.minYear);
-  const minYear = Number.isFinite(rawYear) && rawYear > 0 ? rawYear : 2015;
+  const minYear = Number.isFinite(rawYear) && yearValid(rawYear) ? rawYear : 2015;
   const origin = typeof settings.refOrigin === "string" ? settings.refOrigin : "Campuran";
-  const source = typeof settings.refSource === "string" ? settings.refSource : "Umum";
+  const sources = Array.isArray(project?.sumber_referensi) && project.sumber_referensi.length > 0
+    ? project.sumber_referensi
+    : Array.isArray(settings.refSources) && settings.refSources.length > 0
+      ? settings.refSources.map(String)
+      : [typeof settings.refSource === "string" ? settings.refSource : "Umum"];
   const language = typeof settings.language === "string" ? settings.language : "Indonesia";
-  const internetSearch = settings.internetSearch === true ? "aktif" : "nonaktif";
+  const internetSearch = settings.internetSearch !== false ? "aktif" : "nonaktif";
   return {
     minYear,
     block: [
       "=== PENGATURAN REFERENSI PROYEK ===",
       `Tahun terbit minimum jurnal: ${minYear}`,
       `Asal referensi: ${origin}`,
-      `Sumber referensi: ${source}`,
+      `Sumber referensi: ${sources.join(", ")}`,
       `Bahasa penulisan: ${language}`,
       `Pencarian fenomena internet: ${internetSearch}`,
     ].join("\n"),
   };
+}
+
+function yearValid(y: number): boolean {
+  return Number.isFinite(y) && y > 1900 && y <= new Date().getFullYear() + 1;
 }
 
 function buildHierarchy(subchapters: SubChapter[], subchapterId: string | undefined): string {
@@ -98,6 +107,7 @@ export async function POST(request: NextRequest) {
     const selectedText = cleanText(body?.selectedText, 8000);
     const surroundingText = cleanText(body?.surroundingText, 8000);
     const currentContent = cleanText(body?.currentContent, 40000);
+    const previousSubchapterText = cleanText(body?.previousSubchapterText, 6000);
 
     if (action === "auto_write" && (!chapterTitle || !subchapterTitle || !isUuid(projectId))) {
       return NextResponse.json({ error: "projectId, chapterTitle, dan subchapterTitle wajib untuk auto_write" }, { status: 400 });
@@ -162,10 +172,14 @@ export async function POST(request: NextRequest) {
     const refSettings = (project?.ref_settings ?? {}) as Record<string, unknown>;
     const internetSearchOn = refSettings.internetSearch !== false;
     const refLanguage = typeof refSettings.language === "string" ? refSettings.language : "Indonesia";
-    if (action === "auto_write" && internetSearchOn && (dbRefs.length === 0 || selectedRefs.length === 0)) {
+    if (action === "auto_write" && internetSearchOn && selectedRefs.length < 3) {
       const searchQuery = [project?.title, chapterTitle, subchapterTitle].filter(Boolean).join(" ");
       if (searchQuery.trim()) {
-        const found = await searchAcademicSources(searchQuery, { minYear, language: refLanguage, limit: 5 });
+        let found = await searchAcademicSources(searchQuery, { minYear, language: refLanguage, limit: 5 });
+        if (found.length === 0 && project?.title) {
+          const fallbackQuery = [project.title, project.method].filter(Boolean).join(" ");
+          found = await searchAcademicSources(fallbackQuery, { minYear, language: "Indonesia + Inggris", limit: 5 });
+        }
         const existingDoi = new Set(
           dbRefs.map((r) => String(r.metadata?.doi ?? "").toLowerCase().trim()).filter(Boolean)
         );
@@ -183,23 +197,32 @@ export async function POST(request: NextRequest) {
         });
 
         if (fresh.length > 0 && project) {
-          await supabase.from("project_references").insert(
-            fresh.map((item) => ({
-              project_id: project.id,
-              file_url: item.url || (item.doi ? `https://doi.org/${item.doi}` : `search://${encodeURIComponent(item.title)}`),
-              extracted_text: `${item.title}\n\n${item.snippet}`.slice(0, 100_000),
-              metadata: {
-                title: item.title,
-                authors: item.authors,
-                year: item.year,
-                journal: item.journal,
-                doi: item.doi,
-                url: item.url,
-                sourceType: item.sourceType,
-              },
-              is_verified: true,
-            }))
-          );
+          const rows = fresh.map((item) => ({
+            project_id: project.id,
+            file_url: item.url || (item.doi ? `https://doi.org/${item.doi}` : `search://${encodeURIComponent(item.title)}`),
+            url: item.url || (item.doi ? `https://doi.org/${item.doi}` : null),
+            source_type: item.sourceType,
+            extracted_text: `${item.title}\n\n${item.snippet}`.slice(0, 100_000),
+            metadata: {
+              title: item.title,
+              authors: item.authors,
+              year: item.year,
+              journal: item.journal,
+              doi: item.doi,
+              url: item.url,
+              sourceType: item.sourceType,
+            },
+            is_verified: true,
+          }));
+          const { error: insertErr } = await supabase.from("project_references").insert(rows);
+          if (insertErr && /column .* does not exist/i.test(insertErr.message || "")) {
+            await supabase.from("project_references").insert(
+              rows.map(({ url: _u, source_type: _st, ...rest }) => {
+                void _u; void _st;
+                return rest;
+              })
+            );
+          }
 
           const internetRefs: ReferenceContext[] = fresh.map((item, index) => ({
             citeKey: `[REF-${selectedRefs.length + index + 1}]`,
@@ -221,7 +244,11 @@ export async function POST(request: NextRequest) {
     }
 
     const methodProfile = getMethodProfile(project?.method || body?.method);
-    const hasData = Boolean(project?.initial_data_text || project?.initial_data_file_url);
+    const hasData = Boolean(
+      (project?.data_awal && project.data_awal.trim()) ||
+      (project?.initial_data_text && project.initial_data_text.trim()) ||
+      project?.initial_data_file_url
+    );
     const previousContext = project ? extractPreviousChapterContext(project, chapterNumber) : "";
 
     const chapterRules = rulesToResolved(getChapterRules({
@@ -294,10 +321,25 @@ export async function POST(request: NextRequest) {
       const hierarchy = activeSub
         ? buildHierarchy(project?.chapters?.flatMap((chapter) => chapter.subchapters ?? []) ?? [], activeSub.id)
         : "";
+      const activeChapter = project?.chapters?.find((ch) => ch.chapter_number === chapterNumber);
+      const activeChapterTitles = (project?.chapters ?? [])
+        .slice()
+        .sort((a, b) => a.chapter_number - b.chapter_number)
+        .map((ch) => `BAB ${ch.chapter_number} ${ch.title}`);
+      const recipeBlock = buildSectionRecipeBlock({
+        project,
+        chapterNumber,
+        chapterTitle,
+        subchapterTitle,
+        subchapter: activeSub,
+        chapter: activeChapter,
+        activeChapterTitles,
+        previousSubchapterText,
+      });
       const blueprint = getSectionBlueprint(subchapterTitle, chapterNumber);
       const dataBlock = hasData
-        ? `Data awal proyek: ${project?.initial_data_text?.slice(0, 4000) || "(terlampir sebagai berkas)"}`
-        : "Data lapangan belum tersedia. Untuk Bab IV dan Bab V gunakan penanda [PERLU DATA LAPANGAN: keterangan].";
+        ? `Data awal proyek: ${(project?.data_awal || project?.initial_data_text || "").slice(0, 4000) || "(terlampir sebagai berkas)"}`
+        : "Data lapangan belum tersedia. Untuk hasil analisis Bab IV/V gunakan penanda [MASUKKAN DATA HASIL OLAH DI SINI].";
       const contextBlock = previousContext ? `\n\n=== KONTEKS BAB SEBELUMNYA ===\n${previousContext}` : "";
 
       const bundle = buildPrompt({
@@ -306,6 +348,7 @@ export async function POST(request: NextRequest) {
         chapterTitle,
         subchapterTitle,
         prompt: [
+          recipeBlock,
           formatSectionBlueprint(blueprint),
           hierarchy ? `Hierarki bagian: ${hierarchy}` : "",
           refSettingsBlock,
@@ -320,6 +363,12 @@ export async function POST(request: NextRequest) {
         rules: chapterRules,
       });
 
+      const useGrounding =
+        internetSearchOn &&
+        (selectedRefs.length < 3 ||
+          chapterNumber === 1 ||
+          /gambaran|profil|regulasi|fenomena|objek|wilayah/i.test(subchapterTitle));
+
       const result = await runAiGeneration({
         supabase,
         userId: user.id,
@@ -329,7 +378,42 @@ export async function POST(request: NextRequest) {
           { allowStructuredLists: blueprint.allowStructuredLists }
         ),
         prompt: `${bundle.userPrompt}${contextBlock}`,
+        useGoogleSearch: useGrounding,
       });
+
+      // Simpan URL hasil Google Search Grounding ke project_references secara otomatis
+      if (project && result.groundingSources && result.groundingSources.length > 0) {
+        const existingUrls = new Set(dbRefs.map((r) => String(r.metadata?.url ?? "")));
+        const newGround = result.groundingSources
+          .filter((g) => g.url && !existingUrls.has(g.url))
+          .slice(0, 5);
+        if (newGround.length > 0) {
+          const groundRows = newGround.map((g) => ({
+            project_id: project.id,
+            file_url: g.url,
+            url: g.url,
+            source_type: "web",
+            extracted_text: `${g.title}\nSumber web terverifikasi: ${g.url}`,
+            metadata: {
+              title: g.title,
+              authors: ["Sumber Resmi / Web"],
+              year: new Date().getFullYear(),
+              url: g.url,
+              sourceType: "web",
+            },
+            is_verified: true,
+          }));
+          const { error: gErr } = await supabase.from("project_references").insert(groundRows);
+          if (gErr && /column .* does not exist/i.test(gErr.message || "")) {
+            await supabase.from("project_references").insert(
+              groundRows.map(({ url: _u, source_type: _st, ...rest }) => {
+                void _u; void _st;
+                return rest;
+              })
+            );
+          }
+        }
+      }
 
       const validated = validateOutput({
         text: result.text,

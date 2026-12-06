@@ -12,7 +12,8 @@ import { createClient, authFetch } from "@/lib/supabase";
 import type { Chapter, StageKey } from "@/lib/types";
 
 import { ChapterTree } from "@/components/structure/ChapterTree";
-import { loadProject, normalizeChapterTitle } from "@/lib/project-store";
+import { loadProject, normalizeChapterTitle, toRomanNumeral } from "@/lib/project-store";
+import { CampusCatalogBrowser, type CatalogDetailResponse } from "@/components/pedoman/CampusCatalogBrowser";
 
 // --- Types ---
 type UploadInfo = { name: string; size: number };
@@ -26,7 +27,7 @@ type ReferenceMetadata = {
 type RefFile = UploadInfo & { file: File; extractedText: string; metadata: ReferenceMetadata };
 
 function toCanonicalChapters(drafts: Chapter[]): Chapter[] {
-  return drafts.slice(0, 6).map((draft, index) => ({
+  return drafts.slice(0, 7).map((draft, index) => ({
     ...draft,
     id: `${index + 1}`,
     chapter_number: index + 1,
@@ -35,15 +36,24 @@ function toCanonicalChapters(drafts: Chapter[]): Chapter[] {
 
 const STAGES: { id: StageKey; label: string; desc: string }[] = [
   { id: "pra_proposal", label: "Pra-proposal (Bab I saja)", desc: "Fokus pada latar belakang, rumusan masalah, dan tujuan." },
-  { id: "proposal", label: "Proposal (Bab I-III)", desc: "Hingga tinjauan pustaka dan metode penelitian." },
-  { id: "full", label: "Skripsi Penuh (Bab I-V)", desc: "Seluruh bab dari pendahuluan hingga penutup." },
+  { id: "proposal", label: "Proposal (Bab I-III, Bab IV-V terkunci)", desc: "Seluruh bab dibuat dengan Bab IV dan V otomatis terkunci." },
+  { id: "full", label: "Skripsi Penuh (Semua Bab Terbuka)", desc: "Seluruh bab dari pendahuluan hingga penutup terbuka." },
 ];
 const TYPES = ["Skripsi (S1)", "Ubah Skripsi ke Artikel"];
 const METHODS = [
-  "Kualitatif", "Kuantitatif", "Kuantitatif - Data Sekunder", "Studi Pustaka",
-  "PTK", "R&D", "Mixed Method", "Hukum Normatif", "Hukum Empiris", "Eksperimen / Rekayasa",
+  "Kualitatif",
+  "Kuantitatif",
+  "Kuantitatif Data Sekunder",
+  "Studi Pustaka",
+  "PTK",
+  "R&D",
+  "Mixed Method",
+  "Hukum Normatif",
+  "Hukum Empiris",
+  "Eksperimen atau Rekayasa",
 ];
 const CITATIONS = ["APA 7th", "Harvard", "IEEE", "Vancouver", "MLA 9th", "Chicago", "Chicago Fullnote", "Turabian"];
+const REF_SOURCES = ["Umum", "Terindeks Sinta", "Terindeks Scopus"] as const;
 
 const DEFAULT_CHAPTERS: Chapter[] = [
   { id: "1", chapter_number: 1, title: "PENDAHULUAN", subchapters: [{ id: "1.1", title: "Latar Belakang", level: 2, enabled: true, order: 1 }, { id: "1.2", title: "Rumusan Masalah", level: 2, enabled: true, order: 2 }, { id: "1.3", title: "Tujuan Penelitian", level: 2, enabled: true, order: 3 }], content: "", is_locked: false },
@@ -141,15 +151,19 @@ function NewProjectForm() {
   const [major, setMajor] = useState("");
   const [faculty, setFaculty] = useState("");
   const [campusLogo, setCampusLogo] = useState<string | null>(null);
+  const [manualLogo, setManualLogo] = useState(false);
   const [citationStyle, setCitationStyle] = useState("APA 7th");
   const [minYear, setMinYear] = useState(2015);
   const [refOrigin, setRefOrigin] = useState("Campuran");
-  const [refSource, setRefSource] = useState("Umum");
+  const [refSources, setRefSources] = useState<string[]>(["Umum"]);
   const [language, setLanguage] = useState("Indonesia");
   const [internetSearch, setInternetSearch] = useState(true);
   const [chapters, setChapters] = useState<Chapter[]>(freshChapters);
   const [customChapter, setCustomChapter] = useState(false);
   const [guidelineText, setGuidelineText] = useState("");
+  const [pedomanSnapshot, setPedomanSnapshot] = useState<Record<string, unknown> | null>(null);
+  const [selectedCatalogId, setSelectedCatalogId] = useState<string | null>(null);
+  const [researchBlueprint, setResearchBlueprint] = useState<Record<string, unknown> | null>(null);
   const [initialDataText, setInitialDataText] = useState("");
   const [initialDataFile, setInitialDataFile] = useState<UploadInfo | null>(null);
   const [refFiles, setRefFiles] = useState<RefFile[]>([]);
@@ -165,15 +179,131 @@ function NewProjectForm() {
   const [loadingProject, setLoadingProject] = useState(false);
   const close = () => setModal(null);
 
-  // Prefill dari brainstorming + nama akun login.
+  const flash = (msg: string) => { setNotice(msg); setTimeout(() => setNotice(""), 4000); };
+
+  const applyStageToChapters = (list: Chapter[], nextStage: StageKey): Chapter[] => {
+    const base = list.length >= 2 ? list : freshChapters();
+    if (nextStage === "pra_proposal") {
+      return [{ ...base[0], id: "1", chapter_number: 1, is_locked: false }];
+    }
+    if (nextStage === "proposal") {
+      return base.map((ch, idx) => ({
+        ...ch,
+        id: String(idx + 1),
+        chapter_number: idx + 1,
+        is_locked: idx + 1 >= 4,
+      }));
+    }
+    return base.map((ch, idx) => ({
+      ...ch,
+      id: String(idx + 1),
+      chapter_number: idx + 1,
+      is_locked: false,
+    }));
+  };
+
+  const applyCatalogSelection = (detail: CatalogDetailResponse, variantIndex = 0) => {
+    const { campus, pedoman } = detail;
+    const varian = pedoman.varian[variantIndex] ?? pedoman.varian[0];
+    setSelectedCatalogId(pedoman.id);
+
+    if (campus.slug !== "universal" && campus.nama) {
+      setUniversityName((prev) => prev || campus.nama);
+    }
+    if (!manualLogo && campus.logoUrl) {
+      setCampusLogo(campus.logoUrl);
+    }
+
+    const fmt = pedoman.format ?? {};
+    const rawCit = (fmt.gaya_sitasi ?? "").toUpperCase();
+    const matchedCit = CITATIONS.find((c) => rawCit.includes(c.split(" ")[0].toUpperCase()));
+    if (matchedCit) setCitationStyle(matchedCit);
+
+    setLayoutPreferences((prev) => ({
+      ...(prev ?? {}),
+      font_body: fmt.huruf || "Times New Roman",
+      size_body: fmt.ukuran_isi_pt || 12,
+      size_chapter_title: fmt.ukuran_judul_bab_pt || 14,
+      line_spacing: fmt.spasi_isi || 1.5,
+      margin_left: fmt.margin_cm?.kiri ?? 4,
+      margin_top: fmt.margin_cm?.atas ?? 4,
+      margin_right: fmt.margin_cm?.kanan ?? 3,
+      margin_bottom: fmt.margin_cm?.bawah ?? 3,
+    }));
+
+    if (varian?.bab?.length) {
+      const mapped: Chapter[] = varian.bab.slice(0, 7).map((b, idx) => {
+        const chNum = idx + 1;
+        const subchapters = (b.subbab ?? []).map((s, sIdx) => ({
+          id: `${chNum}.${sIdx + 1}`,
+          title: s.judul,
+          level: 2 as const,
+          enabled: true,
+          order: sIdx + 1,
+          guidelineNote: s.penjelasan,
+        }));
+        return {
+          id: String(chNum),
+          chapter_number: chNum,
+          title: normalizeChapterTitle(b.judul) || `BAB ${toRomanNumeral(chNum)}`,
+          subchapters,
+          content: "",
+          is_locked: stage === "proposal" ? chNum >= 4 : false,
+          guidelineNote: b.penjelasan,
+        };
+      });
+      setChapters(applyStageToChapters(mapped, stage));
+      setCustomChapter(true);
+    }
+
+    setPedomanSnapshot({
+      slug: campus.slug,
+      nama: campus.nama,
+      singkatan: campus.singkatan,
+      pedoman_id: pedoman.id,
+      judul: pedoman.judul,
+      varian: varian?.nama ?? null,
+      format: fmt,
+    });
+    flash(`Pedoman "${campus.nama}" diterapkan.`);
+  };
+
+  // Prefill dari brainstorming + katalog + nama akun login.
   useEffect(() => {
     if (isEdit) return;
     const t = params.get("title");
     const m = params.get("method");
+    const varX = params.get("varX");
+    const varY = params.get("varY");
+    const campusSlug = params.get("campus");
+    const pedomanId = params.get("pedoman");
+    const varianParam = Number(params.get("varian") ?? "0");
+
     queueMicrotask(() => {
       if (t) setTitle(t);
       if (m && METHODS.includes(m)) setMethod(m);
+      if (varX || varY) {
+        setResearchBlueprint({ varX: varX || "", varY: varY || "" });
+        setInitialDataText((prev) =>
+          prev || [varX ? `Variabel X: ${varX}` : "", varY ? `Variabel Y: ${varY}` : ""].filter(Boolean).join("\n")
+        );
+      }
     });
+
+    if (campusSlug || pedomanId) {
+      const sp = new URLSearchParams();
+      if (pedomanId) sp.set("id", pedomanId);
+      else if (campusSlug) sp.set("slug", campusSlug);
+      authFetch(`/api/guidelines/catalog?${sp.toString()}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: CatalogDetailResponse | null) => {
+          if (d?.campus && d?.pedoman) {
+            applyCatalogSelection(d, Number.isFinite(varianParam) ? varianParam : 0);
+          }
+        })
+        .catch(() => {});
+    }
+
     supabase.auth.getUser().then(({ data }) => {
       const name = data.user?.user_metadata?.full_name || data.user?.user_metadata?.name;
       if (name) setStudentName((prev) => prev || name);
@@ -206,8 +336,6 @@ function NewProjectForm() {
     loadDefaults();
   }, [isEdit]);
 
-  const flash = (msg: string) => { setNotice(msg); setTimeout(() => setNotice(""), 4000); };
-
   // Mode edit: muat seluruh data proyek ke form.
   useEffect(() => {
     if (!editId) return;
@@ -228,13 +356,21 @@ function NewProjectForm() {
         setFaculty(proj.faculty || "");
         setCampusLogo(proj.logo_url ?? null);
         setCitationStyle(proj.citation_style || "APA 7th");
-        setInitialDataText(proj.initial_data_text ?? "");
+        setInitialDataText(proj.data_awal ?? proj.initial_data_text ?? "");
         const rs = (proj.ref_settings ?? {}) as Record<string, unknown>;
         if (typeof rs.minYear === "number" && rs.minYear > 0) setMinYear(rs.minYear);
         if (typeof rs.refOrigin === "string") setRefOrigin(rs.refOrigin);
-        if (typeof rs.refSource === "string") setRefSource(rs.refSource);
+        if (Array.isArray(proj.sumber_referensi) && proj.sumber_referensi.length > 0) {
+          setRefSources(proj.sumber_referensi);
+        } else if (Array.isArray(rs.refSources) && rs.refSources.length > 0) {
+          setRefSources(rs.refSources.map(String));
+        } else if (typeof rs.refSource === "string") {
+          setRefSources([rs.refSource]);
+        }
         if (typeof rs.language === "string") setLanguage(rs.language);
         if (typeof rs.internetSearch === "boolean") setInternetSearch(rs.internetSearch);
+        if (proj.pedoman_snapshot) setPedomanSnapshot(proj.pedoman_snapshot);
+        if (proj.research_blueprint) setResearchBlueprint(proj.research_blueprint);
         setLayoutPreferences(proj.layout_preferences ?? null);
         setWritingStylePrompts(proj.writing_style_prompts ?? null);
         const loaded = proj.chapters && proj.chapters.length > 0
@@ -263,7 +399,10 @@ function NewProjectForm() {
   const onLogo = async (f?: File) => {
     if (!f) return;
     if (!/image\/(png|jpeg)/.test(f.type)) return flash("Logo harus PNG atau JPG.");
-    try { setCampusLogo(await readFile(f, 2)); } catch (e) { flash((e as Error).message); }
+    try {
+      setManualLogo(true);
+      setCampusLogo(await readFile(f, 2));
+    } catch (e) { flash((e as Error).message); }
   };
 
   const extractFile = async (f: File): Promise<{ extractedText: string; suggestedMetadata?: Partial<ReferenceMetadata> }> => {
@@ -331,9 +470,19 @@ function NewProjectForm() {
 
   // --- Chapter helpers ---
   const addChapter = () => {
+    if (chapters.length >= 7) return flash("Maksimal 7 bab.");
     const n = chapters.length + 1;
     setChapters([...chapters, { id: String(n), chapter_number: n, title: "BAB BARU", subchapters: [], content: "", is_locked: false }]);
     setActiveChapter(n - 1);
+  };
+
+  const toggleRefSource = (src: string) => {
+    setRefSources((prev) => {
+      if (prev.includes(src)) {
+        return prev.length > 1 ? prev.filter((s) => s !== src) : prev;
+      }
+      return [...prev, src];
+    });
   };
 
 
@@ -344,10 +493,13 @@ function NewProjectForm() {
     if (!method) return flash("Metode penelitian wajib dipilih.");
     setBusy("save");
 
+    const activeSources = refSources.length > 0 ? refSources : ["Umum"];
     const payload = {
       title, type, method, stage, studentName, studentNim, universityName, major, faculty,
-      campusLogo, citationStyle, minYear, refOrigin, refSource, language, internetSearch,
+      campusLogo, citationStyle, minYear, refOrigin, refSource: activeSources[0], refSources: activeSources, language, internetSearch,
       chapters, customChapter, guidelineText, initialDataText, initialDataFile,
+      pedoman_snapshot: pedomanSnapshot,
+      research_blueprint: researchBlueprint,
       layout_preferences: layoutPreferences, writing_style_prompts: writingStylePrompts,
       refFiles: refFiles.map(({ name, size }) => ({ name, size })),
       updated_at: new Date().toISOString(),
@@ -359,6 +511,7 @@ function NewProjectForm() {
       research_type: type.includes("Artikel") ? "Artikel Ilmiah" : "Skripsi S1",
       method,
       stage,
+      tahap_pengerjaan: stage,
       custom_outline: customChapter ? canonicalChapters : null,
       student_name: studentName,
       student_nim: studentNim,
@@ -368,7 +521,11 @@ function NewProjectForm() {
       logo_url: campusLogo,
       citation_style: citationStyle,
       initial_data_text: initialDataText,
-      ref_settings: { minYear, refOrigin, refSource, language, internetSearch },
+      data_awal: initialDataText,
+      ref_settings: { minYear, refOrigin, refSource: activeSources[0], refSources: activeSources, language, internetSearch },
+      sumber_referensi: activeSources,
+      pedoman_snapshot: pedomanSnapshot,
+      research_blueprint: researchBlueprint,
       layout_preferences: layoutPreferences,
       writing_style_prompts: writingStylePrompts,
       updated_at: payload.updated_at,
@@ -377,66 +534,36 @@ function NewProjectForm() {
     try {
       const { data: auth } = await supabase.auth.getUser();
       if (auth.user) {
-        if (isEdit) {
-          const { error } = await supabase.from("projects").update(projectPayload).eq("id", projectId);
-          if (error) throw error;
-
-          // Sinkronkan baris bab: upsert lalu hapus nomor yang sudah tidak ada.
-          const numbers = canonicalChapters.map((ch) => ch.chapter_number);
-          await supabase.from("chapters").upsert(
-            canonicalChapters.map((ch) => ({
-              project_id: projectId,
-              chapter_number: ch.chapter_number,
-              title: ch.title,
-              subchapters: ch.subchapters,
-              is_locked: ch.is_locked,
-            })),
-            { onConflict: "project_id,chapter_number" }
-          );
-          if (numbers.length > 0) {
-            await supabase
-              .from("chapters")
-              .delete()
-              .eq("project_id", projectId)
-              .not("chapter_number", "in", `(${numbers.join(",")})`);
-          }
-        } else {
-          let guidelineId: string | null = null;
-          if (guidelineText.trim()) {
-            const { data: guidelineRow } = await supabase
-              .from("writing_guidelines")
-              .insert({
-                user_id: auth.user.id,
-                campus_name: universityName.trim() || title.trim() || "Pedoman Proyek",
-                is_public_template: false,
-                typography: {},
-                page_setup: {},
-                numbering_rules: {},
-                chapter_templates: buildChapterTemplates(chapters),
-              })
-              .select("id")
-              .single();
-            guidelineId = guidelineRow?.id ?? null;
-          }
-
-          const { data: row, error } = await supabase.from("projects").insert({
-            user_id: auth.user.id,
-            guideline_id: guidelineId,
-            ...projectPayload,
-          }).select("id").single();
-          if (error) throw error;
-          projectId = row.id;
-          // ponytail: tabel chapters dibatasi nomor 1-6; outline penuh tetap di custom_outline.
-          await supabase.from("chapters").insert(
-            canonicalChapters.map((ch) => ({
-              project_id: projectId,
-              chapter_number: ch.chapter_number,
-              title: ch.title,
-              subchapters: ch.subchapters,
-              is_locked: ch.is_locked,
-            }))
-          );
+        let guidelineId: string | null = null;
+        if (!isEdit && guidelineText.trim()) {
+          const { data: guidelineRow } = await supabase
+            .from("writing_guidelines")
+            .insert({
+              user_id: auth.user.id,
+              campus_name: universityName.trim() || title.trim() || "Pedoman Proyek",
+              is_public_template: false,
+              typography: {},
+              page_setup: {},
+              numbering_rules: {},
+              chapter_templates: buildChapterTemplates(chapters),
+            })
+            .select("id")
+            .single();
+          guidelineId = guidelineRow?.id ?? null;
         }
+
+        const saveRes = await authFetch("/api/projects", {
+          method: isEdit ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: isEdit ? projectId : undefined,
+            project: { ...projectPayload, guideline_id: guidelineId },
+            chapters: canonicalChapters,
+          }),
+        });
+        if (!saveRes.ok) throw new Error("Gagal menyimpan ke server");
+        const saveData = await saveRes.json();
+        if (saveData.id) projectId = saveData.id;
 
         if (refFiles.length > 0) {
           const results = await Promise.allSettled(
@@ -563,7 +690,7 @@ function NewProjectForm() {
         <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">3 / 4 · Referensi dan sitasi</h2>
         <div className={`${cardCls} divide-y divide-line px-4`}>
           <Row label="Gaya sitasi aktif" value={citationStyle} action="Ganti" onClick={() => setModal("sitasi")} />
-          <Row label="Pengaturan lanjutan referensi dan penulisan" value={`Min. ${minYear} · ${refSource} · ${language}`} action="Atur" onClick={() => setModal("lanjutan")} />
+          <Row label="Pengaturan lanjutan referensi dan penulisan" value={`Min. ${minYear} · ${refSources.join(", ")} · ${language}`} action="Atur" onClick={() => setModal("lanjutan")} />
         </div>
         <div className={`${cardCls} space-y-3 p-5`}>
           <p className="text-sm font-semibold text-ink">Data awal dan sumber wajib</p>
@@ -657,7 +784,16 @@ function NewProjectForm() {
       <Modal isOpen={modal === "tahap"} onClose={close} title="Tahap Pengerjaan">
         <div className="space-y-3">
           {STAGES.map((opt) => (
-            <button key={opt.id} onClick={() => { setStage(opt.id); close(); }} className={optCls(stage === opt.id)}>
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => {
+                setStage(opt.id);
+                setChapters((prev) => applyStageToChapters(prev, opt.id));
+                close();
+              }}
+              className={optCls(stage === opt.id)}
+            >
               <span className="block">{opt.label}</span>
               <span className="mt-1 block text-xs font-normal text-muted">{opt.desc}</span>
             </button>
@@ -667,6 +803,15 @@ function NewProjectForm() {
 
       <Modal isOpen={modal === "pedoman"} onClose={close} title="Struktur Bab & Pedoman" actionLabel="Simpan">
         <div className="space-y-6">
+          <div className="space-y-3 rounded-lg border border-line bg-canvas p-4">
+            <p className="text-sm font-semibold text-ink">Pilih dari Katalog Pedoman Kampus (atau Universal)</p>
+            <CampusCatalogBrowser
+              mode="picker"
+              selectedId={selectedCatalogId}
+              onSelectDetail={(detail, vIdx) => applyCatalogSelection(detail, vIdx)}
+            />
+          </div>
+
           <label className="flex cursor-pointer flex-col items-center gap-2 rounded-md border border-dashed border-line bg-canvas p-4 transition-colors hover:border-accent">
             {busy === "pedoman" ? <Loader2 className="h-5 w-5 animate-spin text-accent" /> : <Upload className="h-5 w-5 text-muted" aria-hidden="true" />}
             <span className="text-center text-sm font-semibold text-ink">Unggah pedoman kampus (.pdf / .docx, maks 15 MB)</span>
@@ -729,7 +874,6 @@ function NewProjectForm() {
           {([
             ["Tahun terbit minimum", minYear, (v: string) => setMinYear(Number(v)), [2025, 2024, 2023, 2022, 2021, 2020, 2018, 2015, 2010].map((y) => [String(y), String(y)])],
             ["Asal referensi", refOrigin, setRefOrigin, [["Campuran", "Campuran (Dalam & Luar negeri)"], ["Dalam negeri", "Dalam negeri"], ["Luar negeri", "Luar negeri"]]],
-            ["Sumber referensi", refSource, setRefSource, [["Umum", "Umum"], ["Terindeks Sinta", "Terindeks Sinta"], ["Terindeks Scopus", "Terindeks Scopus"]]],
             ["Bahasa penulisan", language, setLanguage, [["Indonesia", "Bahasa Indonesia"], ["Inggris", "Bahasa Inggris"]]],
           ] as const).map(([label, value, setter, options]) => (
             <div key={label} className="space-y-1.5">
@@ -742,6 +886,22 @@ function NewProjectForm() {
               />
             </div>
           ))}
+          <div className="space-y-2">
+            <span className="block text-xs font-semibold uppercase tracking-wide text-muted">Sumber referensi</span>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {REF_SOURCES.map((src) => (
+                <label key={src} className="flex cursor-pointer items-center gap-2 rounded-md border border-line bg-paper px-3 py-2.5 text-sm text-ink hover:border-accent">
+                  <input
+                    type="checkbox"
+                    checked={refSources.includes(src)}
+                    onChange={() => toggleRefSource(src)}
+                    className="h-4 w-4 rounded border-line text-accent focus-visible:ring-accent"
+                  />
+                  <span>{src}</span>
+                </label>
+              ))}
+            </div>
+          </div>
           <div className="flex items-center justify-between gap-4">
             <label htmlFor="toggle-internet" className="text-sm font-medium text-ink">Cari data fenomena di internet</label>
             <button
@@ -755,7 +915,8 @@ function NewProjectForm() {
             </button>
           </div>
           <button
-            onClick={() => { setMinYear(2015); setRefOrigin("Campuran"); setRefSource("Umum"); setLanguage("Indonesia"); setInternetSearch(true); }}
+            type="button"
+            onClick={() => { setMinYear(2015); setRefOrigin("Campuran"); setRefSources(["Umum"]); setLanguage("Indonesia"); setInternetSearch(true); }}
             className="w-full rounded-md p-3 text-xs font-semibold text-red-700 transition-colors hover:bg-red-50"
           >
             Kembalikan ke bawaan
