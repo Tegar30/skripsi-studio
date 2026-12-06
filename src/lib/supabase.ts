@@ -58,13 +58,45 @@ export async function signIn(email: string, password: string) {
   return supabase.auth.signInWithPassword({ email, password });
 }
 
-export async function signUp(email: string, password: string) {
+export async function signUp(
+  email: string,
+  password: string,
+  fullName?: string,
+  redirectPath = "/dashboard"
+) {
   const supabase = createBrowserClient(supabaseUrl, supabaseAnonKey);
-  return supabase.auth.signUp({
+  const safePath = redirectPath.startsWith("/") && !redirectPath.startsWith("//") ? redirectPath : "/dashboard";
+  const emailRedirectTo =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/auth/callback?redirect=${encodeURIComponent(safePath)}`
+      : undefined;
+  const trimmedName = fullName?.trim();
+
+  const result = await supabase.auth.signUp({
     email,
     password,
-    options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+    options: {
+      emailRedirectTo,
+      data: trimmedName ? { full_name: trimmedName, name: trimmedName } : undefined,
+    },
   });
+
+  if (!result.error && result.data.session && result.data.user) {
+    try {
+      await supabase.from("profiles").upsert(
+        {
+          id: result.data.user.id,
+          email: result.data.user.email ?? email,
+          full_name: trimmedName ?? "",
+        },
+        { onConflict: "id" }
+      );
+    } catch {
+      // Abaikan jika tabel public.profiles belum tersedia atau dibatasi RLS.
+    }
+  }
+
+  return result;
 }
 
 export async function signInWithGoogle(redirectPath = "/dashboard") {
