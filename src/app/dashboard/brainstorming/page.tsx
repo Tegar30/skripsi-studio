@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, Lightbulb } from "lucide-react";
 import { authFetch } from "@/lib/supabase";
+import Select from "@/components/ui/Select";
 
 const inputCls = "min-h-12 w-full rounded-md border border-line bg-paper px-3.5 text-base text-ink placeholder:text-muted/70 hover:border-muted/50 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15";
 const labelCls = "mb-2 block text-sm font-semibold text-ink";
@@ -56,7 +57,7 @@ export default function BrainstormingPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-5xl">
+    <div className="w-full">
       <header className="max-w-2xl border-b border-line pb-10">
         <h1 className="text-[2rem] font-semibold leading-tight tracking-[-0.035em] sm:text-4xl">Temukan judul penelitian</h1>
         <p className="mt-3 text-base leading-7 text-muted">
@@ -97,10 +98,16 @@ export default function BrainstormingPage() {
                 </div>
                 <div>
                   <label htmlFor="bahasa" className={labelCls}>Bahasa judul</label>
-                  <select id="bahasa" value={language} onChange={(e) => setLanguage(e.target.value)} className={inputCls}>
-                    <option value="Indonesia">Bahasa Indonesia</option>
-                    <option value="Inggris">Bahasa Inggris</option>
-                  </select>
+                  <Select
+                    label="Bahasa judul"
+                    value={language}
+                    onChange={setLanguage}
+                    options={[
+                      { value: "Indonesia", label: "Bahasa Indonesia" },
+                      { value: "Inggris", label: "Bahasa Inggris" },
+                    ]}
+                    className="min-h-12"
+                  />
                 </div>
               </div>
             </div>
@@ -112,21 +119,33 @@ export default function BrainstormingPage() {
             <div className="clear-both mt-6 grid gap-5 sm:grid-cols-2">
               <div>
                 <label htmlFor="jenis-karya" className={labelCls}>Jenis karya</label>
-                <select id="jenis-karya" value={workType} onChange={(e) => setWorkType(e.target.value)} className={inputCls}>
-                  <option value="Skripsi">Skripsi (S1)</option>
-                  <option value="Artikel Ilmiah">Ubah Skripsi ke Artikel</option>
-                </select>
+                <Select
+                  label="Jenis karya"
+                  value={workType}
+                  onChange={setWorkType}
+                  options={[
+                    { value: "Skripsi", label: "Skripsi (S1)" },
+                    { value: "Artikel Ilmiah", label: "Ubah skripsi ke artikel" },
+                  ]}
+                  className="min-h-12"
+                />
               </div>
               <div>
                 <label htmlFor="metode" className={labelCls}>Metode penelitian</label>
-                <select id="metode" value={method} onChange={(e) => setMethod(e.target.value)} className={inputCls}>
-                  <option value="Kualitatif">Kualitatif</option>
-                  <option value="Kuantitatif">Kuantitatif</option>
-                  <option value="Mixed Method">Mixed Method</option>
-                  <option value="Studi Pustaka">Studi Pustaka</option>
-                  <option value="R&D">R&D</option>
-                  <option value="Eksperimen">Eksperimen / Rekayasa</option>
-                </select>
+                <Select
+                  label="Metode penelitian"
+                  value={method}
+                  onChange={setMethod}
+                  options={[
+                    { value: "Kualitatif", label: "Kualitatif" },
+                    { value: "Kuantitatif", label: "Kuantitatif" },
+                    { value: "Mixed Method", label: "Mixed method" },
+                    { value: "Studi Pustaka", label: "Studi pustaka" },
+                    { value: "R&D", label: "R&D" },
+                    { value: "Eksperimen", label: "Eksperimen / rekayasa" },
+                  ]}
+                  className="min-h-12"
+                />
               </div>
               <div className="sm:col-span-2">
                 <label htmlFor="lokasi" className={labelCls}>Lokasi penelitian <span className="font-normal text-muted">(opsional)</span></label>
@@ -149,7 +168,7 @@ export default function BrainstormingPage() {
           <button
             type="submit"
             disabled={loading}
-            className="mt-8 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-ink px-5 text-[15px] font-semibold text-white hover:bg-accent disabled:opacity-50 sm:w-auto"
+            className="mt-8 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-ink px-5 text-[0.9375rem] font-semibold text-white hover:bg-accent disabled:opacity-50 sm:w-auto"
           >
             {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Lightbulb className="h-4 w-4" aria-hidden="true" />}
             {loading ? "Menyusun rekomendasi..." : "Buat 10 rekomendasi judul"}

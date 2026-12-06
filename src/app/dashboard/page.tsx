@@ -41,7 +41,7 @@ export default function DashboardPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-6xl">
+    <div className="w-full">
       <header className="flex flex-col gap-8 border-b border-line pb-10 sm:flex-row sm:items-end sm:justify-between">
         <div className="max-w-2xl">
           <h1 className="text-[2rem] font-semibold leading-tight tracking-[-0.035em] text-ink sm:text-4xl">
@@ -71,7 +71,7 @@ export default function DashboardPage() {
             <div className="p-7 sm:p-10 lg:p-12">
               <FilePlus2 className="h-7 w-7 text-accent" strokeWidth={1.6} aria-hidden="true" />
               <h3 className="mt-7 text-2xl font-semibold tracking-[-0.025em]">Mulai dari judul penelitian</h3>
-              <p className="mt-3 max-w-md text-[15px] leading-7 text-muted">
+              <p className="mt-3 max-w-md text-[0.9375rem] leading-7 text-muted">
                 Buat proyek untuk menentukan metode, susunan bab, pedoman kampus, dan referensi. Setelah itu, Anda dapat langsung menulis per sub-bab.
               </p>
               <Link

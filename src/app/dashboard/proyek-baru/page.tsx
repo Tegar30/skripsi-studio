@@ -7,6 +7,7 @@ import {
   Plus, BookOpen, Layout, FileText, Search, Upload, X, Loader2,
 } from "lucide-react";
 import Modal from "@/components/ui/Modal";
+import Select from "@/components/ui/Select";
 import { createClient, authFetch } from "@/lib/supabase";
 import type { Chapter, StageKey } from "@/lib/types";
 
@@ -100,16 +101,18 @@ async function saveReferenceToDb(
 }
 
 // --- Shared UI (module scope agar tidak dibuat ulang saat render) ---
-const labelCls = "block text-xs text-gray-400 font-medium";
-const valueCls = "block font-bold text-gray-800";
-const btnCls = "shrink-0 px-3 py-1.5 text-xs font-bold text-blue-600 bg-blue-50 rounded-lg group-hover:bg-blue-100 transition-colors";
-const inputCls = "w-full p-3 bg-gray-50 rounded-xl border-none focus:ring-2 focus:ring-blue-500 font-medium";
+const labelCls = "block text-xs font-medium text-muted";
+const valueCls = "block text-sm font-semibold text-ink";
+const btnCls = "shrink-0 rounded-md bg-accent-soft px-2.5 py-1.5 text-xs font-semibold text-accent transition-colors group-hover:bg-accent group-hover:text-white";
+const inputCls = "min-h-11 w-full rounded-md border border-line bg-paper px-3 text-sm text-ink placeholder:text-muted/60 hover:border-muted/50 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15";
+const areaCls = `${inputCls} min-h-24 resize-y py-2.5 leading-6`;
+const cardCls = "rounded-lg border border-line bg-paper";
 const optCls = (active: boolean) =>
-  `w-full p-4 rounded-xl border-2 text-left font-bold transition-all ${active ? "border-blue-600 bg-blue-50 text-blue-700" : "border-gray-100 hover:border-gray-200 text-gray-600"}`;
+  `w-full rounded-md border px-3.5 py-3 text-left text-sm font-medium transition-colors ${active ? "border-accent bg-accent-soft text-ink" : "border-line text-ink hover:border-accent/50 hover:bg-accent-soft/40"}`;
 
 function Row({ label, value, action, onClick }: { label: string; value: string; action: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="w-full flex items-center justify-between gap-4 py-3 text-left group">
+    <button type="button" onClick={onClick} className="group flex w-full items-center justify-between gap-4 rounded-md px-1 py-3 text-left">
       <span className="space-y-0.5">
         <span className={labelCls}>{label}</span>
         <span className={valueCls}>{value}</span>
@@ -382,47 +385,47 @@ function NewProjectForm() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-8 pb-32 space-y-8">
+    <div className="space-y-8 pb-32">
       {notice && (
-        <div role="status" className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] max-w-[92vw] bg-gray-900 text-white text-sm font-medium px-4 py-3 rounded-xl shadow-lg">
+        <div role="status" className="fixed left-1/2 top-4 z-[60] flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-lg border border-line bg-paper px-4 py-3 text-sm font-medium text-ink shadow-pop">
           {notice}
         </div>
       )}
 
       {/* Header */}
-      <div className="space-y-1">
-        <h1 className="text-2xl font-bold text-gray-900">Buat Proyek Baru</h1>
-        <p className="text-gray-500">Isi data singkat di bawah. Klik tiap bagian untuk memilih detailnya.</p>
-        <Link href="/dashboard/pedoman" className="inline-block text-blue-600 font-medium hover:underline">
+      <div className="border-b border-line pb-6">
+        <h1 className="text-2xl font-semibold tracking-tight text-ink">Buat proyek baru</h1>
+        <p className="mt-2 text-sm leading-6 text-muted">Isi data singkat di bawah. Klik tiap bagian untuk memilih detailnya.</p>
+        <Link href="/dashboard/pedoman" className="mt-1 inline-block text-sm font-semibold text-accent underline decoration-line underline-offset-4 hover:decoration-accent">
           Pakai pedoman kampus dari katalog
         </Link>
       </div>
 
       {/* Bagian 1 */}
       <section className="space-y-4">
-        <h2 className="text-xs font-bold text-gray-400 uppercase tracking-widest">Bagian 1 dari 4: Judul dan penelitian</h2>
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">1 / 4 · Judul dan penelitian</h2>
 
-        <div className="p-5 bg-white rounded-2xl shadow-sm border border-gray-100 space-y-3">
+        <div className={`${cardCls} space-y-3 p-5`}>
           <div className="flex justify-between items-center gap-2">
-            <label htmlFor="judul" className="text-sm font-semibold text-gray-700">Judul penelitian</label>
-            <Link href="/dashboard/brainstorming" className="text-xs text-blue-600 font-medium">Belum punya judul?</Link>
+            <label htmlFor="judul" className="text-sm font-semibold text-ink">Judul penelitian</label>
+            <Link href="/dashboard/brainstorming" className="text-xs font-semibold text-accent hover:underline">Belum punya judul?</Link>
           </div>
           <textarea
             id="judul"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Ketik judul penelitian Anda di sini..."
-            className="w-full p-4 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-blue-500 min-h-[100px] resize-none"
+            className={`${areaCls} min-h-[104px]`}
           />
         </div>
 
-        <div className="px-5 py-2 bg-white rounded-2xl shadow-sm border border-gray-100 divide-y divide-gray-100">
+        <div className={`${cardCls} divide-y divide-line px-4`}>
           <Row label="Jenis penelitian" value={type} action="Ubah" onClick={() => setModal("jenis")} />
           <Row label="Metode penelitian" value={method} action="Pilih" onClick={() => setModal("metode")} />
           <Row label="Tahap pengerjaan" value={STAGES.find((s) => s.id === stage)!.label} action="Ubah" onClick={() => setModal("tahap")} />
         </div>
 
-        <div className="p-5 bg-white rounded-2xl shadow-sm border border-gray-100">
+        <div className={`${cardCls} p-4`}>
           <Row
             label="Pedoman dan struktur bab kustom"
             value={customChapter ? `Struktur kustom (${chapters.length} Bab)` : "Struktur standar 5 Bab"}
@@ -434,8 +437,8 @@ function NewProjectForm() {
 
       {/* Bagian 2 */}
       <section className="space-y-4">
-        <h2 className="text-xs font-bold text-gray-400 uppercase tracking-widest">Bagian 2 dari 4: Identitas dan kampus</h2>
-        <div className="p-6 bg-white rounded-2xl shadow-sm border border-gray-100 grid grid-cols-1 md:grid-cols-2 gap-4">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">2 / 4 · Identitas dan kampus</h2>
+        <div className={`${cardCls} grid grid-cols-1 gap-4 p-5 md:grid-cols-2`}>
           {([
             ["Nama lengkap", studentName, setStudentName, "nama"],
             ["NIM", studentNim, setStudentNim, "nim"],
@@ -444,23 +447,23 @@ function NewProjectForm() {
             ["Fakultas", faculty, setFaculty, "fakultas"],
           ] as const).map(([label, value, setter, id]) => (
             <div key={id} className="space-y-1.5">
-              <label htmlFor={id} className="text-xs font-bold text-gray-400 uppercase">{label}</label>
+              <label htmlFor={id} className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted">{label}</label>
               <input id={id} type="text" value={value} onChange={(e) => setter(e.target.value)} className={inputCls} placeholder={`Masukkan ${label.toLowerCase()}`} />
             </div>
           ))}
           <div className="space-y-1.5">
-            <label htmlFor="logo" className="text-xs font-bold text-gray-400 uppercase">Logo kampus (PNG/JPG, maks 2 MB)</label>
+            <label htmlFor="logo" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted">Logo kampus (PNG/JPG, maks 2 MB)</label>
             <div className="flex items-center gap-3">
-              <label className="flex-1 flex items-center justify-center gap-2 p-3 bg-gray-50 rounded-xl border-2 border-dashed border-gray-200 text-gray-500 hover:bg-gray-100 transition-colors cursor-pointer">
+              <label className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-line bg-canvas px-3 py-2.5 text-sm font-medium text-muted transition-colors hover:border-accent hover:text-accent">
                 <Upload size={18} />
                 <span className="text-sm font-medium">{campusLogo ? "Ganti logo" : "Unggah logo"}</span>
                 <input id="logo" type="file" accept="image/png,image/jpeg" className="sr-only" onChange={(e) => onLogo(e.target.files?.[0])} />
               </label>
-              <div className="w-12 h-12 shrink-0 bg-gray-100 rounded-lg flex items-center justify-center overflow-hidden border border-gray-200">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line bg-canvas">
                 {campusLogo ? (
                   // eslint-disable-next-line @next/next/no-img-element -- pratinjau logo unggahan pengguna (data URL), next/image tidak cocok
                   <img src={campusLogo} alt="Logo kampus" className="w-full h-full object-contain" />
-                ) : <BookOpen size={24} className="text-gray-400" />}
+                ) : <BookOpen size={20} className="text-muted" aria-hidden="true" />}
               </div>
             </div>
           </div>
@@ -469,22 +472,22 @@ function NewProjectForm() {
 
       {/* Bagian 3 */}
       <section className="space-y-4">
-        <h2 className="text-xs font-bold text-gray-400 uppercase tracking-widest">Bagian 3 dari 4: Referensi dan sitasi</h2>
-        <div className="px-5 py-2 bg-white rounded-2xl shadow-sm border border-gray-100 divide-y divide-gray-100">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">3 / 4 · Referensi dan sitasi</h2>
+        <div className={`${cardCls} divide-y divide-line px-4`}>
           <Row label="Gaya sitasi aktif" value={citationStyle} action="Ganti" onClick={() => setModal("sitasi")} />
           <Row label="Pengaturan lanjutan referensi dan penulisan" value={`Min. ${minYear} · ${refSource} · ${language}`} action="Atur" onClick={() => setModal("lanjutan")} />
         </div>
-        <div className="p-5 bg-white rounded-2xl shadow-sm border border-gray-100 space-y-3">
-          <p className="text-sm font-semibold text-gray-700">Data awal dan sumber wajib</p>
+        <div className={`${cardCls} space-y-3 p-5`}>
+          <p className="text-sm font-semibold text-ink">Data awal dan sumber wajib</p>
           <div className="flex flex-col sm:flex-row gap-3">
-            <button onClick={() => setModal("dataAwal")} className="flex-1 p-4 bg-gray-50 rounded-xl flex flex-col items-center gap-2 hover:bg-gray-100 transition-colors">
-              <Plus className="text-blue-600" />
-              <span className="text-sm font-bold text-gray-800">Tambah Data Awal / File</span>
-              {(initialDataText || initialDataFile) && <span className="text-xs text-blue-600 font-medium">Sudah diisi</span>}
+            <button onClick={() => setModal("dataAwal")} className="flex flex-1 flex-col items-center gap-2 rounded-md border border-dashed border-line bg-canvas p-4 text-center transition-colors hover:border-accent hover:text-accent">
+              <Plus className="h-5 w-5 text-accent" aria-hidden="true" />
+              <span className="text-sm font-semibold text-ink">Tambah data awal atau file</span>
+              {(initialDataText || initialDataFile) && <span className="text-xs font-medium text-accent">Sudah diisi</span>}
             </button>
-            <button onClick={() => setModal("artikel")} className="flex-1 p-4 bg-gray-50 rounded-xl flex flex-col items-center gap-2 hover:bg-gray-100 transition-colors">
-              <Layout className="text-blue-600" />
-              <span className="text-sm font-bold text-gray-800">Unggah Artikel / Buku ({refFiles.length}/20)</span>
+            <button onClick={() => setModal("artikel")} className="flex flex-1 flex-col items-center gap-2 rounded-md border border-dashed border-line bg-canvas p-4 text-center transition-colors hover:border-accent hover:text-accent">
+              <Layout className="h-5 w-5 text-accent" aria-hidden="true" />
+              <span className="text-sm font-semibold text-ink">Unggah artikel atau buku ({refFiles.length}/20)</span>
             </button>
           </div>
         </div>
@@ -492,11 +495,11 @@ function NewProjectForm() {
 
       {/* Bagian 4 */}
       <section className="space-y-4">
-        <h2 className="text-xs font-bold text-gray-400 uppercase tracking-widest">Bagian 4 dari 4: Tinjau dan buat</h2>
-        <div className="p-6 bg-blue-50 rounded-2xl border border-blue-100 grid grid-cols-2 md:grid-cols-3 gap-y-4 gap-x-6">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">4 / 4 · Tinjau dan buat</h2>
+        <div className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-lg border border-accent/25 bg-accent-soft p-5 md:grid-cols-3">
           <div className="col-span-2 md:col-span-3">
-            <p className="text-xs text-blue-400 font-bold uppercase mb-1">Judul</p>
-            <p className="font-bold text-blue-900 line-clamp-2">{title || "(Judul belum diisi)"}</p>
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Judul</p>
+            <p className="line-clamp-2 text-sm font-semibold text-ink">{title || "(Judul belum diisi)"}</p>
           </div>
           {([
             ["Metode", method],
@@ -506,14 +509,14 @@ function NewProjectForm() {
             ["Bab aktif", `${customChapter ? chapters.length : 5} Bab`],
           ] as const).map(([label, value]) => (
             <div key={label}>
-              <p className="text-xs text-blue-400 font-bold uppercase mb-1">{label}</p>
-              <p className="font-bold text-blue-800">{value}</p>
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
+              <p className="text-sm font-semibold text-ink">{value}</p>
             </div>
           ))}
         </div>
         <button
           onClick={() => setModal("pratinjau")}
-          className="w-full p-4 bg-white rounded-2xl border border-gray-200 text-gray-700 font-bold hover:bg-gray-50 transition-colors flex items-center justify-center gap-2"
+          className="flex w-full items-center justify-center gap-2 rounded-md border border-line bg-paper px-4 py-3 text-sm font-semibold text-ink transition-colors hover:border-accent hover:text-accent"
         >
           <FileText size={20} />
           Lihat Pratinjau Sampul
@@ -524,7 +527,7 @@ function NewProjectForm() {
       <button
         onClick={handleSave}
         disabled={busy === "save"}
-        className="fixed bottom-6 right-6 z-40 bg-blue-600 text-white rounded-xl shadow-lg hover:bg-blue-700 px-6 py-4 font-bold flex items-center gap-2 transition-transform active:scale-95 disabled:opacity-60"
+        className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3.5 text-sm font-semibold text-white shadow-pop transition-colors hover:bg-accent active:scale-95 disabled:opacity-60"
       >
         {busy === "save" ? <Loader2 size={20} className="animate-spin" /> : <Plus size={20} />}
         <span>{busy === "save" ? "Menyimpan..." : "Lanjutkan"}</span>
@@ -543,14 +546,14 @@ function NewProjectForm() {
       <Modal isOpen={modal === "metode"} onClose={close} title="Metode Penelitian">
         <div className="space-y-4">
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
             <input
               type="search"
               aria-label="Cari metode"
               placeholder="Cari metode..."
               value={searchMethod}
               onChange={(e) => setSearchMethod(e.target.value)}
-              className="w-full pl-10 pr-4 py-3 bg-gray-50 rounded-xl border-none focus:ring-2 focus:ring-blue-500"
+              className={`${inputCls} pl-10`}
             />
           </div>
           <div className="space-y-2">
@@ -566,7 +569,7 @@ function NewProjectForm() {
           {STAGES.map((opt) => (
             <button key={opt.id} onClick={() => { setStage(opt.id); close(); }} className={optCls(stage === opt.id)}>
               <span className="block">{opt.label}</span>
-              <span className="block text-xs font-medium text-gray-500 mt-1">{opt.desc}</span>
+              <span className="mt-1 block text-xs font-normal text-muted">{opt.desc}</span>
             </button>
           ))}
         </div>
@@ -574,23 +577,23 @@ function NewProjectForm() {
 
       <Modal isOpen={modal === "pedoman"} onClose={close} title="Struktur Bab & Pedoman" actionLabel="Simpan">
         <div className="space-y-6">
-          <label className="p-4 bg-gray-50 rounded-xl border-2 border-dashed border-gray-200 flex flex-col items-center gap-2 cursor-pointer hover:bg-gray-100 transition-colors">
-            {busy === "pedoman" ? <Loader2 className="animate-spin text-blue-600" /> : <Upload className="text-gray-400" />}
-            <span className="text-sm font-bold text-gray-600 text-center">Unggah pedoman kampus (.pdf / .docx, maks 15MB)</span>
-            <span className="text-xs text-gray-400 text-center">{guidelineText ? "Pedoman berhasil diekstrak. Unggah lagi untuk mengganti." : "Struktur bab akan disarankan dari isi pedoman."}</span>
+          <label className="flex cursor-pointer flex-col items-center gap-2 rounded-md border border-dashed border-line bg-canvas p-4 transition-colors hover:border-accent">
+            {busy === "pedoman" ? <Loader2 className="h-5 w-5 animate-spin text-accent" /> : <Upload className="h-5 w-5 text-muted" aria-hidden="true" />}
+            <span className="text-center text-sm font-semibold text-ink">Unggah pedoman kampus (.pdf / .docx, maks 15 MB)</span>
+            <span className="text-center text-xs text-muted">{guidelineText ? "Pedoman berhasil diekstrak. Unggah lagi untuk mengganti." : "Struktur bab akan disarankan dari isi pedoman."}</span>
             <input type="file" accept=".pdf,.docx" className="sr-only" onChange={(e) => onGuideline(e.target.files?.[0])} />
           </label>
 
           <div className="flex items-center justify-between gap-4">
-            <label htmlFor="toggle-custom" className="text-sm font-bold text-gray-700">Aktifkan struktur bab kustom</label>
+            <label htmlFor="toggle-custom" className="text-sm font-medium text-ink">Aktifkan struktur bab kustom</label>
             <button
               id="toggle-custom"
               role="switch"
               aria-checked={customChapter}
               onClick={() => setCustomChapter(!customChapter)}
-              className={`shrink-0 w-12 h-6 rounded-full transition-colors relative ${customChapter ? "bg-blue-600" : "bg-gray-200"}`}
+              className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${customChapter ? "bg-accent" : "bg-line"}`}
             >
-              <span className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${customChapter ? "left-7" : "left-1"}`} />
+              <span className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow-sm transition-all ${customChapter ? "left-6" : "left-1"}`} />
             </button>
           </div>
 
@@ -599,18 +602,18 @@ function NewProjectForm() {
               <button
                 key={ch.id}
                 onClick={() => setActiveChapter(idx)}
-                className={`shrink-0 px-4 py-2 rounded-lg text-sm font-bold transition-colors ${activeChapter === idx ? "bg-gray-900 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}
+                className={`shrink-0 rounded-md px-3.5 py-2 text-sm font-semibold transition-colors ${activeChapter === idx ? "bg-ink text-white" : "bg-canvas text-muted hover:bg-accent-soft hover:text-ink"}`}
               >
                 Bab {idx + 1}
               </button>
             ))}
-            <button onClick={addChapter} aria-label="Tambah bab" className="shrink-0 px-3 py-2 rounded-lg bg-gray-100 text-gray-500 hover:bg-gray-200 transition-colors">
+            <button onClick={addChapter} aria-label="Tambah bab" className="shrink-0 rounded-md bg-canvas px-3 py-2 text-muted transition-colors hover:bg-accent-soft hover:text-ink">
               <Plus size={18} />
             </button>
           </div>
 
           <div className="space-y-3">
-            <p className="text-xs font-bold text-gray-400 uppercase">Struktur 4 tingkat (klik judul dua kali untuk edit, gembok untuk kunci)</p>
+            <p className="text-xs font-medium leading-5 text-muted">Struktur 4 tingkat. Klik judul dua kali untuk mengubah, gembok untuk mengunci.</p>
             <ChapterTree
               chapters={chapters}
               onChange={setChapters}
@@ -636,29 +639,32 @@ function NewProjectForm() {
             ["Asal referensi", refOrigin, setRefOrigin, [["Campuran", "Campuran (Dalam & Luar negeri)"], ["Dalam negeri", "Dalam negeri"], ["Luar negeri", "Luar negeri"]]],
             ["Sumber referensi", refSource, setRefSource, [["Umum", "Umum"], ["Terindeks Sinta", "Terindeks Sinta"], ["Terindeks Scopus", "Terindeks Scopus"]]],
             ["Bahasa penulisan", language, setLanguage, [["Indonesia", "Bahasa Indonesia"], ["Inggris", "Bahasa Inggris"]]],
-          ] as const).map(([label, value, setter, options], i) => (
+          ] as const).map(([label, value, setter, options]) => (
             <div key={label} className="space-y-1.5">
-              <label htmlFor={`adv-${i}`} className="text-xs font-bold text-gray-400 uppercase">{label}</label>
-              <select id={`adv-${i}`} value={value} onChange={(e) => setter(e.target.value)} className={`${inputCls} font-bold`}>
-                {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
-              </select>
+              <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted">{label}</span>
+              <Select
+                label={label}
+                value={String(value)}
+                onChange={(v) => setter(v)}
+                options={options.map(([v, text]) => ({ value: v as string, label: text as string }))}
+              />
             </div>
           ))}
           <div className="flex items-center justify-between gap-4">
-            <label htmlFor="toggle-internet" className="text-sm font-bold text-gray-700">Cari data fenomena di internet</label>
+            <label htmlFor="toggle-internet" className="text-sm font-medium text-ink">Cari data fenomena di internet</label>
             <button
               id="toggle-internet"
               role="switch"
               aria-checked={internetSearch}
               onClick={() => setInternetSearch(!internetSearch)}
-              className={`shrink-0 w-12 h-6 rounded-full transition-colors relative ${internetSearch ? "bg-blue-600" : "bg-gray-200"}`}
+              className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${internetSearch ? "bg-accent" : "bg-line"}`}
             >
-              <span className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${internetSearch ? "left-7" : "left-1"}`} />
+              <span className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow-sm transition-all ${internetSearch ? "left-6" : "left-1"}`} />
             </button>
           </div>
           <button
             onClick={() => { setMinYear(2015); setRefOrigin("Campuran"); setRefSource("Umum"); setLanguage("Indonesia"); setInternetSearch(true); }}
-            className="w-full p-3 text-xs font-bold text-red-500 hover:bg-red-50 rounded-xl transition-colors"
+            className="w-full rounded-md p-3 text-xs font-semibold text-red-700 transition-colors hover:bg-red-50"
           >
             Kembalikan ke bawaan
           </button>
@@ -668,19 +674,19 @@ function NewProjectForm() {
       <Modal isOpen={modal === "dataAwal"} onClose={close} title="Data Awal Penelitian" actionLabel="Simpan">
         <div className="space-y-4">
           <div className="space-y-1.5">
-            <label htmlFor="observasi" className="text-xs font-bold text-gray-400 uppercase">Catatan observasi awal</label>
+            <label htmlFor="observasi" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted">Catatan observasi awal</label>
             <textarea
               id="observasi"
               value={initialDataText}
               onChange={(e) => setInitialDataText(e.target.value)}
               placeholder="Tulis hasil observasi, wawancara, atau data awal lainnya..."
-              className="w-full p-4 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-blue-500 min-h-[140px] resize-none"
+              className={`${areaCls} min-h-[140px]`}
             />
           </div>
-          <label className="p-4 bg-gray-50 rounded-xl border-2 border-dashed border-gray-200 flex flex-col items-center gap-2 cursor-pointer hover:bg-gray-100 transition-colors">
-            {busy === "dataAwal" ? <Loader2 className="animate-spin text-blue-600" /> : <Upload className="text-gray-400" />}
-            <span className="text-sm font-bold text-gray-600 text-center">Unggah file pendukung (PDF/DOCX, maks 10 MB)</span>
-            {initialDataFile && <span className="text-xs text-blue-600 font-medium">{initialDataFile.name}</span>}
+          <label className="flex cursor-pointer flex-col items-center gap-2 rounded-md border border-dashed border-line bg-canvas p-4 transition-colors hover:border-accent">
+            {busy === "dataAwal" ? <Loader2 className="h-5 w-5 animate-spin text-accent" /> : <Upload className="h-5 w-5 text-muted" aria-hidden="true" />}
+            <span className="text-center text-sm font-semibold text-ink">Unggah file pendukung (PDF/DOCX, maks 10 MB)</span>
+            {initialDataFile && <span className="text-xs font-medium text-accent">{initialDataFile.name}</span>}
             <input type="file" accept=".pdf,.docx" className="sr-only" onChange={(e) => onInitialFile(e.target.files?.[0])} />
           </label>
         </div>
@@ -688,18 +694,18 @@ function NewProjectForm() {
 
       <Modal isOpen={modal === "artikel"} onClose={close} title={`Artikel / Buku (${refFiles.length}/20)`} actionLabel="Simpan">
         <div className="space-y-4">
-          <label className="p-4 bg-gray-50 rounded-xl border-2 border-dashed border-gray-200 flex flex-col items-center gap-2 cursor-pointer hover:bg-gray-100 transition-colors">
-            {busy === "artikel" ? <Loader2 className="animate-spin text-blue-600" /> : <Upload className="text-gray-400" />}
-            <span className="text-sm font-bold text-gray-600 text-center">Unggah referensi (PDF/DOCX, maks 15 MB per file)</span>
+          <label className="flex cursor-pointer flex-col items-center gap-2 rounded-md border border-dashed border-line bg-canvas p-4 transition-colors hover:border-accent">
+            {busy === "artikel" ? <Loader2 className="h-5 w-5 animate-spin text-accent" /> : <Upload className="h-5 w-5 text-muted" aria-hidden="true" />}
+            <span className="text-center text-sm font-semibold text-ink">Unggah referensi (PDF/DOCX, maks 15 MB per file)</span>
             <input type="file" accept=".pdf,.docx" multiple className="sr-only" onChange={(e) => onRefFiles(e.target.files)} />
           </label>
           {refFiles.length > 0 && (
             <ul className="space-y-2">
               {refFiles.map((f, i) => (
-                <li key={`${f.name}-${i}`} className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl">
-                  <FileText size={18} className="text-blue-600 shrink-0" />
-                  <span className="flex-1 min-w-0 text-sm font-medium text-gray-700 truncate">{f.name}</span>
-                  <button onClick={() => setRefFiles((prev) => prev.filter((_, j) => j !== i))} aria-label={`Hapus ${f.name}`} className="p-1.5 text-red-400 hover:text-red-600">
+                <li key={`${f.name}-${i}`} className="flex items-center gap-3 rounded-md border border-line bg-canvas p-2.5">
+                  <FileText size={16} className="shrink-0 text-accent" aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">{f.name}</span>
+                  <button onClick={() => setRefFiles((prev) => prev.filter((_, j) => j !== i))} aria-label={`Hapus ${f.name}`} className="rounded p-1.5 text-muted transition-colors hover:bg-red-50 hover:text-red-700">
                     <X size={16} />
                   </button>
                 </li>
@@ -710,7 +716,7 @@ function NewProjectForm() {
       </Modal>
 
       <Modal isOpen={modal === "pratinjau"} onClose={close} title="Pratinjau Sampul">
-        <div className="aspect-[1/1.414] w-full bg-white border border-gray-200 shadow-lg p-6 sm:p-10 flex flex-col items-center text-center font-serif text-gray-900">
+        <div className="flex aspect-[1/1.414] w-full flex-col items-center border border-line bg-paper p-6 text-center font-serif text-ink shadow-card sm:p-10">
           <h2 className="text-xl sm:text-2xl font-bold uppercase">{type.includes("Artikel") ? "ARTIKEL ILMIAH" : "SKRIPSI"}</h2>
           <p className="mt-8 text-sm sm:text-base font-bold leading-relaxed uppercase">{title || "JUDUL PENELITIAN ANDA"}</p>
           <div className="my-auto py-6">
@@ -718,7 +724,7 @@ function NewProjectForm() {
               {campusLogo ? (
                 // eslint-disable-next-line @next/next/no-img-element -- pratinjau logo unggahan pengguna (data URL), next/image tidak cocok
                 <img src={campusLogo} alt="Logo kampus" className="w-full h-full object-contain" />
-              ) : <BookOpen size={72} className="text-gray-300" />}
+              ) : <BookOpen size={64} className="text-line" aria-hidden="true" />}
             </div>
           </div>
           <div className="space-y-1">
@@ -739,7 +745,7 @@ function NewProjectForm() {
 
 export default function NewProjectPage() {
   return (
-    <Suspense fallback={<div className="max-w-4xl mx-auto p-8 text-gray-400">Memuat formulir...</div>}>
+    <Suspense fallback={<div className="flex items-center gap-2 p-8 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> Memuat formulir...</div>}>
       <NewProjectForm />
     </Suspense>
   );

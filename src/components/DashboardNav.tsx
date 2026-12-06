@@ -13,7 +13,7 @@ function NavItems() {
   ];
 
   return (
-    <nav aria-label="Navigasi utama" className="order-3 flex w-full items-center gap-1 sm:order-none sm:w-auto">
+    <nav aria-label="Navigasi utama" className="order-3 flex w-full min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap [-ms-overflow-style:none] [scrollbar-width:none] sm:order-none sm:w-auto sm:flex-1 [&::-webkit-scrollbar]:hidden">
       {links.map(({ href, label }) => {
         const active = href === "/dashboard" ? pathname === href : pathname.startsWith(href);
         return (

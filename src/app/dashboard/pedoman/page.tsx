@@ -4,7 +4,7 @@ import { TemplateSelector } from "@/components/pedoman/TemplateSelector";
 
 export default function PedomanPage() {
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-8">
+    <div className="w-full space-y-8">
       <header className="max-w-2xl border-b border-line pb-10">
         <h1 className="text-[2rem] font-semibold leading-tight tracking-[-0.035em] sm:text-4xl">Pedoman & katalog</h1>
         <p className="mt-3 text-base leading-7 text-muted">

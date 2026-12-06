@@ -62,18 +62,18 @@ export default function AccountMenu() {
     <div className="relative ml-2" ref={menuRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2 rounded-md p-1.5 hover:bg-paper focus:outline-none focus:ring-2 focus:ring-accent/20"
+        className={`flex items-center gap-2 rounded-md p-1.5 transition-colors hover:bg-paper ${isOpen ? "bg-paper ring-1 ring-line" : ""}`}
         aria-haspopup="true"
         aria-expanded={isOpen}
       >
-        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-soft text-xs font-bold text-accent">
+        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-xs font-semibold text-white">
           {initials}
         </div>
         <div className="hidden flex-col items-start text-left sm:flex">
           <span className="max-w-[120px] truncate text-xs font-semibold text-ink">
             {user?.name || "Akun"}
           </span>
-          <span className="max-w-[120px] truncate text-[10px] text-muted">
+          <span className="max-w-[120px] truncate text-[11px] text-muted">
             {user?.email}
           </span>
         </div>
@@ -81,27 +81,27 @@ export default function AccountMenu() {
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 top-full z-50 mt-2 w-56 origin-top-right rounded-lg border border-line bg-paper p-1.5 shadow-lg ring-1 ring-black/5 focus:outline-none">
-          <div className="px-3 py-2.5 border-b border-line mb-1">
-            <p className="text-sm font-semibold text-ink truncate">{user?.name}</p>
-            <p className="text-xs text-muted truncate">{user?.email}</p>
+        <div className="absolute right-0 top-full z-50 mt-2 w-64 origin-top-right rounded-xl border border-line bg-paper p-1.5 shadow-pop">
+          <div className="mb-1 border-b border-line px-3 py-2.5">
+            <p className="truncate text-sm font-semibold text-ink">{user?.name || "Akun"}</p>
+            <p className="truncate text-xs text-muted">{user?.email}</p>
           </div>
-          
+
           <Link
             href="/dashboard/pengaturan"
-            className="flex items-center gap-2.5 rounded-md px-3 py-2 text-sm text-ink hover:bg-accent-soft transition-colors"
+            className="flex items-center gap-2.5 rounded-md px-3 py-2.5 text-sm font-medium text-ink transition-colors hover:bg-accent-soft"
             onClick={() => setIsOpen(false)}
           >
-            <Settings className="h-4 w-4 text-muted" />
-            Pengaturan Akun
+            <Settings className="h-4 w-4 text-muted" aria-hidden="true" />
+            Pengaturan akun
           </Link>
-          
+
           <button
             onClick={handleSignOut}
-            className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50 transition-colors"
+            className="flex w-full items-center gap-2.5 rounded-md px-3 py-2.5 text-left text-sm font-medium text-red-700 transition-colors hover:bg-red-50"
           >
-            <LogOut className="h-4 w-4" />
-            Sign Out
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+            Keluar
           </button>
         </div>
       )}

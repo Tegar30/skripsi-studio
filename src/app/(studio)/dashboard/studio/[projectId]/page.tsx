@@ -24,6 +24,7 @@ import {
 } from "@/lib/preferences";
 import { generateFrontMatter } from "@/lib/academic/front-matter-generator";
 import Modal from "@/components/ui/Modal";
+import Select from "@/components/ui/Select";
 import { TypographySection } from "@/components/settings/TypographySection";
 import { NumberingSection } from "@/components/settings/NumberingSection";
 import { PaperMarginSection } from "@/components/settings/PaperMarginSection";
@@ -118,6 +119,8 @@ function EditorContent() {
   const [referenceType, setReferenceType] = useState<ReferenceSourceType>("journal");
   const [refSettings, setRefSettings] = useState<RefSettings>(readRefSettings(undefined));
   const [formatOpen, setFormatOpen] = useState(false);
+  const [toolbarFont, setToolbarFont] = useState("Times New Roman");
+  const [toolbarSize, setToolbarSize] = useState("12");
   const [layoutDraft, setLayoutDraft] = useState<LayoutPreferences>(parseLayoutPreferences(null));
 
   const refreshReferences = async () => {
@@ -586,7 +589,7 @@ function EditorContent() {
       {/* Workspace */}
       <div className="relative flex min-h-0 flex-1">
         {/* Left sidebar */}
-        <aside className={`absolute inset-y-0 left-0 z-20 flex w-64 flex-col border-r border-line bg-paper transition-transform duration-200 lg:relative lg:translate-x-0 ${leftOpen ? "translate-x-0" : "-translate-x-full"}`}>
+        <aside className={`absolute inset-y-0 left-0 z-20 flex w-[268px] flex-col border-r border-line bg-paper transition-transform duration-200 lg:relative lg:translate-x-0 ${leftOpen ? "translate-x-0" : "-translate-x-full"}`}>
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-line px-4">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Daftar isi</h2>
             <button onClick={() => setLeftOpen(false)} className="rounded p-1 text-muted hover:text-ink lg:hidden" aria-label="Tutup navigasi">
@@ -622,28 +625,26 @@ function EditorContent() {
         <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
           {/* Toolbar */}
           <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-0.5 overflow-x-auto border-b border-line bg-paper px-3 py-1">
-            <select
-              aria-label="Jenis font"
-              onChange={(e) => exec("fontName", e.target.value)}
-              defaultValue="Times New Roman"
-              className="h-7 shrink-0 rounded border border-line bg-paper px-1 text-xs text-ink focus:border-accent focus:outline-none"
-            >
-              {FONT_BODY_OPTIONS.map((font) => (
-                <option key={font} value={font}>{font}</option>
-              ))}
-            </select>
-            <select
-              aria-label="Ukuran font"
-              onChange={(e) => applyFontSize(Number(e.target.value))}
-              defaultValue="12"
-              className="h-7 shrink-0 rounded border border-line bg-paper px-1 text-xs text-ink focus:border-accent focus:outline-none"
-            >
-              {FONT_SIZE_OPTIONS.map((pt) => (
-                <option key={pt} value={pt}>{pt} pt</option>
-              ))}
-            </select>
+            <div className="w-40 shrink-0">
+              <Select
+                compact
+                label="Jenis font"
+                value={toolbarFont}
+                onChange={(v) => { setToolbarFont(v); exec("fontName", v); }}
+                options={FONT_BODY_OPTIONS.map((font) => ({ value: font, label: font }))}
+              />
+            </div>
+            <div className="w-[88px] shrink-0">
+              <Select
+                compact
+                label="Ukuran font"
+                value={toolbarSize}
+                onChange={(v) => { setToolbarSize(v); applyFontSize(Number(v)); }}
+                options={FONT_SIZE_OPTIONS.map((pt) => ({ value: String(pt), label: `${pt} pt` }))}
+              />
+            </div>
             <div className="mx-1.5 h-4 w-px shrink-0 bg-line" />
-            <button onClick={() => exec("bold")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink" aria-label="Tebal"><Bold className="h-3.5 w-3.5" /></button>
+            <button onClick={() => exec("bold")} className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink" aria-label="Tebal"><Bold className="h-4 w-4" /></button>
             <button onClick={() => exec("italic")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink" aria-label="Miring"><Italic className="h-3.5 w-3.5" /></button>
             <button onClick={() => exec("underline")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink" aria-label="Garis bawah"><Underline className="h-3.5 w-3.5" /></button>
             <div className="mx-1.5 h-4 w-px shrink-0 bg-line" />
@@ -715,7 +716,7 @@ function EditorContent() {
                 onInput={() => { markDirty(); syncSelection(); }}
                 onKeyUp={syncSelection}
                 onMouseUp={syncSelection}
-                className="min-h-[55vh] w-full bg-transparent font-serif text-[15px] leading-8 text-ink outline-none [&_h2]:mb-4 [&_h2]:text-center [&_h2]:text-base [&_h2]:font-bold [&_h3]:mb-3 [&_h3]:text-sm [&_h3]:font-bold [&_h4]:mb-2 [&_h4]:text-sm [&_h4]:font-semibold [&_p]:my-2 [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:bg-accent-soft [&_th]:px-2 [&_th]:py-1 [&_th]:text-left"
+                className="min-h-[55vh] w-full max-w-[68ch] bg-transparent font-serif text-[17px] leading-[1.85] text-ink outline-none [&_h2]:mb-4 [&_h2]:text-center [&_h2]:text-base [&_h2]:font-bold [&_h3]:mb-3 [&_h3]:text-sm [&_h3]:font-bold [&_h4]:mb-2 [&_h4]:text-sm [&_h4]:font-semibold [&_p]:my-2 [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:bg-accent-soft [&_th]:px-2 [&_th]:py-1 [&_th]:text-left"
                 data-placeholder="Mulai tulis konten bab di sini..."
                 role="textbox"
                 aria-multiline="true"
@@ -726,7 +727,7 @@ function EditorContent() {
         </main>
 
         {/* Right sidebar - AI */}
-        <aside className={`absolute inset-y-0 right-0 z-20 flex w-[320px] flex-col border-l border-line bg-paper transition-transform duration-200 xl:relative xl:translate-x-0 ${rightOpen ? "translate-x-0" : "translate-x-full"}`}>
+        <aside className={`absolute inset-y-0 right-0 z-20 flex w-[336px] flex-col border-l border-line bg-paper transition-transform duration-200 xl:relative xl:translate-x-0 ${rightOpen ? "translate-x-0" : "translate-x-full"}`}>
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-line px-4">
             <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
               <Sparkles className="h-3.5 w-3.5 text-accent" /> Asisten AI
@@ -754,7 +755,7 @@ function EditorContent() {
             <div className="space-y-2 border-t border-line pt-4">
               <h4 className="text-xs font-semibold text-muted">Revisi Cerdas</h4>
               {selectedText ? (
-                <p className="flex items-center gap-1.5 rounded-md border border-accent/30 bg-accent-soft px-2.5 py-2 text-[11px] font-medium text-accent">
+                <p className="flex items-center gap-1.5 rounded-md border border-accent/30 bg-accent-soft px-2.5 py-2 text-xs font-medium text-accent">
                   <Check className="h-3.5 w-3.5" /> Teks terpilih siap direvisi
                 </p>
               ) : null}
@@ -797,7 +798,7 @@ function EditorContent() {
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <label className="space-y-1">
-                  <span className="block text-[11px] text-muted">Tahun min</span>
+                  <span className="block text-xs text-muted">Tahun min</span>
                   <input
                     type="number"
                     min={1900}
@@ -808,47 +809,48 @@ function EditorContent() {
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="block text-[11px] text-muted">Bahasa</span>
-                  <select
+                  <span className="block text-xs text-muted">Bahasa</span>
+                  <Select
+                    label="Bahasa referensi"
                     value={refSettings.language}
-                    onChange={(e) => persistRefSettings({ ...refSettings, language: e.target.value })}
-                    className="min-h-9 w-full rounded-md border border-line bg-paper px-2 text-xs text-ink focus:border-accent focus:outline-none"
-                  >
-                    {REF_LANGUAGES.map((v) => <option key={v} value={v}>{v}</option>)}
-                  </select>
+                    onChange={(v) => persistRefSettings({ ...refSettings, language: v })}
+                    options={REF_LANGUAGES.map((v) => ({ value: v, label: v }))}
+                    className="min-h-9 text-xs"
+                  />
                 </label>
                 <label className="space-y-1">
-                  <span className="block text-[11px] text-muted">Asal</span>
-                  <select
+                  <span className="block text-xs text-muted">Asal</span>
+                  <Select
+                    label="Asal referensi"
                     value={refSettings.refOrigin}
-                    onChange={(e) => persistRefSettings({ ...refSettings, refOrigin: e.target.value })}
-                    className="min-h-9 w-full rounded-md border border-line bg-paper px-2 text-xs text-ink focus:border-accent focus:outline-none"
-                  >
-                    {REF_ORIGINS.map((v) => <option key={v} value={v}>{v}</option>)}
-                  </select>
+                    onChange={(v) => persistRefSettings({ ...refSettings, refOrigin: v })}
+                    options={REF_ORIGINS.map((v) => ({ value: v, label: v }))}
+                    className="min-h-9 text-xs"
+                  />
                 </label>
                 <label className="space-y-1">
-                  <span className="block text-[11px] text-muted">Sumber</span>
-                  <select
+                  <span className="block text-xs text-muted">Sumber</span>
+                  <Select
+                    label="Sumber referensi"
                     value={refSettings.refSource}
-                    onChange={(e) => persistRefSettings({ ...refSettings, refSource: e.target.value })}
-                    className="min-h-9 w-full rounded-md border border-line bg-paper px-2 text-xs text-ink focus:border-accent focus:outline-none"
-                  >
-                    {REF_SOURCES.map((v) => <option key={v} value={v}>{v}</option>)}
-                  </select>
+                    onChange={(v) => persistRefSettings({ ...refSettings, refSource: v })}
+                    options={REF_SOURCES.map((v) => ({ value: v, label: v }))}
+                    className="min-h-9 text-xs"
+                  />
                 </label>
               </div>
-              <select
-                aria-label="Tipe sumber referensi"
+              <Select
+                label="Tipe sumber referensi"
                 value={referenceType}
-                onChange={(e) => setReferenceType(e.target.value as ReferenceSourceType)}
-                className="min-h-9 w-full rounded-md border border-line bg-paper px-2 text-xs text-ink focus:border-accent focus:outline-none"
-              >
-                <option value="journal">Jurnal</option>
-                <option value="book">Buku</option>
-                <option value="regulation">Peraturan</option>
-                <option value="web">Web</option>
-              </select>
+                onChange={(v) => setReferenceType(v as ReferenceSourceType)}
+                options={[
+                  { value: "journal", label: "Jurnal" },
+                  { value: "book", label: "Buku" },
+                  { value: "regulation", label: "Peraturan" },
+                  { value: "web", label: "Web" },
+                ]}
+                className="min-h-9 text-xs"
+              />
               <label className="flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-line bg-paper px-3 text-xs font-semibold text-muted hover:border-accent hover:text-accent">
                 {referenceBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
                 Unggah PDF/DOCX
@@ -875,7 +877,7 @@ function EditorContent() {
                     <li key={ref.id} className="flex items-start gap-2 rounded-md bg-canvas px-2.5 py-2">
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-xs font-medium text-ink">{ref.metadata?.title || "Tanpa judul"}</p>
-                        <p className="text-[11px] text-muted">
+                        <p className="text-xs text-muted">
                           {[ref.metadata?.authors?.[0], ref.metadata?.year, ref.metadata?.sourceType].filter(Boolean).join(" · ") || "Metadata minim"}
                         </p>
                       </div>
@@ -933,22 +935,22 @@ function EditorContent() {
             <h4 className="mb-3 text-sm font-semibold text-ink">Pratinjau Daftar Isi, Tabel, Gambar</h4>
             <div className="grid gap-4 sm:grid-cols-3">
               <div>
-                <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Daftar Isi</p>
-                <ul className="space-y-0.5 text-[11px] leading-5 text-ink">
+                <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Daftar Isi</p>
+                <ul className="space-y-0.5 text-xs leading-5 text-ink">
                   {frontMatter.toc.slice(0, 10).map((entry) => (
                     <li key={entry.id} style={{ paddingLeft: `${(entry.level - 1) * 8}px` }}>{entry.label}</li>
                   ))}
                 </ul>
               </div>
               <div>
-                <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Daftar Tabel</p>
-                <ul className="space-y-0.5 text-[11px] leading-5 text-ink">
+                <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Daftar Tabel</p>
+                <ul className="space-y-0.5 text-xs leading-5 text-ink">
                   {frontMatter.lot.length ? frontMatter.lot.map((entry) => <li key={entry.id}>{entry.label}</li>) : <li className="text-muted">Belum ada</li>}
                 </ul>
               </div>
               <div>
-                <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Daftar Gambar</p>
-                <ul className="space-y-0.5 text-[11px] leading-5 text-ink">
+                <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Daftar Gambar</p>
+                <ul className="space-y-0.5 text-xs leading-5 text-ink">
                   {frontMatter.lof.length ? frontMatter.lof.map((entry) => <li key={entry.id}>{entry.label}</li>) : <li className="text-muted">Belum ada</li>}
                 </ul>
               </div>

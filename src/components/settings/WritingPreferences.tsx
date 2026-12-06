@@ -11,6 +11,7 @@ import {
   parseWritingStylePrompts,
   DEFAULT_PROMPTS,
 } from "@/lib/preferences";
+import SelectControl from "@/components/ui/Select";
 import { TypographySection } from "./TypographySection";
 import { NumberingSection } from "./NumberingSection";
 import { PaperMarginSection } from "./PaperMarginSection";
@@ -24,7 +25,7 @@ interface Notice {
   msg: string;
 }
 
-const sectionCls = "rounded-lg border border-line bg-paper p-5";
+const sectionCls = "rounded-lg border border-line bg-paper p-5 sm:p-6";
 const titleCls = "mb-4 text-base font-semibold text-ink";
 const labelCls = "mb-1.5 block text-sm font-medium text-ink";
 const selectCls =
@@ -257,8 +258,8 @@ export function Section({ title, children }: { title: string; children: React.Re
 
 export function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div>
-      <label className={labelCls}>{label}</label>
+    <div className="min-w-0">
+      <span className={labelCls}>{label}</span>
       {children}
     </div>
   );
@@ -268,20 +269,14 @@ export function Select({
   value,
   onChange,
   options,
+  label,
 }: {
   value: string;
   onChange: (v: string) => void;
   options: { value: string; label: string }[];
+  label?: string;
 }) {
-  return (
-    <select className={selectCls} value={value} onChange={(e) => onChange(e.target.value)}>
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
-  );
+  return <SelectControl value={value} onChange={onChange} options={options} label={label} />;
 }
 
 export function NumberInput({
@@ -290,17 +285,19 @@ export function NumberInput({
   step = 1,
   min = 0,
   max = 100,
+  className,
 }: {
   value: number;
   onChange: (v: number) => void;
   step?: number;
   min?: number;
   max?: number;
+  className?: string;
 }) {
   return (
     <input
       type="number"
-      className={inputCls}
+      className={`${inputCls} ${className ?? ""}`}
       value={value}
       step={step}
       min={min}

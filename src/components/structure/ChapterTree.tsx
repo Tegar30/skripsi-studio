@@ -222,7 +222,7 @@ export function ChapterTree({ chapters, onChange, activeChapterId, onSelect, pro
                     onDoubleClick={() => { if (!sub.locked) startEdit(sub.id, sub.title); }}
                     title={sub.locked ? "Terkunci" : "Klik dua kali untuk mengedit"}
                   >
-                    <span className="text-[11px] tabular-nums text-muted mr-1">{sub.id}</span>
+                    <span className="text-xs tabular-nums text-muted mr-1">{sub.id}</span>
                     {sub.title}
                   </span>
                 )}

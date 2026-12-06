@@ -64,7 +64,7 @@ export default function LoginPage() {
           <h1 className="text-3xl font-semibold tracking-[-0.03em] text-ink">
             {mode === "login" ? "Lanjutkan tulisan Anda" : "Mulai ruang kerja Anda"}
           </h1>
-          <p className="mt-3 text-[15px] leading-6 text-muted">
+          <p className="mt-3 text-[0.9375rem] leading-6 text-muted">
             {mode === "login" ? "Masuk untuk membuka proyek dan naskah terakhir." : "Buat akun untuk menyimpan proyek skripsi."}
           </p>
 
@@ -103,7 +103,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-ink px-4 text-[15px] font-semibold text-white hover:bg-accent disabled:opacity-50"
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-ink px-4 text-[0.9375rem] font-semibold text-white hover:bg-accent disabled:opacity-50"
             >
               {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
               {loading ? "Memproses..." : mode === "login" ? "Masuk" : "Buat akun"}
@@ -120,7 +120,7 @@ export default function LoginPage() {
           <button
             type="button"
             onClick={handleGoogleLogin}
-            className="min-h-12 w-full rounded-md border border-line bg-paper px-4 text-[15px] font-semibold text-ink hover:border-muted/50 hover:bg-canvas"
+            className="min-h-12 w-full rounded-md border border-line bg-paper px-4 text-[0.9375rem] font-semibold text-ink hover:border-muted/50 hover:bg-canvas"
           >
             Lanjut dengan Google
           </button>

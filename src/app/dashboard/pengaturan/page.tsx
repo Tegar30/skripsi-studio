@@ -214,7 +214,7 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className={`mx-auto w-full ${activeTab === "preferensi" ? "max-w-7xl" : "max-w-5xl"}`}>
+    <div className="w-full">
       <header className="mb-8 border-b border-line pb-6">
         <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Pengaturan Akun</h1>
         <p className="mt-2 text-sm leading-6 text-muted">Kelola profil, kunci API, preferensi penulisan, dan keamanan akun Anda.</p>
@@ -233,7 +233,7 @@ export default function SettingsPage() {
       )}
 
       <div className="flex flex-col gap-8 lg:flex-row">
-        <nav className="flex shrink-0 flex-row gap-1 overflow-x-auto lg:w-56 lg:flex-col" aria-label="Tab pengaturan">
+        <nav className="flex shrink-0 flex-row gap-1 overflow-x-auto pb-1 lg:w-60 lg:flex-col lg:pb-0" aria-label="Tab pengaturan">
           {TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -326,10 +326,10 @@ export default function SettingsPage() {
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="text-sm font-semibold text-ink">{p.label}</span>
-                            <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${p.provider_type === "gemini" ? "bg-blue-50 text-blue-700" : "bg-amber-50 text-amber-700"}`}>
+                            <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${p.provider_type === "gemini" ? "bg-accent-soft text-accent" : "bg-amber-50 text-amber-800"}`}>
                               {p.provider_type === "gemini" ? "Gemini" : "OpenAI"}
                             </span>
-                            {!p.is_active && <span className="text-[10px] font-medium text-muted">(Nonaktif)</span>}
+                            {!p.is_active && <span className="text-[11px] font-medium text-muted">(Nonaktif)</span>}
                           </div>
                           <p className="mt-0.5 text-xs text-muted">Prioritas #{idx + 1}</p>
                         </div>
@@ -350,7 +350,7 @@ export default function SettingsPage() {
                             onChange={(e) => updateProvider(p.id, { api_key: e.target.value })}
                             placeholder="Masukkan kunci API"
                           />
-                          <p className="mt-1 text-[11px] text-muted">
+                          <p className="mt-1 text-xs text-muted">
                             {p.api_key ? `Tersimpan: ${p.api_key.slice(0, 4)}...${p.api_key.slice(-4)}` : "Belum ada kunci"}
                           </p>
                         </div>
