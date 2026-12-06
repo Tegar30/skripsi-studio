@@ -43,22 +43,26 @@ export function TypographySection({
 }) {
   return (
     <Section title="Tipografi">
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Field label="Font Utama">
-          <Select value={layout.font_body} onChange={(v) => update({ font_body: v })} options={FONT_OPTIONS} />
+          <div className="w-full">
+            <Select value={layout.font_body} onChange={(v) => update({ font_body: v })} options={FONT_OPTIONS} label="Font Utama" />
+          </div>
         </Field>
         <Field label="Font Kode Lampiran">
-          <Select value={layout.font_code} onChange={(v) => update({ font_code: v })} options={CODE_FONT_OPTIONS} />
+          <div className="w-full">
+            <Select value={layout.font_code} onChange={(v) => update({ font_code: v })} options={CODE_FONT_OPTIONS} label="Font Kode Lampiran" />
+          </div>
         </Field>
       </div>
 
-      <div className="mt-5 border-t border-line pt-4">
+      <div className="mt-6 border-t border-line pt-5">
         <p className="text-sm font-medium text-ink">Ukuran huruf per bagian</p>
         <p className="mt-0.5 text-xs leading-5 text-muted">Isi manual dalam pt. Berlaku saat mengekspor ke DOCX.</p>
-        <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 sm:grid-cols-3">
+        <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
           {SIZE_FIELDS.map(({ key, label, min, max }) => (
             <label key={key} className="block min-w-0">
-              <span className="mb-1.5 block truncate text-xs font-medium text-muted">{label}</span>
+              <span className="mb-1.5 block text-xs font-medium text-ink">{label}</span>
               <span className="relative block">
                 <NumberInput
                   value={layout[key] as number}
@@ -66,7 +70,7 @@ export function TypographySection({
                   step={1}
                   min={min}
                   max={max}
-                  className="pr-8 tabular-nums"
+                  className="pr-9 tabular-nums"
                 />
                 <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted">pt</span>
               </span>

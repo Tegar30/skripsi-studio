@@ -7,7 +7,8 @@ import { Suspense } from "react";
 function NavItems() {
   const pathname = usePathname();
   const links = [
-    { href: "/dashboard", label: "Proyek" },
+    { href: "/dashboard", label: "Beranda" },
+    { href: "/dashboard/proyek", label: "Proyek" },
     { href: "/dashboard/pedoman", label: "Pedoman" },
     { href: "/dashboard/brainstorming", label: "Brainstorming" },
   ];
@@ -33,7 +34,7 @@ function NavItems() {
 
 export default function DashboardNav() {
   return (
-    <Suspense fallback={<div className="flex h-9 w-48 items-center text-xs text-muted">Memuat menu...</div>}>
+    <Suspense fallback={<div className="flex h-9 w-48 items-center text-xs text-muted">Memuat menu…</div>}>
       <NavItems />
     </Suspense>
   );

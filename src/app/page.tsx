@@ -3,6 +3,8 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createServerClient } from "@supabase/ssr";
 
+export const instant = false;
+
 async function RootRedirect() {
   const cookieStore = await cookies();
   const supabase = createServerClient(

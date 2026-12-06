@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, FilePlus2, Lightbulb, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowRight, FilePlus2, Lightbulb, Loader2, Pencil, Search, Trash2 } from "lucide-react";
 import { authFetch } from "@/lib/supabase";
 import { clearLocalProjectCache } from "@/lib/project-store";
 
@@ -21,9 +21,10 @@ const stages: Record<string, string> = {
   full: "Skripsi penuh",
 };
 
-export default function DashboardClient() {
+export default function ProyekClient() {
   const router = useRouter();
   const [projects, setProjects] = useState<Project[]>([]);
+  const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -35,7 +36,7 @@ export default function DashboardClient() {
         if (res.status === 401) {
           redirected = true;
           clearLocalProjectCache();
-          if (!cancelled) router.replace("/login?redirect=%2Fdashboard");
+          if (!cancelled) router.replace("/login?redirect=%2Fdashboard%2Fproyek");
           return;
         }
         if (res.ok) {
@@ -56,6 +57,19 @@ export default function DashboardClient() {
     return () => { cancelled = true; };
   }, [router]);
 
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return projects;
+    return projects.filter((p) => {
+      const stageLabel = (stages[p.stage] ?? p.stage).toLowerCase();
+      return (
+        p.title.toLowerCase().includes(q) ||
+        p.method.toLowerCase().includes(q) ||
+        stageLabel.includes(q)
+      );
+    });
+  }, [projects, query]);
+
   const handleDelete = async (id: string) => {
     if (!confirm("Hapus proyek ini?")) return;
     const prev = projects;
@@ -65,7 +79,7 @@ export default function DashboardClient() {
       const res = await authFetch(`/api/projects?id=${encodeURIComponent(id)}`, { method: "DELETE" });
       if (res.status === 401) {
         clearLocalProjectCache();
-        router.replace("/login?redirect=%2Fdashboard");
+        router.replace("/login?redirect=%2Fdashboard%2Fproyek");
         return;
       }
       if (!res.ok) {
@@ -92,35 +106,45 @@ export default function DashboardClient() {
 
   return (
     <div className="w-full">
-      <header className="flex flex-col gap-8 border-b border-line pb-10 sm:flex-row sm:items-end sm:justify-between">
-        <div className="max-w-2xl">
-          <h1 className="text-[2rem] font-semibold leading-tight tracking-[-0.035em] text-ink sm:text-4xl">
-            Proyek skripsi Anda
-          </h1>
-          <p className="mt-3 max-w-xl text-base leading-7 text-muted">
-            Lanjutkan naskah terakhir atau mulai penelitian baru. Semua bab dan catatan tetap dalam satu ruang kerja.
-          </p>
-        </div>
-        <Link
-          href="/dashboard/proyek-baru"
-          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md bg-ink px-5 text-sm font-semibold text-white hover:bg-accent"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Buat proyek baru
-        </Link>
+      <header className="border-b border-line pb-8">
+        <h1 className="text-[2rem] font-semibold leading-tight tracking-[-0.035em] text-ink sm:text-4xl">
+          Daftar proyek
+        </h1>
+        <p className="mt-3 max-w-2xl text-base leading-7 text-muted">
+          Kelola seluruh naskah skripsi Anda, lanjutkan penulisan bab, atau ubah konfigurasi penelitian.
+        </p>
       </header>
 
-      <section aria-labelledby="daftar-proyek" className="mt-12">
-        <div className="mb-5 flex items-end justify-between gap-4">
-          <h2 id="daftar-proyek" className="text-lg font-semibold tracking-tight">Daftar proyek</h2>
-          <span className="text-sm tabular-nums text-muted">{projects.length} proyek</span>
+      <section aria-labelledby="daftar-proyek" className="mt-8">
+        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-baseline gap-3">
+            <h2 id="daftar-proyek" className="text-lg font-semibold tracking-tight text-ink">Semua proyek</h2>
+            <span className="text-sm tabular-nums text-muted">
+              {filtered.length}{query.trim() ? ` dari ${projects.length}` : ""} proyek
+            </span>
+          </div>
+
+          {projects.length > 0 && (
+            <div className="relative w-full sm:max-w-xs">
+              <label htmlFor="cari-proyek" className="sr-only">Cari proyek</label>
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+              <input
+                id="cari-proyek"
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Cari judul atau metode…"
+                className="min-h-11 w-full rounded-md border border-line bg-paper pl-9 pr-3.5 text-sm text-ink placeholder:text-muted/65 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20"
+              />
+            </div>
+          )}
         </div>
 
         {projects.length === 0 ? (
           <div className="grid overflow-hidden rounded-lg border border-line bg-paper md:grid-cols-[1.15fr_0.85fr]">
             <div className="p-7 sm:p-10 lg:p-12">
               <FilePlus2 className="h-7 w-7 text-accent" strokeWidth={1.6} aria-hidden="true" />
-              <h3 className="mt-7 text-2xl font-semibold tracking-[-0.025em]">Mulai dari judul penelitian</h3>
+              <h3 className="mt-7 text-2xl font-semibold tracking-[-0.025em]">Belum ada proyek</h3>
               <p className="mt-3 max-w-md text-[0.9375rem] leading-7 text-muted">
                 Buat proyek untuk menentukan metode, susunan bab, pedoman kampus, dan referensi. Setelah itu, Anda dapat langsung menulis per sub-bab.
               </p>
@@ -147,10 +171,22 @@ export default function DashboardClient() {
               </Link>
             </div>
           </div>
+        ) : filtered.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-line bg-paper p-10 text-center">
+            <p className="text-sm font-semibold text-ink">Tidak ada proyek yang cocok</p>
+            <p className="mt-1 text-sm text-muted">Coba kata kunci lain atau hapus pencarian.</p>
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              className="mt-4 inline-flex min-h-10 items-center rounded-md border border-line bg-canvas px-4 text-xs font-semibold text-ink hover:border-accent hover:text-accent"
+            >
+              Reset pencarian
+            </button>
+          </div>
         ) : (
           <ol className="border-t border-line">
-            {projects.map((project, index) => (
-              <li key={project.id} className="group grid gap-5 border-b border-line py-7 sm:grid-cols-[2.5rem_minmax(0,1fr)_auto] sm:items-center sm:gap-6">
+            {filtered.map((project, index) => (
+              <li key={project.id} className="group grid gap-5 border-b border-line py-6 sm:grid-cols-[2.5rem_minmax(0,1fr)_auto] sm:items-center sm:gap-6">
                 <span className="hidden pt-1 text-sm tabular-nums text-muted sm:block" aria-hidden="true">
                   {String(index + 1).padStart(2, "0")}
                 </span>
@@ -198,22 +234,6 @@ export default function DashboardClient() {
           </ol>
         )}
       </section>
-
-      {projects.length > 0 ? (
-        <aside className="mt-12 flex flex-col gap-4 rounded-lg bg-accent-soft p-6 sm:flex-row sm:items-center sm:justify-between sm:p-7">
-          <div>
-            <h2 className="text-base font-semibold">Perlu mengeksplorasi topik lain?</h2>
-            <p className="mt-1 text-sm leading-6 text-muted">Ubah topik dan bidang ilmu menjadi pilihan judul penelitian.</p>
-          </div>
-          <Link
-            href="/dashboard/brainstorming"
-            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md border border-accent/30 bg-paper px-4 text-sm font-semibold text-accent hover:border-accent"
-          >
-            Brainstorming judul
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </Link>
-        </aside>
-      ) : null}
     </div>
   );
 }

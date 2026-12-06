@@ -1,7 +1,7 @@
-import DashboardClient from "./dashboard-client";
+import BerandaClient from "./BerandaClient";
 
 export const instant = false;
 
 export default function DashboardPage() {
-  return <DashboardClient />;
+  return <BerandaClient />;
 }

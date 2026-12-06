@@ -29,18 +29,36 @@ const SOURCE_PREFIX_OPTIONS = [
 export function NumberingSection({
   layout,
   update,
+  previewTable,
+  previewFigure,
 }: {
   layout: LayoutPreferences;
   update: (patch: Partial<LayoutPreferences>) => void;
+  previewTable?: string;
+  previewFigure?: string;
 }) {
+  const activeOption = NUMBERING_OPTIONS.find((o) => o.value === layout.numbering_style) ?? NUMBERING_OPTIONS[2];
+  const [fallbackTable, fallbackFigure] = activeOption.preview.split(" / ");
+
   return (
     <Section title="Penomoran Tabel dan Gambar">
-      <p className="mb-3 text-sm text-muted">
+      <p className="mb-4 text-sm text-muted">
         Satu pola berlaku seragam untuk Tabel, Gambar, Daftar Tabel, dan Daftar Gambar.
       </p>
 
-      {/* Live preview cards */}
-      <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mb-5 w-full rounded-lg border border-accent/30 bg-accent-soft p-4">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+          Pratinjau Penomoran
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-sm text-ink">
+          <span>{previewTable ?? fallbackTable}</span>
+          <span className="text-muted" aria-hidden="true">|</span>
+          <span>{previewFigure ?? fallbackFigure}</span>
+        </div>
+      </div>
+
+      {/* Pola penomoran */}
+      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
         {NUMBERING_OPTIONS.map((opt) => {
           const active = layout.numbering_style === opt.value;
           return (
@@ -49,7 +67,7 @@ export function NumberingSection({
               type="button"
               onClick={() => update({ numbering_style: opt.value })}
               aria-pressed={active}
-              className={`flex flex-col rounded-lg border p-3 text-left transition-colors ${
+              className={`flex min-w-0 flex-col rounded-lg border p-3.5 text-left transition-colors ${
                 active
                   ? "border-accent bg-accent-soft"
                   : "border-line bg-paper hover:border-accent/50"
@@ -62,12 +80,13 @@ export function NumberingSection({
         })}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Field label="Posisi Judul Tabel">
           <Select
             value={layout.table_caption_position}
             onChange={(v) => update({ table_caption_position: v as LayoutPreferences["table_caption_position"] })}
             options={TABLE_POS_OPTIONS}
+            label="Posisi Judul Tabel"
           />
         </Field>
         <Field label="Posisi Judul Gambar">
@@ -75,6 +94,7 @@ export function NumberingSection({
             value={layout.image_caption_position}
             onChange={(v) => update({ image_caption_position: v as LayoutPreferences["image_caption_position"] })}
             options={IMAGE_POS_OPTIONS}
+            label="Posisi Judul Gambar"
           />
         </Field>
         <Field label="Awalan Sumber">
@@ -82,6 +102,7 @@ export function NumberingSection({
             value={layout.source_prefix}
             onChange={(v) => update({ source_prefix: v as LayoutPreferences["source_prefix"] })}
             options={SOURCE_PREFIX_OPTIONS}
+            label="Awalan Sumber"
           />
         </Field>
       </div>

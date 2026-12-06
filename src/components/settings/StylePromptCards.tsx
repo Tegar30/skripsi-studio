@@ -48,12 +48,12 @@ export function StylePromptCards({
                   onClick={() => reset(key)}
                   className="inline-flex min-h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted hover:bg-accent-soft hover:text-ink"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                   Reset
                 </button>
               </div>
               <textarea
-                className="min-h-24 w-full resize-y rounded-md border border-line bg-paper px-3 py-2.5 text-sm leading-6 text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/10"
+                className="min-h-28 w-full resize-y rounded-md border border-line bg-paper px-3.5 py-2.5 text-sm leading-6 text-ink placeholder:text-muted/60 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20"
                 value={item.text}
                 onChange={(e) => update(key, "text", e.target.value)}
                 placeholder={DEFAULT_PROMPTS[key].text}
