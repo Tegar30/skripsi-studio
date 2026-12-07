@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { encryptApiKey, decryptApiKey } from "../src/lib/crypto-key";
+import { encryptApiKey, decryptApiKey, encryptApiKeyIfConfigured } from "../src/lib/crypto-key";
 import { assertSafeExternalUrl, safeRedirectPath } from "../src/lib/server-validation";
 
 const TEST_SECRET = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -28,6 +28,27 @@ test("assertSafeExternalUrl allows https public URLs and blocks SSRF targets", (
   assert.throws(() => assertSafeExternalUrl("https://10.0.0.1/v1"));
   assert.throws(() => assertSafeExternalUrl("https://192.168.1.1/v1"));
   assert.throws(() => assertSafeExternalUrl("https://[::1]/v1"));
+  assert.throws(() => assertSafeExternalUrl("https://[::ffff:127.0.0.1]/v1"));
+  assert.throws(() => assertSafeExternalUrl("https://[::ffff:169.254.169.254]/v1"));
+  assert.throws(() => assertSafeExternalUrl("https://[::]/v1"));
+});
+
+test("encryptApiKeyIfConfigured fails closed in production without secret", () => {
+  const env = process.env as Record<string, string | undefined>;
+  const prevNodeEnv = env.NODE_ENV;
+  const prevSecret = env.API_KEY_ENCRYPTION_SECRET;
+  try {
+    env.API_KEY_ENCRYPTION_SECRET = "";
+    env.NODE_ENV = "test";
+    assert.equal(encryptApiKeyIfConfigured("sk-test-plain"), "sk-test-plain");
+
+    env.NODE_ENV = "production";
+    assert.throws(() => encryptApiKeyIfConfigured("sk-test-plain"), /API_KEY_ENCRYPTION_SECRET/);
+  } finally {
+    env.NODE_ENV = prevNodeEnv;
+    if (prevSecret === undefined) delete env.API_KEY_ENCRYPTION_SECRET;
+    else env.API_KEY_ENCRYPTION_SECRET = prevSecret;
+  }
 });
 
 test("safeRedirectPath allows internal paths and blocks open redirects", () => {

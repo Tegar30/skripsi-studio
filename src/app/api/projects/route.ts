@@ -76,33 +76,17 @@ export async function POST(request: NextRequest) {
       citation_style: projectPayload.citation_style ?? "APA 7th",
       initial_data_text: projectPayload.initial_data_text ?? "",
       ref_settings: projectPayload.ref_settings ?? {},
+      research_blueprint: projectPayload.research_blueprint ?? null,
       layout_preferences: projectPayload.layout_preferences ?? {},
       writing_style_prompts: projectPayload.writing_style_prompts ?? {},
       updated_at: new Date().toISOString(),
     };
 
-    const extendedPayload = {
-      ...basePayload,
-      tahap_pengerjaan: projectPayload.tahap_pengerjaan ?? projectPayload.stage,
-      data_awal: projectPayload.data_awal ?? projectPayload.initial_data_text ?? "",
-      sumber_referensi: projectPayload.sumber_referensi ?? ["Umum"],
-      pedoman_snapshot: projectPayload.pedoman_snapshot ?? null,
-      research_blueprint: projectPayload.research_blueprint ?? null,
-    };
-
-    let { data: row, error } = await supabase
+    const { data: row, error } = await supabase
       .from("projects")
-      .insert(extendedPayload)
+      .insert(basePayload)
       .select("id")
       .single();
-
-    if (error && /column .* does not exist/i.test(error.message || "")) {
-      ({ data: row, error } = await supabase
-        .from("projects")
-        .insert(basePayload)
-        .select("id")
-        .single());
-    }
 
     if (error || !row) throw error || new Error("Gagal membuat proyek");
 
@@ -160,37 +144,19 @@ export async function PUT(request: NextRequest) {
       citation_style: projectPayload.citation_style ?? "APA 7th",
       initial_data_text: projectPayload.initial_data_text ?? "",
       ref_settings: projectPayload.ref_settings ?? {},
+      research_blueprint: projectPayload.research_blueprint ?? null,
       layout_preferences: projectPayload.layout_preferences ?? {},
       writing_style_prompts: projectPayload.writing_style_prompts ?? {},
       updated_at: new Date().toISOString(),
     };
 
-    const extendedPayload = {
-      ...basePayload,
-      tahap_pengerjaan: projectPayload.tahap_pengerjaan ?? stage,
-      data_awal: projectPayload.data_awal ?? projectPayload.initial_data_text ?? "",
-      sumber_referensi: projectPayload.sumber_referensi ?? ["Umum"],
-      pedoman_snapshot: projectPayload.pedoman_snapshot ?? null,
-      research_blueprint: projectPayload.research_blueprint ?? null,
-    };
-
-    let { data: updatedRow, error } = await supabase
+    const { data: updatedRow, error } = await supabase
       .from("projects")
-      .update(extendedPayload)
+      .update(basePayload)
       .eq("id", id)
       .eq("user_id", user.id)
       .select("id")
       .maybeSingle();
-
-    if (error && /column .* does not exist/i.test(error.message || "")) {
-      ({ data: updatedRow, error } = await supabase
-        .from("projects")
-        .update(basePayload)
-        .eq("id", id)
-        .eq("user_id", user.id)
-        .select("id")
-        .maybeSingle());
-    }
 
     if (error) throw error;
     if (!updatedRow) return jsonError("Proyek tidak ditemukan", 404);

@@ -205,6 +205,7 @@ create index if not exists idx_writing_guidelines_user_public
 alter table public.writing_guidelines enable row level security;
 alter table public.projects enable row level security;
 alter table public.chapters enable row level security;
+alter table public.profiles enable row level security;
 alter table public.project_references enable row level security;
 alter table public.user_account_settings enable row level security;
 alter table public.user_api_providers enable row level security;
@@ -271,6 +272,24 @@ drop policy if exists "Users can manage own api providers" on public.user_api_pr
 create policy "Users can manage own api providers" on public.user_api_providers
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
+
+drop policy if exists profiles_select on public.profiles;
+create policy profiles_select on public.profiles
+  for select using (auth.uid() = id);
+
+drop policy if exists profiles_insert on public.profiles;
+create policy profiles_insert on public.profiles
+  for insert with check (auth.uid() = id);
+
+drop policy if exists profiles_update on public.profiles;
+create policy profiles_update on public.profiles
+  for update
+  using (auth.uid() = id)
+  with check (auth.uid() = id);
+
+drop policy if exists profiles_delete on public.profiles;
+create policy profiles_delete on public.profiles
+  for delete using (auth.uid() = id);
 
 -- ============================================================
 -- 4. STORAGE BUCKET DOKUMEN REFERENSI

@@ -30,6 +30,11 @@ export function hasEncryptionSecret(secretHex?: string): boolean {
 export function encryptApiKeyIfConfigured(plain: string, secretHex?: string): string {
   if (!plain) return "";
   if (!hasEncryptionSecret(secretHex)) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error(
+        "API_KEY_ENCRYPTION_SECRET wajib disetel di lingkungan produksi (64 karakter hex)."
+      );
+    }
     console.warn(
       "[crypto-key] API_KEY_ENCRYPTION_SECRET belum disetel; menyimpan API key tanpa enkripsi."
     );

@@ -3,7 +3,7 @@ import { type SupabaseClient } from "@supabase/supabase-js";
 import { METHOD_PROFILES, normalizeMethodId, getMethodProfile, type MethodId } from "./academic/methods";
 import { ProviderModel, ProviderType, parseProviderModels } from "./account";
 import { decryptApiKey } from "./crypto-key";
-import { assertSafeExternalUrl } from "./server-validation";
+import { assertSafeExternalUrlWithDns } from "./server-ssrf";
 
 export const DEFAULT_GEMINI_MODELS = [
   "gemini-3.5-flash-lite",
@@ -129,7 +129,7 @@ async function executeOpenAiCompatibleCall(
   prompt: string,
   systemInstruction?: string
 ): Promise<string> {
-  const safeBase = assertSafeExternalUrl(baseUrl).toString().replace(/\/+$/, "");
+  const safeBase = (await assertSafeExternalUrlWithDns(baseUrl)).replace(/\/+$/, "");
   const url = `${safeBase}/chat/completions`;
   const messages = [];
 

@@ -1,11 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getRouteAuth } from "@/lib/supabase";
 import {
-  assertSafeExternalUrl,
   cleanText,
   isUuid,
   parseJsonObject,
 } from "@/lib/server-validation";
+import { assertSafeExternalUrlWithDns } from "@/lib/server-ssrf";
 import { decryptApiKey } from "@/lib/crypto-key";
 import { normalizeGeminiModel } from "@/lib/ai-client";
 import type { ProviderType } from "@/lib/account";
@@ -102,7 +102,7 @@ export async function POST(request: NextRequest) {
 
     let safeBase: string;
     try {
-      safeBase = assertSafeExternalUrl(baseUrl);
+      safeBase = await assertSafeExternalUrlWithDns(baseUrl);
     } catch (e) {
       return NextResponse.json({ error: (e as Error).message }, { status: 400 });
     }

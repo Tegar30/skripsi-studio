@@ -32,13 +32,15 @@ function getLocalProjects(): ProjectListEntry[] {
 }
 
 function setLocalProject(project: Project) {
-  localStorage.setItem(`${LS_PROJECT_PREFIX}${project.id}`, JSON.stringify(project));
-  const list = getLocalProjects();
-  const idx = list.findIndex((p) => p.id === project.id);
-  const entry: ProjectListEntry = { id: project.id, title: project.title, method: project.method, stage: project.stage, updated_at: new Date().toISOString() };
-  if (idx >= 0) list[idx] = entry;
-  else list.unshift(entry);
-  localStorage.setItem(LS_PROJECTS_KEY, JSON.stringify(list));
+  try {
+    localStorage.setItem(`${LS_PROJECT_PREFIX}${project.id}`, JSON.stringify(project));
+    const list = getLocalProjects();
+    const idx = list.findIndex((p) => p.id === project.id);
+    const entry: ProjectListEntry = { id: project.id, title: project.title, method: project.method, stage: project.stage, updated_at: new Date().toISOString() };
+    if (idx >= 0) list[idx] = entry;
+    else list.unshift(entry);
+    localStorage.setItem(LS_PROJECTS_KEY, JSON.stringify(list));
+  } catch { /* Abaikan QuotaExceededError / private browsing agar cloud save tetap jalan */ }
 }
 
 function getLocalChapterContent(projectId: string, chapterId: string): string {
@@ -50,7 +52,9 @@ function getLocalChapterContent(projectId: string, chapterId: string): string {
 }
 
 function setLocalChapterContent(projectId: string, chapterId: string, content: string) {
-  localStorage.setItem(`content_${projectId}_${chapterId}`, content);
+  try {
+    localStorage.setItem(`content_${projectId}_${chapterId}`, content);
+  } catch { /* Abaikan QuotaExceededError / private browsing */ }
 }
 
 export function clearLocalProjectCache() {
@@ -111,17 +115,39 @@ async function saveSupabaseProject(project: Project): Promise<boolean> {
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return false;
 
-  // `guideline` bukan kolom tabel projects dan `chapters` ditangani terpisah.
-  const { chapters, guideline, ...projectData } = project;
-  void guideline;
-
-  const { error } = await supabase.from("projects").upsert({
-    ...projectData,
+  // Pilih hanya kolom asli tabel `projects` agar field opsional lama tidak memicu error Postgres.
+  const { chapters } = project;
+  const projectRow: Record<string, unknown> = {
+    id: project.id,
     user_id: auth.user.id,
+    guideline_id: project.guideline_id ?? null,
+    title: project.title,
+    research_type: project.research_type ?? "Skripsi S1",
+    method: project.method,
+    stage: project.stage,
+    custom_outline: project.custom_outline ?? null,
+    student_name: project.student_name ?? "",
+    student_nim: project.student_nim ?? "",
+    university_name: project.university_name ?? "",
+    major: project.major ?? "",
+    faculty: project.faculty ?? "",
+    logo_url: project.logo_url ?? null,
+    citation_style: project.citation_style ?? "APA 7th",
+    initial_data_text: project.initial_data_text ?? "",
+    initial_data_file_url: project.initial_data_file_url ?? null,
+    ref_settings: project.ref_settings ?? {},
+    research_blueprint: project.research_blueprint ?? null,
+    layout_preferences: project.layout_preferences ?? {},
+    writing_style_prompts: project.writing_style_prompts ?? {},
     updated_at: new Date().toISOString(),
-  });
+  };
 
-  if (error) return false;
+  const { error } = await supabase.from("projects").upsert(projectRow);
+
+  if (error) {
+    console.error("saveSupabaseProject error:", error);
+    return false;
+  }
 
   if (chapters) {
     if (chapters.length > 0) {

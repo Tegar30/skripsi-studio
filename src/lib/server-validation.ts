@@ -62,11 +62,13 @@ export function safeRedirectPath(
   }
 }
 
-function isPrivateOrBlockedHost(hostname: string): boolean {
+export function isPrivateOrBlockedHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (
     host === "localhost" ||
     host === "::1" ||
+    host === "::" ||
+    host.startsWith("::ffff:") ||
     host.endsWith(".local") ||
     host.endsWith(".internal")
   ) {
