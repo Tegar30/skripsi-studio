@@ -7,8 +7,15 @@ export const DEFAULT_GEMINI_MODELS = [
   "gemini-3.5-flash-lite",
   "gemini-3.5-flash",
   "gemini-3-flash",
-  "gemini-2.5-flash-lite",
 ];
+
+function normalizeGeminiModel(model: string): string {
+  const trimmed = model.trim();
+  if (trimmed === "gemini-2.5-flash-lite" || trimmed === "models/gemini-2.5-flash-lite") {
+    return "gemini-3.5-flash-lite";
+  }
+  return trimmed;
+}
 
 let fallbackClient: GoogleGenAI | null = null;
 
@@ -82,11 +89,24 @@ async function executeGeminiCall(
 ): Promise<{ text: string; groundingSources: GroundingSource[] }> {
   const client = new GoogleGenAI({ apiKey });
   const contents = systemInstruction ? `${systemInstruction}\n\n${prompt}` : prompt;
-  const response = await client.models.generateContent({
-    model,
-    contents,
-    config: useGoogleSearch ? { tools: [{ googleSearch: {} }] } : undefined,
-  });
+  let response;
+  try {
+    response = await client.models.generateContent({
+      model,
+      contents,
+      config: useGoogleSearch ? { tools: [{ googleSearch: {} }] } : undefined,
+    });
+  } catch (err) {
+    if (!useGoogleSearch) throw err;
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes("401") || msg.includes("403") || msg.includes("404") || msg.includes("NOT_FOUND")) {
+      throw err;
+    }
+    response = await client.models.generateContent({
+      model,
+      contents,
+    });
+  }
 
   const groundingSources: GroundingSource[] = [];
   const candidates = (response as unknown as { candidates?: Array<{ groundingMetadata?: { groundingChunks?: Array<{ web?: { uri?: string; title?: string } }> } }> }).candidates;
@@ -164,32 +184,48 @@ export async function runAiGeneration(options: {
     model: string;
   }> = [];
 
+  const seen = new Set<string>();
+  const pushCandidate = (c: {
+    label: string;
+    type: ProviderType;
+    baseUrl: string | null;
+    apiKey: string;
+    model: string;
+  }) => {
+    const model = c.type === "gemini" ? normalizeGeminiModel(c.model) : c.model;
+    const key = `${c.type}|${c.baseUrl ?? ""}|${c.apiKey}|${model}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    candidates.push({ ...c, model });
+  };
+
   if (userProviders.length > 0) {
     for (const p of userProviders) {
+      if (!p.api_key?.trim()) continue;
       const enabledModels = p.models.filter((m) => m.enabled).map((m) => m.id);
       if (enabledModels.length === 0) continue;
       for (const mId of enabledModels) {
-        candidates.push({
+        pushCandidate({
           label: p.label,
           type: p.provider_type,
           baseUrl: p.base_url,
-          apiKey: p.api_key,
+          apiKey: p.api_key.trim(),
           model: mId,
         });
       }
     }
   }
 
-  // Fallback to env GEMINI_API_KEY + DEFAULT_GEMINI_MODELS if no user candidates
-  if (candidates.length === 0 && process.env.GEMINI_API_KEY) {
-    const envKey = process.env.GEMINI_API_KEY;
-    const envModel = process.env.GEMINI_MODEL;
+  // Cadangan opsional dari environment server jika pengguna belum mengisi kunci manual
+  const envKey = process.env.GEMINI_API_KEY?.trim();
+  if (candidates.length === 0 && envKey) {
+    const envModel = process.env.GEMINI_MODEL ? normalizeGeminiModel(process.env.GEMINI_MODEL) : undefined;
     const modelsToTry = envModel
       ? [envModel, ...DEFAULT_GEMINI_MODELS.filter((m) => m !== envModel)]
       : DEFAULT_GEMINI_MODELS;
 
     for (const mId of modelsToTry) {
-      candidates.push({
+      pushCandidate({
         label: "Google Gemini (Bawaan)",
         type: "gemini",
         baseUrl: null,
@@ -200,10 +236,12 @@ export async function runAiGeneration(options: {
   }
 
   if (candidates.length === 0) {
-    throw new Error("Kunci API AI belum dikonfigurasi pada akun maupun server.");
+    const err = new Error("Gemini API Key belum diisi. Silakan masukkan API key kamu di menu Pengaturan.");
+    (err as Error & { status?: number }).status = 400;
+    throw err;
   }
 
-  let lastError: unknown = null;
+  const attemptErrors: string[] = [];
 
   for (const candidate of candidates) {
     try {
@@ -234,8 +272,8 @@ export async function runAiGeneration(options: {
         groundingSources,
       };
     } catch (err: unknown) {
-      lastError = err;
       const message = err instanceof Error ? err.message : String(err);
+      attemptErrors.push(`${candidate.model}: ${message}`);
       console.warn(
         `AI provider attempt failed (${candidate.label} - ${candidate.model}):`,
         message
@@ -244,8 +282,7 @@ export async function runAiGeneration(options: {
     }
   }
 
-  const msg = lastError instanceof Error ? lastError.message : String(lastError);
-  throw new Error(`Semua penyedia API AI gagal merespons. Kesalahan terakhir: ${msg}`);
+  throw new Error(`Semua penyedia API AI gagal merespons. Detail: ${attemptErrors.join(" | ")}`);
 }
 
 export { METHOD_PROFILES, normalizeMethodId, getMethodProfile, type MethodId };

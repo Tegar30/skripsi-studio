@@ -49,7 +49,12 @@ export interface CatalogDetailResponse {
           nomor: string;
           judul: string;
           penjelasan?: string;
-          subbab?: { nomor?: string; judul: string; penjelasan?: string }[];
+          subbab?: {
+            nomor?: string;
+            judul: string;
+            penjelasan?: string;
+            subbab?: { nomor?: string; judul: string; penjelasan?: string }[];
+          }[];
         }[];
       }[];
     }[];
@@ -189,6 +194,28 @@ export function CampusCatalogBrowser({
           <p className="mt-2 text-sm font-semibold text-ink">Kampus tidak ditemukan</p>
           <p className="mt-1 text-xs text-muted">Coba kata kunci lain atau pilih Pedoman Universal.</p>
         </div>
+      ) : mode === "picker" ? (
+        <div className="grid max-h-60 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+          {items.map((item) => {
+            const isSelected = selectedId === item.defaultPedomanId;
+            return (
+              <button
+                key={item.slug}
+                type="button"
+                onClick={() => openCampus(item.slug, item.defaultPedomanId)}
+                className={`flex items-center gap-2.5 rounded-md border px-3 py-2 text-left transition-colors ${
+                  isSelected
+                    ? "border-accent bg-accent-soft/60 text-ink"
+                    : "border-line bg-paper text-ink hover:border-accent/50"
+                }`}
+              >
+                <CampusBadge logoUrl={item.logoUrl} singkatan={item.singkatan} nama={item.nama} />
+                <span className="min-w-0 flex-1 truncate text-xs font-semibold">{item.nama}</span>
+                {isSelected && <Check className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />}
+              </button>
+            );
+          })}
+        </div>
       ) : (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {items.map((item) => {
@@ -220,32 +247,19 @@ export function CampusCatalogBrowser({
                 </div>
 
                 <div className="flex items-center justify-end gap-2 border-t border-line/70 pt-3">
-                  {mode === "picker" ? (
-                    <button
-                      type="button"
-                      onClick={() => openCampus(item.slug, item.defaultPedomanId)}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-canvas px-3 text-xs font-semibold text-ink hover:border-accent hover:text-accent"
-                    >
-                      {isSelected && <Check className="h-3.5 w-3.5 text-accent" aria-hidden="true" />}
-                      {isSelected ? "Terpilih" : "Pilih & Lihat Varian"}
-                    </button>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => openCampus(item.slug, item.defaultPedomanId)}
-                        className="inline-flex min-h-9 items-center rounded-md border border-line bg-canvas px-3 text-xs font-semibold text-ink hover:border-accent hover:text-accent"
-                      >
-                        Lihat Detail
-                      </button>
-                      <Link
-                        href={`/dashboard/proyek-baru?campus=${encodeURIComponent(item.slug)}&pedoman=${encodeURIComponent(item.defaultPedomanId)}`}
-                        className="inline-flex min-h-9 items-center rounded-md bg-ink px-3 text-xs font-semibold text-white hover:bg-accent"
-                      >
-                        Gunakan di Proyek Baru
-                      </Link>
-                    </>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => openCampus(item.slug, item.defaultPedomanId)}
+                    className="inline-flex min-h-9 items-center rounded-md border border-line bg-canvas px-3 text-xs font-semibold text-ink hover:border-accent hover:text-accent"
+                  >
+                    Lihat Detail
+                  </button>
+                  <Link
+                    href={`/dashboard/proyek-baru?campus=${encodeURIComponent(item.slug)}&pedoman=${encodeURIComponent(item.defaultPedomanId)}`}
+                    className="inline-flex min-h-9 items-center rounded-md bg-ink px-3 text-xs font-semibold text-white hover:bg-accent"
+                  >
+                    Gunakan di Proyek Baru
+                  </Link>
                 </div>
               </div>
             );

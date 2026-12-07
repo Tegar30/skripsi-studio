@@ -14,9 +14,8 @@ const NUMBERING_LABELS: Record<LayoutPreferences["numbering_style"], string> = {
 const CATEGORY_TITLES: Record<keyof WritingStylePrompts, string> = {
   cat1: "Sudut Pandang dan Diksi Akademik",
   cat2: "Istilah Asing dan Penulisan Angka",
-  cat3: "Sitasi dan Aturan Referensi",
   cat4: "Penyajian Data, Tabel, dan Peta",
-  cat5: "Kerangka dan Keselarasan Antarbab",
+  supervisor: "Aturan Khusus Dosen Pembimbing (Prioritas Tambahan)",
 };
 
 export function buildSystemInstruction(layout: LayoutPreferences, prompts: WritingStylePrompts): string {
@@ -30,13 +29,12 @@ export function buildSystemInstruction(layout: LayoutPreferences, prompts: Writi
     `Gaya sitasi: ${layout.citation_style}`,
   ];
 
-  const activeKeys = (Object.keys(prompts) as (keyof WritingStylePrompts)[]).filter((k) => prompts[k].enabled);
+  const orderedKeys: (keyof WritingStylePrompts)[] = ["cat1", "cat2", "cat4", "supervisor"];
+  const activeKeys = orderedKeys.filter((k) => prompts[k]?.enabled && prompts[k]?.text.trim());
   if (activeKeys.length > 0) {
     lines.push("", "## Instruksi Gaya Penulisan (aktif)");
     for (const key of activeKeys) {
-      const item = prompts[key];
-      if (!item.text.trim()) continue;
-      lines.push(`### ${CATEGORY_TITLES[key]}`, item.text.trim());
+      lines.push(`### ${CATEGORY_TITLES[key]}`, prompts[key].text.trim());
     }
   }
 

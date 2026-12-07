@@ -5,12 +5,14 @@ import { Section } from "./WritingPreferences";
 const CATEGORY_TITLES: Record<keyof WritingStylePrompts, string> = {
   cat1: "Sudut Pandang dan Diksi Akademik",
   cat2: "Istilah Asing dan Penulisan Angka",
-  cat3: "Sitasi dan Aturan Referensi",
   cat4: "Penyajian Data, Tabel, dan Peta",
-  cat5: "Kerangka dan Keselarasan Antarbab",
+  supervisor: "Aturan Khusus Dosen Pembimbing",
 };
 
-const CATEGORY_KEYS: (keyof WritingStylePrompts)[] = ["cat1", "cat2", "cat3", "cat4", "cat5"];
+const CATEGORY_KEYS: (keyof WritingStylePrompts)[] = ["cat1", "cat2", "cat4", "supervisor"];
+
+const SUPERVISOR_PLACEHOLDER =
+  "Contoh: Ubah semua kalimat menjadi pasif, setiap paragraf minimal 4 kalimat, atau wajib mengutip minimal 2 jurnal internasional per subbab.";
 
 export function StylePromptCards({
   prompts,
@@ -24,7 +26,7 @@ export function StylePromptCards({
   return (
     <Section title="Instruksi Gaya Penulisan">
       <p className="mb-4 text-sm text-muted">
-        Lima kartu prompt. Prompt aktif dikirim ke AI saat menghasilkan naskah.
+        Empat kartu prompt. Prompt aktif dikirim ke AI saat menghasilkan atau merevisi naskah.
       </p>
       <div className="space-y-4">
         {CATEGORY_KEYS.map((key) => {
@@ -56,7 +58,7 @@ export function StylePromptCards({
                 className="min-h-28 w-full resize-y rounded-md border border-line bg-paper px-3.5 py-2.5 text-sm leading-6 text-ink placeholder:text-muted/60 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20"
                 value={item.text}
                 onChange={(e) => update(key, "text", e.target.value)}
-                placeholder={DEFAULT_PROMPTS[key].text}
+                placeholder={key === "supervisor" ? SUPERVISOR_PLACEHOLDER : DEFAULT_PROMPTS[key].text}
                 aria-label={`Prompt ${CATEGORY_TITLES[key]}`}
               />
             </div>

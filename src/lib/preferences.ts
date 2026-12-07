@@ -21,7 +21,7 @@ export type NumberingStyle =
 
 export type TableCaptionPosition = "above" | "below";
 export type ImageCaptionPosition = "below" | "above";
-export type SourcePrefix = "Sumber:" | "Sumber :" | "Source:";
+export type SourcePrefix = "Sumber:" | "Source:";
 
 export type PaperSize = "A4" | "F4 / Folio" | "Letter";
 export type MarginPreset = "standard" | "equal_3cm" | "apa" | "custom";
@@ -84,10 +84,9 @@ export interface WritingStylePromptItem {
 
 export interface WritingStylePrompts {
   cat1: WritingStylePromptItem; // Sudut Pandang & Diksi Akademik
-  cat2: WritingStylePromptItem; // Istilah Asing & Angka
-  cat3: WritingStylePromptItem; // Sitasi & Referensi
-  cat4: WritingStylePromptItem; // Penyajian Data, Tabel, Peta
-  cat5: WritingStylePromptItem; // Kerangka & Keselarasan Antarbab
+  cat2: WritingStylePromptItem; // Istilah Asing & Penulisan Angka
+  cat4: WritingStylePromptItem; // Penyajian Data, Tabel, dan Peta
+  supervisor: WritingStylePromptItem; // Aturan Khusus Dosen Pembimbing
 }
 
 export const DEFAULT_LAYOUT: LayoutPreferences = {
@@ -132,23 +131,19 @@ export const DEFAULT_LAYOUT: LayoutPreferences = {
 export const DEFAULT_PROMPTS: WritingStylePrompts = {
   cat1: {
     enabled: true,
-    text: "Tulis naskah memakai sudut pandang orang ketiga yang objektif tanpa kata ganti saya, aku, atau kami. Gunakan kalimat aktif yang lugas, pendek, dan langsung. Hindari tanda pisah panjang, konstruksi antitesis bukan hanya X tetapi juga Y, dan kata pembuka klise.",
+    text: "Tulis naskah memakai sudut pandang orang ketiga yang objektif tanpa kata ganti saya, aku, atau kami. Gunakan kalimat lugas, pendek, dan langsung, serta sesuaikan bentuk aktif atau pasif jika pedoman kampus mewajibkannya. Hindari tanda pisah panjang, konstruksi antitesis bukan hanya X tetapi juga Y, dan kata pembuka klise.",
   },
   cat2: {
     enabled: true,
-    text: "Cetak miring istilah bahasa Inggris yang belum diserap ke bahasa Indonesia seperti availability, cloud computing, overlay, clip, dan no data, tetapi biarkan nama metode atau indeks utama tetap tegak. Gunakan titik sebagai pemisah ribuan dan koma sebagai pemisah desimal di narasi maupun tabel.",
-  },
-  cat3: {
-    enabled: true,
-    text: "Terapkan format sitasi dan daftar pustaka sesuai gaya yang dipilih lengkap dengan tautan DOI. Gunakan hanya referensi nyata dari berkas unggahan pengguna atau basis data ilmiah tanpa mengarang sumber.",
+    text: "Cetak miring istilah bahasa Inggris yang belum diserap ke bahasa Indonesia, tetapi biarkan nama metode atau indeks utama tetap tegak. Gunakan titik sebagai pemisah ribuan dan koma sebagai pemisah desimal di narasi maupun tabel.",
   },
   cat4: {
     enabled: true,
     text: "Awali setiap tabel atau gambar dengan paragraf pengantar yang menyebut nomor objeknya, lalu ikuti dengan uraian nilai tertinggi, terendah, persentase dominan, dan perbandingan antarperiode. Tandai bagian yang membutuhkan data lapangan jika data mentah belum diisi.",
   },
-  cat5: {
-    enabled: true,
-    text: "Susun alur setiap bab dari konteks umum menuju fokus wilayah penelitian dan pastikan rumusan masalah selaras dengan tujuan, sasaran, metode, hasil, dan kesimpulan.",
+  supervisor: {
+    enabled: false,
+    text: "",
   },
 };
 
@@ -167,17 +162,17 @@ export function parseLayoutPreferences(value: unknown): LayoutPreferences {
   return {
     font_body: getStr("font_body", ["Times New Roman", "Arial", "Calibri", "Cambria", "Garamond", "Georgia", "Book Antiqua", "Palatino Linotype"], DEFAULT_LAYOUT.font_body),
     font_code: getStr("font_code", ["Courier New", "Consolas", "JetBrains Mono"], DEFAULT_LAYOUT.font_code),
-    size_cover_title: getNum("size_cover_title", 10, 24, DEFAULT_LAYOUT.size_cover_title),
-    size_chapter_title: getNum("size_chapter_title", 10, 24, DEFAULT_LAYOUT.size_chapter_title),
-    size_subchapter: getNum("size_subchapter", 8, 20, DEFAULT_LAYOUT.size_subchapter),
-    size_body: getNum("size_body", 8, 20, DEFAULT_LAYOUT.size_body),
-    size_table: getNum("size_table", 6, 16, DEFAULT_LAYOUT.size_table),
-    size_caption: getNum("size_caption", 6, 16, DEFAULT_LAYOUT.size_caption),
+    size_cover_title: getNum("size_cover_title", 6, 48, DEFAULT_LAYOUT.size_cover_title),
+    size_chapter_title: getNum("size_chapter_title", 6, 48, DEFAULT_LAYOUT.size_chapter_title),
+    size_subchapter: getNum("size_subchapter", 6, 48, DEFAULT_LAYOUT.size_subchapter),
+    size_body: getNum("size_body", 6, 48, DEFAULT_LAYOUT.size_body),
+    size_table: getNum("size_table", 6, 48, DEFAULT_LAYOUT.size_table),
+    size_caption: getNum("size_caption", 6, 48, DEFAULT_LAYOUT.size_caption),
 
     numbering_style: getStr("numbering_style", ["roman_dash", "roman_dot", "roman_plain", "arab_dash", "arab_dot", "global"], DEFAULT_LAYOUT.numbering_style),
     table_caption_position: getStr("table_caption_position", ["above", "below"], DEFAULT_LAYOUT.table_caption_position),
     image_caption_position: getStr("image_caption_position", ["below", "above"], DEFAULT_LAYOUT.image_caption_position),
-    source_prefix: getStr("source_prefix", ["Sumber:", "Sumber :", "Source:"], DEFAULT_LAYOUT.source_prefix),
+    source_prefix: getStr("source_prefix", ["Sumber:", "Source:"], DEFAULT_LAYOUT.source_prefix),
 
     paper_size: getStr("paper_size", ["A4", "F4 / Folio", "Letter"], DEFAULT_LAYOUT.paper_size),
     margin_preset: getStr("margin_preset", ["standard", "equal_3cm", "apa", "custom"], DEFAULT_LAYOUT.margin_preset),
@@ -221,8 +216,7 @@ export function parseWritingStylePrompts(value: unknown): WritingStylePrompts {
   return {
     cat1: parseCat("cat1", DEFAULT_PROMPTS.cat1.text),
     cat2: parseCat("cat2", DEFAULT_PROMPTS.cat2.text),
-    cat3: parseCat("cat3", DEFAULT_PROMPTS.cat3.text),
     cat4: parseCat("cat4", DEFAULT_PROMPTS.cat4.text),
-    cat5: parseCat("cat5", DEFAULT_PROMPTS.cat5.text),
+    supervisor: parseCat("supervisor", DEFAULT_PROMPTS.supervisor.text),
   };
 }

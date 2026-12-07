@@ -14,33 +14,35 @@ type ModalProps = {
 // Lembar bawah di HP, dialog tengah di desktop.
 export default function Modal({ isOpen, onClose, title, children, actionLabel = "Selesai" }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const titleId = useId();
 
   useEffect(() => {
     if (!isOpen) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCloseRef.current();
     window.addEventListener("keydown", onKey);
     panelRef.current?.focus();
     return () => {
       document.body.style.overflow = prev;
       window.removeEventListener("keydown", onKey);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
-      <div className="absolute inset-0 bg-ink/50 backdrop-blur-[2px]" onClick={onClose} aria-hidden="true" />
+      <div className="animate-modal-backdrop fixed inset-0 bg-ink/50 backdrop-blur-[2px]" onClick={onClose} aria-hidden="true" />
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="relative flex max-h-[92dvh] w-full flex-col rounded-t-2xl bg-paper shadow-pop outline-none sm:max-h-[85dvh] sm:max-w-xl sm:rounded-2xl"
+        className="animate-modal-panel relative flex max-h-[92dvh] w-full flex-col rounded-t-2xl bg-paper shadow-pop outline-none sm:max-h-[85dvh] sm:max-w-xl sm:rounded-2xl"
       >
         <div className="flex items-start justify-between gap-4 px-5 pb-3 pt-4 sm:px-6 sm:pt-5">
           <div className="min-w-0">

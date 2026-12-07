@@ -49,8 +49,8 @@ export default function Select({ value, onChange, options, label, placeholder, d
 
     setStyle(
       flipUp
-        ? { left, width, bottom: window.innerHeight - rect.top + 6, maxHeight: height }
-        : { left, width, top: below, maxHeight: height }
+        ? { left, minWidth: width, width: "max-content", maxWidth: "calc(100vw - 16px)", bottom: window.innerHeight - rect.top + 6, maxHeight: height }
+        : { left, minWidth: width, width: "max-content", maxWidth: "calc(100vw - 16px)", top: below, maxHeight: height }
     );
   }, [options.length]);
 
@@ -153,9 +153,11 @@ export default function Select({ value, onChange, options, label, placeholder, d
         disabled={disabled}
         onClick={() => (open ? setOpen(false) : openMenu())}
         onKeyDown={onKeyDown}
-        className={`flex w-full items-center justify-between gap-2 rounded-md border bg-paper text-left text-ink transition-colors hover:border-muted/50 disabled:bg-canvas disabled:text-muted disabled:hover:border-line ${compact ? "h-7 px-2 text-xs" : "min-h-11 px-3 text-sm"} ${open ? "border-accent ring-2 ring-accent/10" : "border-line"} ${className ?? ""}`}
+        className={`flex w-full items-center justify-between gap-2 rounded-md border bg-paper text-left text-ink transition-colors hover:border-muted/50 disabled:bg-canvas disabled:text-muted disabled:hover:border-line ${compact ? "h-7 px-2 text-xs" : "min-h-11 px-3 py-2 text-sm"} ${open ? "border-accent ring-2 ring-accent/10" : "border-line"} ${className ?? ""}`}
       >
-        <span className={`truncate ${selected ? "" : "text-muted"}`}>{selected?.label ?? placeholder ?? "Pilih"}</span>
+        <span className={`min-w-0 flex-1 ${compact ? "truncate" : "whitespace-normal leading-snug"} ${selected ? "" : "text-muted"}`}>
+          {selected?.label ?? placeholder ?? "Pilih"}
+        </span>
         <ChevronDown
           aria-hidden="true"
           className={`h-4 w-4 shrink-0 text-muted transition-transform duration-150 ${open ? "rotate-180" : ""}`}
@@ -172,7 +174,7 @@ export default function Select({ value, onChange, options, label, placeholder, d
               tabIndex={-1}
               onKeyDown={onKeyDown}
               style={style}
-              className="fixed z-[70] overflow-y-auto overscroll-contain rounded-lg border border-line bg-paper p-1.5 shadow-pop"
+              className="animate-pop-in fixed z-[70] overflow-y-auto overscroll-contain rounded-lg border border-line bg-paper p-1.5 shadow-pop"
             >
               {options.length === 0 ? (
                 <p className="px-3 py-4 text-center text-sm text-muted">Tidak ada pilihan</p>
@@ -193,8 +195,8 @@ export default function Select({ value, onChange, options, label, placeholder, d
                       }`}
                     >
                       <span className="min-w-0 flex-1">
-                        <span className={`block truncate ${isSelected ? "font-semibold" : ""}`}>{option.label}</span>
-                        {option.hint ? <span className="block truncate text-xs text-muted">{option.hint}</span> : null}
+                        <span className={`block whitespace-normal leading-snug ${isSelected ? "font-semibold" : ""}`}>{option.label}</span>
+                        {option.hint ? <span className="block whitespace-normal text-xs text-muted">{option.hint}</span> : null}
                       </span>
                       {isSelected ? <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-accent" /> : null}
                     </button>

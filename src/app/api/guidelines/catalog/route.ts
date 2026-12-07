@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getRouteAuth } from "@/lib/supabase";
-import { getCatalogDetail, listCatalog } from "@/lib/guidelines/campus-catalog";
+import { getCatalogDetail, listCatalog, listLogos } from "@/lib/guidelines/campus-catalog";
 
 export async function GET(request: NextRequest) {
   try {
@@ -12,6 +12,14 @@ export async function GET(request: NextRequest) {
     const sp = request.nextUrl.searchParams;
     const slug = sp.get("slug");
     const id = sp.get("id");
+    const logos = sp.get("logos");
+
+    if (logos === "1") {
+      const q = sp.get("q") ?? "";
+      const rawLimit = Number(sp.get("limit"));
+      const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : 30;
+      return NextResponse.json({ logos: listLogos(q, limit) });
+    }
 
     if (slug || id) {
       const detail = getCatalogDetail({ slug, id });

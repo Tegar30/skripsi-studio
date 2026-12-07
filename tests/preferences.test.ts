@@ -15,16 +15,18 @@ test("parseLayoutPreferences rejects unknown numbering_style with default", () =
   assert.equal(result.numbering_style, DEFAULT_LAYOUT.numbering_style);
 });
 
-test("parseWritingStylePrompts parses all 5 categories with enabled flag", () => {
+test("parseWritingStylePrompts parses all 4 categories and ignores legacy keys", () => {
   const input = {
     cat1: { enabled: true, text: "custom" },
     cat2: { enabled: false, text: "" },
+    cat3: { enabled: true, text: "legacy sitasi" },
+    cat5: { enabled: true, text: "legacy kerangka" },
   };
   const result = parseWritingStylePrompts(input);
   assert.equal(result.cat1.enabled, true);
   assert.equal(result.cat1.text, "custom");
   assert.equal(result.cat2.enabled, false);
-  assert.ok(result.cat3.enabled); // defaults to true
   assert.ok(result.cat4.enabled);
-  assert.ok(result.cat5.enabled);
+  assert.equal(result.supervisor.enabled, false);
+  assert.equal(result.supervisor.text, "");
 });

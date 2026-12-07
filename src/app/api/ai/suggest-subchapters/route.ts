@@ -38,19 +38,28 @@ export async function POST(request: NextRequest) {
       lockedTitles.length > 0 ? `Subbab terkunci (jangan diubah atau diganti): ${lockedTitles.join("; ")}` : "",
     ].filter(Boolean).join("\n");
 
+    const isLevel2 = targetLevel === 2;
     const contextBlock = [
       chapterTitle ? `Bab aktif: ${cleanText(chapterTitle, 300)}` : "",
-      projectTitle ? `Judul skripsi: ${cleanText(projectTitle, 400)}` : "",
+      !isLevel2 && projectTitle ? `Judul skripsi: ${cleanText(projectTitle, 400)}` : "",
       guidelineNote ? `Penjelasan bab dari pedoman kampus: ${cleanText(guidelineNote, 2000)}` : "",
-      blueprint ? `Blueprint penelitian dari bab sebelumnya: ${cleanText(typeof blueprint === "string" ? blueprint : JSON.stringify(blueprint), 2000)}` : "",
+      !isLevel2 && blueprint ? `Blueprint penelitian dari bab sebelumnya: ${cleanText(typeof blueprint === "string" ? blueprint : JSON.stringify(blueprint), 2000)}` : "",
       guidelineText ? `Pedoman kampus (ringkas): ${cleanText(guidelineText, 3000)}` : "",
     ].filter(Boolean).join("\n");
+
+    const systemInstruction = isLevel2
+      ? `Anda adalah editor struktur skripsi. Berikan 3-7 judul sub-bab tingkat 2 yang SINGKAT, BAKU, dan UMUM (1-4 kata saja, contoh: "Latar Belakang", "Rumusan Masalah", "Tujuan Penelitian", "Manfaat Penelitian", "Ruang Lingkup", "Landasan Teori", "Penelitian Terdahulu", "Desain Penelitian", "Teknik Pengumpulan Data", "Hasil Penelitian", "Pembahasan", "Kesimpulan", "Saran"). DILARANG memasukkan judul skripsi, topik spesifik, lokasi, atau metode ke dalam judul sub-bab tingkat 2. Format: satu per baris.`
+      : `Anda adalah penulis akademik. Berikan 3-7 judul sub-bab tingkat ${targetLevel} yang spesifik dan kontekstual sesuai topik dan metode penelitian (3-8 kata). Format: satu per baris.`;
+
+    const prompt = isLevel2
+      ? `Berikan daftar sub-bab tingkat 2 yang baku dan singkat untuk "${cleanText(title, 300)}" pada skripsi metode ${cleanText(method || "kualitatif", 100)}.\n${contextBlock ? contextBlock + "\n" : ""}${avoidBlock ? avoidBlock + "\n" : ""}Hanya kembalikan daftar judul singkat (1-4 kata), tanpa penomoran dan tanpa penjelasan tambahan.`
+      : `Berikan daftar sub-bab untuk bagian "${cleanText(title, 300)}" pada level ${targetLevel} dalam konteks skripsi ${cleanText(researchType || "kualitatif", 100)} dengan metode ${cleanText(method || "kualitatif", 100)}.\n${contextBlock ? contextBlock + "\n" : ""}${avoidBlock ? avoidBlock + "\n" : ""}Hanya kembalikan daftar judul, tanpa penomoran dan tanpa penjelasan tambahan.`;
 
     const result = await runAiGeneration({
       supabase,
       userId: user.id,
-      systemInstruction: `Anda adalah penulis akademik. Berikan 3-7 judul sub-bab yang sesuai untuk konteks tersebut. Setiap judul harus singkat (3-8 kata) dan relevan. Format: satu per baris.`,
-      prompt: `Berikan daftar sub-bab untuk bagian "${cleanText(title, 300)}" pada level ${targetLevel} dalam konteks skripsi ${cleanText(researchType || "kualitatif", 100)} dengan metode ${cleanText(method || "kualitatif", 100)}.\n${contextBlock ? contextBlock + "\n" : ""}${avoidBlock ? avoidBlock + "\n" : ""}Hanya kembalikan daftar judul, tanpa penomoran dan tanpa penjelasan tambahan.`,
+      systemInstruction,
+      prompt,
     });
 
     const suggestions = result.text
@@ -69,10 +78,11 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ suggestions });
   } catch (error) {
+    const status = typeof (error as { status?: unknown })?.status === "number" ? (error as { status: number }).status : 502;
     console.error("Suggest subchapters error:", error);
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Gagal menghasilkan saran" },
-      { status: 502 }
+      { status }
     );
   }
 }

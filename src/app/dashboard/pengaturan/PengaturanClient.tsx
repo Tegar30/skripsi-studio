@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   User, Key, BookOpen, Shield, Plus, Trash2, ArrowUp, ArrowDown,
-  Loader2, Check, AlertCircle, PlugZap, Save,
+  Loader2, Check, AlertCircle, PlugZap, Save, Eye, EyeOff,
 } from "lucide-react";
 import { WritingPreferencesTab } from "@/components/settings/WritingPreferences";
 import { createClient, authFetch } from "@/lib/supabase";
@@ -38,6 +38,10 @@ export default function SettingsPage() {
   });
 
   const [providers, setProviders] = useState<ApiProvider[]>([]);
+  const [geminiKey, setGeminiKey] = useState("");
+  const [showGeminiKey, setShowGeminiKey] = useState(false);
+  const [savingGeminiKey, setSavingGeminiKey] = useState(false);
+  const [visibleKeys, setVisibleKeys] = useState<Record<string, boolean>>({});
   const [testing, setTesting] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<Record<string, { ok: boolean; msg: string }>>({});
 
@@ -78,7 +82,10 @@ export default function SettingsPage() {
         }
         if (pRes.ok) {
           const pData = await pRes.json();
-          setProviders(pData.providers || []);
+          const list: ApiProvider[] = pData.providers || [];
+          setProviders(list);
+          const gem = list.find((p) => p.provider_type === "gemini");
+          if (gem?.api_key) setGeminiKey(gem.api_key);
         }
       } finally {
         if (!redirected) setLoading(false);
@@ -108,6 +115,51 @@ export default function SettingsPage() {
       flash("error", "Gagal menyimpan profil.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const saveGeminiKey = async () => {
+    const trimmed = geminiKey.trim();
+    if (!trimmed) {
+      flash("error", "Gemini API Key tidak boleh kosong.");
+      return;
+    }
+    setSavingGeminiKey(true);
+    try {
+      const existing = providers.find((p) => p.provider_type === "gemini");
+      if (existing) {
+        const res = await authFetch("/api/account/providers", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: existing.id, api_key: trimmed, is_active: true }),
+        });
+        if (res.status === 401) { redirectToLogin(); return; }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Gagal menyimpan Gemini API Key.");
+        setProviders((prev) => prev.map((p) => (p.id === existing.id ? { ...p, api_key: trimmed, is_active: true } : p)));
+      } else {
+        const preset = PROVIDER_PRESETS.find((p) => p.id === "google_gemini") ?? PROVIDER_PRESETS[0];
+        const res = await authFetch("/api/account/providers", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            label: preset.label,
+            provider_type: preset.providerType,
+            preset: preset.id,
+            api_key: trimmed,
+            models: preset.models.map((id) => ({ id, enabled: true })),
+          }),
+        });
+        if (res.status === 401) { redirectToLogin(); return; }
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Gagal menyimpan Gemini API Key.");
+        setProviders((prev) => [data.provider, ...prev]);
+      }
+      flash("success", "Gemini API Key berhasil disimpan.");
+    } catch (e) {
+      flash("error", (e as Error).message || "Gagal menyimpan Gemini API Key.");
+    } finally {
+      setSavingGeminiKey(false);
     }
   };
 
@@ -341,7 +393,45 @@ export default function SettingsPage() {
             <section role="tabpanel" id="panel-api" aria-labelledby="tab-api" className="space-y-6">
               <div>
                 <h2 className="text-lg font-semibold text-ink">Kunci API & Model AI</h2>
-                <p className="mt-1 text-sm text-muted">Sistem memakai urutan prioritas dan otomatis beralih ke model berikutnya jika gagal (429, 404, 401, 503).</p>
+                <p className="mt-1 text-sm text-muted">Sistem mengutamakan Gemini API Key milik Anda terlebih dahulu, lalu beralih otomatis ke model berikutnya jika gagal.</p>
+              </div>
+
+              <div className="rounded-lg border border-line bg-paper p-5">
+                <label htmlFor="gemini-api-key" className={labelCls}>Gemini API Key</label>
+                <p className="mb-3 text-xs text-muted">
+                  Simpan kunci API Google Gemini pribadi Anda ke profil akun agar fitur AI berjalan mandiri tanpa bergantung pada konfigurasi server.
+                </p>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <div className="relative flex-1">
+                    <input
+                      id="gemini-api-key"
+                      type={showGeminiKey ? "text" : "password"}
+                      autoComplete="off"
+                      spellCheck={false}
+                      className={`${inputCls} pr-11`}
+                      value={geminiKey}
+                      onChange={(e) => setGeminiKey(e.target.value)}
+                      placeholder="Masukkan Gemini API Key (AIza…)"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowGeminiKey((v) => !v)}
+                      aria-label={showGeminiKey ? "Sembunyikan Gemini API Key" : "Tampilkan Gemini API Key"}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-muted hover:bg-accent-soft hover:text-ink"
+                    >
+                      {showGeminiKey ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={saveGeminiKey}
+                    disabled={savingGeminiKey}
+                    className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md bg-ink px-5 text-sm font-semibold text-white hover:bg-accent disabled:opacity-50"
+                  >
+                    {savingGeminiKey ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
+                    Simpan
+                  </button>
+                </div>
               </div>
 
               <div>
@@ -367,7 +457,7 @@ export default function SettingsPage() {
                   <div className="rounded-lg border border-dashed border-line bg-paper p-8 text-center">
                     <Key className="mx-auto h-6 w-6 text-muted/60" aria-hidden="true" />
                     <p className="mt-3 text-sm font-medium text-ink">Belum ada penyedia API</p>
-                    <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-muted">Tanpa kunci pribadi, sistem memakai kunci bawaan server (Google Gemini) dengan rotasi model otomatis.</p>
+                    <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-muted">Masukkan Gemini API Key Anda di atas agar fitur AI dapat berjalan, atau tambahkan penyedia AI lain di bawah ini.</p>
                   </div>
                 ) : (
                   providers.map((p, idx) => (
@@ -393,16 +483,30 @@ export default function SettingsPage() {
                       <div className="mt-4 grid gap-4 sm:grid-cols-2">
                         <div>
                           <label htmlFor={`api-key-${p.id}`} className={labelCls}>Kunci API</label>
-                          <input
-                            id={`api-key-${p.id}`}
-                            type="password"
-                            autoComplete="off"
-                            spellCheck={false}
-                            className={inputCls}
-                            value={p.api_key}
-                            onChange={(e) => updateProvider(p.id, { api_key: e.target.value })}
-                            placeholder="Masukkan kunci API…"
-                          />
+                          <div className="relative">
+                            <input
+                              id={`api-key-${p.id}`}
+                              type={visibleKeys[p.id] ? "text" : "password"}
+                              autoComplete="off"
+                              spellCheck={false}
+                              className={`${inputCls} pr-11`}
+                              value={p.api_key}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                updateProvider(p.id, { api_key: val });
+                                if (p.provider_type === "gemini") setGeminiKey(val);
+                              }}
+                              placeholder="Masukkan kunci API…"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setVisibleKeys((prev) => ({ ...prev, [p.id]: !prev[p.id] }))}
+                              aria-label={visibleKeys[p.id] ? `Sembunyikan kunci ${p.label}` : `Tampilkan kunci ${p.label}`}
+                              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-muted hover:bg-accent-soft hover:text-ink"
+                            >
+                              {visibleKeys[p.id] ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+                            </button>
+                          </div>
                           <p className="mt-1 text-xs text-muted">
                             {p.api_key ? `Tersimpan: ${p.api_key.slice(0, 4)}…${p.api_key.slice(-4)}` : "Belum ada kunci"}
                           </p>

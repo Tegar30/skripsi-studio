@@ -251,20 +251,68 @@ export default function BrainstormingPage() {
       </div>
 
       {recs.length > 0 ? (
-        <section aria-labelledby="hasil-judul" className="mt-16 border-t border-line pt-10">
+        <section aria-labelledby="hasil-judul" className="mt-14 border-t border-line pt-10">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-            <h2 id="hasil-judul" className="text-2xl font-semibold tracking-[-0.025em]">Pilihan judul</h2>
-            <p className="text-sm text-muted">{recs.length} rekomendasi untuk ditinjau</p>
+            <div>
+              <h2 id="hasil-judul" className="text-2xl font-semibold tracking-[-0.025em] text-ink">Pilihan judul</h2>
+              <p className="mt-1 text-sm text-muted">Pilih judul yang paling sesuai untuk langsung dibawa ke formulir proyek baru.</p>
+            </div>
+            <span className="inline-flex w-fit items-center rounded-full border border-line bg-paper px-3 py-1 text-xs font-semibold tabular-nums text-muted">
+              {recs.length} rekomendasi
+            </span>
           </div>
-          <ol className="mt-6 border-t border-line">
+
+          <ol className="mt-6 space-y-4">
             {recs.map((rec, idx) => {
               const isEditing = editingId === rec.id;
               return (
-                <li key={rec.id} className="grid gap-4 border-b border-line py-6 sm:grid-cols-[2rem_minmax(0,1fr)_auto] sm:items-start sm:gap-5">
-                  <span className="text-sm tabular-nums text-muted" aria-hidden="true">{String(idx + 1).padStart(2, "0")}</span>
-                  <div className="min-w-0 space-y-2">
+                <li key={rec.id} className="rounded-lg border border-line bg-paper p-5 shadow-card sm:p-6">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 pb-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center rounded-md bg-accent-soft px-2.5 py-1 text-xs font-semibold tabular-nums text-accent">
+                        #{String(idx + 1).padStart(2, "0")}
+                      </span>
+                      <span className="rounded-md border border-line bg-canvas px-2.5 py-1 text-xs font-medium text-muted">
+                        {method}
+                      </span>
+                      <span className="rounded-md border border-line bg-canvas px-2.5 py-1 text-xs font-medium tabular-nums text-muted">
+                        {rec.sources.length} referensi
+                      </span>
+                    </div>
+
+                    {!isEditing ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleUseTitle(rec.title)}
+                          className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md bg-ink px-3.5 text-xs font-semibold text-white transition-colors hover:bg-accent"
+                        >
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                          Gunakan judul
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => startEdit(rec)}
+                          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-line bg-canvas text-muted hover:border-accent hover:text-accent"
+                          aria-label={`Edit ${rec.title}`}
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(rec.id)}
+                          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-line bg-canvas text-muted hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                          aria-label={`Hapus ${rec.title}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <div className="mt-4 min-w-0 space-y-3">
                     {isEditing ? (
-                      <div className="space-y-2">
+                      <div className="space-y-2.5">
                         <input
                           value={editTitle}
                           onChange={(e) => setEditTitle(e.target.value)}
@@ -279,83 +327,58 @@ export default function BrainstormingPage() {
                           aria-label="Deskripsi rekomendasi"
                         />
                         <div className="flex gap-2">
-                          <button onClick={commitEdit} className="inline-flex min-h-9 items-center gap-1.5 rounded-md bg-ink px-3 text-xs font-semibold text-white hover:bg-accent">
-                            <Save className="h-3.5 w-3.5" /> Simpan
+                          <button type="button" onClick={commitEdit} className="inline-flex min-h-9 items-center gap-1.5 rounded-md bg-ink px-3 text-xs font-semibold text-white hover:bg-accent">
+                            <Save className="h-3.5 w-3.5" aria-hidden="true" /> Simpan
                           </button>
-                          <button onClick={() => setEditingId(null)} className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line px-3 text-xs font-semibold text-muted hover:text-ink">
-                            <X className="h-3.5 w-3.5" /> Batal
+                          <button type="button" onClick={() => setEditingId(null)} className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line px-3 text-xs font-semibold text-muted hover:text-ink">
+                            <X className="h-3.5 w-3.5" aria-hidden="true" /> Batal
                           </button>
                         </div>
                       </div>
                     ) : (
                       <>
-                        <p className="text-[17px] font-medium leading-7 text-ink">{rec.title}</p>
+                        <h3 className="text-lg font-semibold leading-7 tracking-[-0.015em] text-ink">{rec.title}</h3>
                         {rec.description ? <p className="text-sm leading-6 text-muted">{rec.description}</p> : null}
                         {rec.sources.length > 0 ? (
-                          <ul className="mt-2 space-y-1.5">
-                            {rec.sources.map((source, sIdx) => {
-                              const link = sourceLink(source);
-                              return (
-                                <li key={`${source.title}-${sIdx}`} className="text-xs leading-5 text-muted">
-                                  <span className="inline-flex items-start gap-1">
-                                    <span className="text-muted/70">•</span>
-                                    <span>
-                                      {source.authors.slice(0, 3).join(", ")}
-                                      {source.authors.length > 0 ? " " : ""}({source.year}). {source.title}
-                                      {source.journal ? `. ${source.journal}` : ""}
-                                      {link ? (
-                                        <>
-                                          {" "}
-                                          <a
-                                            href={link}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="inline-flex items-center gap-0.5 font-medium text-accent hover:underline"
-                                          >
-                                            {source.doi ? "DOI" : "Tautan"}
-                                            <ExternalLink className="h-3 w-3" />
-                                          </a>
-                                        </>
-                                      ) : null}
+                          <div className="rounded-md border border-line/80 bg-canvas p-3.5">
+                            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted">
+                              Referensi Pendukung ({rec.sources.length})
+                            </p>
+                            <ul className="space-y-1.5">
+                              {rec.sources.map((source, sIdx) => {
+                                const link = sourceLink(source);
+                                return (
+                                  <li key={`${source.title}-${sIdx}`} className="text-xs leading-5 text-muted">
+                                    <span className="inline-flex items-start gap-1.5">
+                                      <span className="text-accent" aria-hidden="true">•</span>
+                                      <span>
+                                        {source.authors.slice(0, 3).join(", ")}
+                                        {source.authors.length > 0 ? " " : ""}({source.year}). {source.title}
+                                        {source.journal ? `. ${source.journal}` : ""}
+                                        {link ? (
+                                          <>
+                                            {" "}
+                                            <a
+                                              href={link}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                              className="inline-flex items-center gap-0.5 font-semibold text-accent hover:underline"
+                                            >
+                                              {source.doi ? "DOI" : "Tautan"}
+                                              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                            </a>
+                                          </>
+                                        ) : null}
+                                      </span>
                                     </span>
-                                  </span>
-                                </li>
-                              );
-                            })}
-                          </ul>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          </div>
                         ) : null}
                       </>
                     )}
-                  </div>
-                  <div className="flex items-center gap-1.5 sm:justify-self-end">
-                    {!isEditing ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => handleUseTitle(rec.title)}
-                          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-line bg-paper px-4 text-sm font-semibold text-accent hover:border-accent"
-                        >
-                          <Check className="h-4 w-4" aria-hidden="true" />
-                          Gunakan judul
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => startEdit(rec)}
-                          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-accent-soft hover:text-accent"
-                          aria-label={`Edit ${rec.title}`}
-                        >
-                          <Pencil className="h-4 w-4" aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(rec.id)}
-                          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-red-50 hover:text-red-700"
-                          aria-label={`Hapus ${rec.title}`}
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        </button>
-                      </>
-                    ) : null}
                   </div>
                 </li>
               );

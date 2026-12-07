@@ -22,7 +22,6 @@ const IMAGE_POS_OPTIONS = [
 
 const SOURCE_PREFIX_OPTIONS = [
   { value: "Sumber:", label: "Sumber:" },
-  { value: "Sumber :", label: "Sumber :" },
   { value: "Source:", label: "Source:" },
 ];
 
@@ -57,27 +56,19 @@ export function NumberingSection({
         </div>
       </div>
 
-      {/* Pola penomoran */}
-      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {NUMBERING_OPTIONS.map((opt) => {
-          const active = layout.numbering_style === opt.value;
-          return (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => update({ numbering_style: opt.value })}
-              aria-pressed={active}
-              className={`flex min-w-0 flex-col rounded-lg border p-3.5 text-left transition-colors ${
-                active
-                  ? "border-accent bg-accent-soft"
-                  : "border-line bg-paper hover:border-accent/50"
-              }`}
-            >
-              <span className="text-sm font-medium text-ink">{opt.label}</span>
-              <span className="mt-1 font-mono text-xs text-muted">{opt.preview}</span>
-            </button>
-          );
-        })}
+      {/* Pola penomoran (pop-up list) */}
+      <div className="mb-5">
+        <Field label="Pola Penomoran">
+          <Select
+            value={layout.numbering_style}
+            onChange={(v) => update({ numbering_style: v as NumberingStyle })}
+            options={NUMBERING_OPTIONS.map((opt) => ({
+              value: opt.value,
+              label: `${opt.label} (${opt.preview})`,
+            }))}
+            label="Pola Penomoran"
+          />
+        </Field>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

@@ -26,12 +26,12 @@ const SIZE_FIELDS: {
   min: number;
   max: number;
 }[] = [
-  { key: "size_cover_title", label: "Judul Cover", min: 10, max: 24 },
-  { key: "size_chapter_title", label: "Judul Bab", min: 10, max: 24 },
-  { key: "size_subchapter", label: "Sub-bab", min: 8, max: 20 },
-  { key: "size_body", label: "Teks Isi", min: 8, max: 20 },
-  { key: "size_table", label: "Teks Tabel", min: 6, max: 16 },
-  { key: "size_caption", label: "Caption & Sumber", min: 6, max: 16 },
+  { key: "size_cover_title", label: "Judul Cover", min: 6, max: 48 },
+  { key: "size_chapter_title", label: "Judul Bab", min: 6, max: 48 },
+  { key: "size_subchapter", label: "Sub-bab", min: 6, max: 48 },
+  { key: "size_body", label: "Teks Isi", min: 6, max: 48 },
+  { key: "size_table", label: "Teks Tabel", min: 6, max: 48 },
+  { key: "size_caption", label: "Caption & Sumber", min: 6, max: 48 },
 ];
 
 export function TypographySection({
@@ -66,7 +66,7 @@ export function TypographySection({
               <span className="relative block">
                 <NumberInput
                   value={layout[key] as number}
-                  onChange={(v) => update({ [key]: Math.min(max, Math.max(min, v)) })}
+                  onChange={(v) => update({ [key]: v })}
                   step={1}
                   min={min}
                   max={max}

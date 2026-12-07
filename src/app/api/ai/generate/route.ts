@@ -465,7 +465,9 @@ export async function POST(request: NextRequest) {
       usedModel: result.usedModel,
     });
   } catch (error: unknown) {
-    console.error("AI Generate error:", error instanceof Error ? error.message : String(error));
-    return NextResponse.json({ error: error instanceof Error ? error.message : String(error) || "Gagal menghasilkan teks akademik" }, { status: 502 });
+    const msg = error instanceof Error ? error.message : String(error);
+    const status = typeof (error as { status?: unknown })?.status === "number" ? (error as { status: number }).status : 502;
+    console.error("AI Generate error:", msg);
+    return NextResponse.json({ error: msg || "Gagal menghasilkan teks akademik" }, { status });
   }
 }

@@ -1,5 +1,13 @@
 import fs from "fs";
 import path from "path";
+import { buildUniversalCatalogBab } from "@/lib/academic/universal-outline";
+
+export interface CatalogSubbab {
+  nomor?: string;
+  judul: string;
+  penjelasan?: string;
+  subbab?: { nomor?: string; judul: string; penjelasan?: string }[];
+}
 
 export interface CatalogBab {
   nomor: string;
@@ -8,7 +16,7 @@ export interface CatalogBab {
   penjelasan?: string;
   asalPenjelasan?: string;
   labelPenjelasan?: string;
-  subbab?: { nomor?: string; judul: string; penjelasan?: string }[];
+  subbab?: CatalogSubbab[];
 }
 
 export interface CatalogVarian {
@@ -99,38 +107,7 @@ const UNIVERSAL_CAMPUS: CatalogCampus = {
       varian: [
         {
           nama: "Skripsi Standar 5 Bab",
-          bab: [
-            {
-              nomor: "I",
-              judul: "PENDAHULUAN",
-              baku: true,
-              penjelasan: "Bab pembuka yang memuat latar belakang masalah (piramida terbalik dengan data awal, fenomena nyata, dan research gap), rumusan masalah, tujuan dan sasaran, manfaat teoritis dan praktis, ruang lingkup wilayah dan materi, kerangka berpikir, serta sistematika penulisan.",
-            },
-            {
-              nomor: "II",
-              judul: "TINJAUAN PUSTAKA",
-              baku: true,
-              penjelasan: "Bab yang membedah landasan teori beserta indikator ukur setiap variabel, sintesis teori dalam tabel ringkasan, matriks penelitian terdahulu beserta celah kebaruan, serta kerangka pemikiran dan hipotesis (bila kuantitatif).",
-            },
-            {
-              nomor: "III",
-              judul: "METODOLOGI PENELITIAN",
-              baku: true,
-              penjelasan: "Bab yang menguraikan pendekatan dan jenis metode penelitian, operasionalisasi variabel dari indikator Bab II, populasi/sampel atau informan, teknik pengumpulan dan analisis data yang memetakan sasaran Bab I, serta tahapan dan desain survei.",
-            },
-            {
-              nomor: "IV",
-              judul: "HASIL DAN PEMBAHASAN",
-              baku: true,
-              penjelasan: "Bab yang menyajikan gambaran umum objek/wilayah penelitian, hasil analisis data nyata dari catatan atau olahan pengguna, serta pembahasan mendalam yang membandingkan temuan dengan teori dan penelitian terdahulu di Bab II.",
-            },
-            {
-              nomor: "V",
-              judul: "PENUTUP",
-              baku: true,
-              penjelasan: "Bab akhir yang berisi kesimpulan untuk menjawab satu per satu rumusan masalah Bab I tanpa teori atau kutipan baru, serta saran operasional bagi pihak terkait pada manfaat penelitian dan peneliti selanjutnya.",
-            },
-          ],
+          bab: buildUniversalCatalogBab(),
         },
       ],
     },
@@ -234,6 +211,11 @@ function loadCampuses(): CatalogCampus[] {
   return list;
 }
 
+function toSearchText(val: unknown): string {
+  if (Array.isArray(val)) return val.map((v) => String(v ?? "")).join(" ").toLowerCase();
+  return typeof val === "string" ? val.toLowerCase() : "";
+}
+
 export function listCatalog(options: {
   q?: string;
   jenjang?: string;
@@ -246,29 +228,33 @@ export function listCatalog(options: {
 
   const filtered = all.filter((campus) => {
     if (jenjang && campus.slug !== "universal") {
-      const hasJenjang = campus.pedoman.some((p) => (p.jenjang ?? "").toLowerCase() === jenjang);
+      const hasJenjang = campus.pedoman.some((p) => toSearchText(p.jenjang).includes(jenjang));
       if (!hasJenjang) return false;
     }
     if (!q) return true;
     if (
-      campus.nama.toLowerCase().includes(q) ||
-      campus.singkatan.toLowerCase().includes(q) ||
-      (campus.kota ?? "").toLowerCase().includes(q)
+      toSearchText(campus.nama).includes(q) ||
+      toSearchText(campus.singkatan).includes(q) ||
+      toSearchText(campus.kota).includes(q)
     ) {
       return true;
     }
     return campus.pedoman.some(
       (p) =>
-        (p.fakultas ?? "").toLowerCase().includes(q) ||
-        (p.prodi ?? "").toLowerCase().includes(q) ||
-        (p.judul ?? "").toLowerCase().includes(q)
+        toSearchText(p.fakultas).includes(q) ||
+        toSearchText(p.prodi).includes(q) ||
+        toSearchText(p.judul).includes(q)
     );
   });
 
   const items: CatalogListItem[] = filtered.slice(0, limit).map((c) => {
     const jenjangSet = new Set<string>();
     for (const p of c.pedoman) {
-      if (p.jenjang) jenjangSet.add(p.jenjang);
+      if (Array.isArray(p.jenjang)) {
+        for (const j of p.jenjang) if (j) jenjangSet.add(String(j));
+      } else if (typeof p.jenjang === "string" && p.jenjang) {
+        jenjangSet.add(p.jenjang);
+      }
     }
     const first = c.pedoman[0];
     return {
@@ -308,4 +294,57 @@ export function getCatalogDetail(params: {
     }
   }
   return null;
+}
+
+export interface CatalogLogoItem {
+  slug: string;
+  nama: string;
+  singkatan: string;
+  logoUrl: string;
+}
+
+export function listLogos(q = "", limit = 30): CatalogLogoItem[] {
+  const all = loadCampuses();
+  const logosMap = getLogoMap();
+  const needle = q.trim().toLowerCase();
+  const cap = Math.min(Math.max(limit, 1), 100);
+  const seenUrls = new Set<string>();
+  const results: CatalogLogoItem[] = [];
+
+  for (const c of all) {
+    if (!c.logoUrl) continue;
+    seenUrls.add(c.logoUrl.toLowerCase());
+    if (
+      !needle ||
+      c.nama.toLowerCase().includes(needle) ||
+      c.singkatan.toLowerCase().includes(needle) ||
+      c.slug.toLowerCase().includes(needle) ||
+      (c.kota ?? "").toLowerCase().includes(needle)
+    ) {
+      results.push({
+        slug: c.slug,
+        nama: c.nama,
+        singkatan: c.singkatan,
+        logoUrl: c.logoUrl,
+      });
+      if (results.length >= cap) return results;
+    }
+  }
+
+  for (const [lowerName, actualName] of logosMap.entries()) {
+    const url = `/logo-kampus/${actualName}`;
+    if (seenUrls.has(url.toLowerCase())) continue;
+    const base = lowerName.replace(/\.[^.]+$/, "");
+    if (!needle || base.includes(needle)) {
+      results.push({
+        slug: base,
+        nama: base.toUpperCase(),
+        singkatan: base.toUpperCase(),
+        logoUrl: url,
+      });
+      if (results.length >= cap) return results;
+    }
+  }
+
+  return results;
 }

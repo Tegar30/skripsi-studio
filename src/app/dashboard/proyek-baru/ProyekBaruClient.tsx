@@ -9,10 +9,11 @@ import {
 import Modal from "@/components/ui/Modal";
 import Select from "@/components/ui/Select";
 import { createClient, authFetch } from "@/lib/supabase";
-import type { Chapter, StageKey } from "@/lib/types";
+import type { Chapter, StageKey, SubChapter } from "@/lib/types";
 
 import { ChapterTree } from "@/components/structure/ChapterTree";
 import { loadProject, normalizeChapterTitle, toRomanNumeral } from "@/lib/project-store";
+import { buildUniversalChapters } from "@/lib/academic/universal-outline";
 import { CampusCatalogBrowser, type CatalogDetailResponse } from "@/components/pedoman/CampusCatalogBrowser";
 
 // --- Types ---
@@ -55,14 +56,7 @@ const METHODS = [
 const CITATIONS = ["APA 7th", "Harvard", "IEEE", "Vancouver", "MLA 9th", "Chicago", "Chicago Fullnote", "Turabian"];
 const REF_SOURCES = ["Umum", "Terindeks Sinta", "Terindeks Scopus"] as const;
 
-const DEFAULT_CHAPTERS: Chapter[] = [
-  { id: "1", chapter_number: 1, title: "PENDAHULUAN", subchapters: [{ id: "1.1", title: "Latar Belakang", level: 2, enabled: true, order: 1 }, { id: "1.2", title: "Rumusan Masalah", level: 2, enabled: true, order: 2 }, { id: "1.3", title: "Tujuan Penelitian", level: 2, enabled: true, order: 3 }], content: "", is_locked: false },
-  { id: "2", chapter_number: 2, title: "TINJAUAN PUSTAKA", subchapters: [{ id: "2.1", title: "Landasan Teori", level: 2, enabled: true, order: 1 }, { id: "2.2", title: "Penelitian Terdahulu", level: 2, enabled: true, order: 2 }], content: "", is_locked: false },
-  { id: "3", chapter_number: 3, title: "METODE PENELITIAN", subchapters: [{ id: "3.1", title: "Desain Penelitian", level: 2, enabled: true, order: 1 }, { id: "3.2", title: "Teknik Pengumpulan Data", level: 2, enabled: true, order: 2 }], content: "", is_locked: false },
-  { id: "4", chapter_number: 4, title: "HASIL DAN PEMBAHASAN", subchapters: [{ id: "4.1", title: "Hasil Penelitian", level: 2, enabled: true, order: 1 }, { id: "4.2", title: "Pembahasan", level: 2, enabled: true, order: 2 }], content: "", is_locked: false },
-  { id: "5", chapter_number: 5, title: "PENUTUP", subchapters: [{ id: "5.1", title: "Kesimpulan", level: 2, enabled: true, order: 1 }, { id: "5.2", title: "Saran", level: 2, enabled: true, order: 2 }], content: "", is_locked: false },
-];
-const freshChapters = () => JSON.parse(JSON.stringify(DEFAULT_CHAPTERS)) as Chapter[];
+const freshChapters = () => buildUniversalChapters();
 
 function buildChapterTemplates(chapters: Chapter[]) {
   return Object.fromEntries(
@@ -173,11 +167,35 @@ function NewProjectForm() {
   // --- UI State ---
   const [modal, setModal] = useState<string | null>(null);
   const [searchMethod, setSearchMethod] = useState("");
+  const [logoQuery, setLogoQuery] = useState("");
+  const [logoResults, setLogoResults] = useState<{ slug: string; nama: string; singkatan: string; logoUrl: string }[]>([]);
+  const [logoLoading, setLogoLoading] = useState(false);
   const [activeChapter, setActiveChapter] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [loadingProject, setLoadingProject] = useState(false);
   const close = () => setModal(null);
+
+  useEffect(() => {
+    if (modal !== "logo") return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setLogoLoading(true);
+      try {
+        const res = await authFetch(`/api/guidelines/catalog?logos=1&q=${encodeURIComponent(logoQuery.trim())}&limit=30`);
+        if (res.ok && !cancelled) {
+          const data = await res.json();
+          setLogoResults(data.logos || []);
+        }
+      } finally {
+        if (!cancelled) setLogoLoading(false);
+      }
+    }, 150);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [modal, logoQuery]);
 
   const flash = (msg: string) => { setNotice(msg); setTimeout(() => setNotice(""), 4000); };
 
@@ -234,10 +252,11 @@ function NewProjectForm() {
     if (varian?.bab?.length) {
       const mapped: Chapter[] = varian.bab.slice(0, 7).map((b, idx) => {
         const chNum = idx + 1;
-        const subchapters = (b.subbab ?? []).map((s, sIdx) => ({
+        const subchapters: SubChapter[] = (b.subbab ?? []).map((s, sIdx) => ({
           id: `${chNum}.${sIdx + 1}`,
           title: s.judul,
-          level: 2 as const,
+          parent_id: null,
+          level: 2,
           enabled: true,
           order: sIdx + 1,
           guidelineNote: s.penjelasan,
@@ -668,16 +687,24 @@ function NewProjectForm() {
           ))}
           <div className="space-y-1.5">
             <label htmlFor="logo" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted">Logo kampus (PNG/JPG, maks 2 MB)</label>
-            <div className="flex items-center gap-3">
-              <label className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-line bg-canvas px-3 py-2.5 text-sm font-medium text-muted transition-colors hover:border-accent hover:text-accent">
-                <Upload size={18} />
+            <div className="flex flex-wrap items-center gap-2.5">
+              <label className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-line bg-canvas px-3 text-sm font-medium text-muted transition-colors hover:border-accent hover:text-accent">
+                <Upload size={18} aria-hidden="true" />
                 <span className="text-sm font-medium">{campusLogo ? "Ganti logo" : "Unggah logo"}</span>
                 <input id="logo" type="file" accept="image/png,image/jpeg" className="sr-only" onChange={(e) => onLogo(e.target.files?.[0])} />
               </label>
+              <button
+                type="button"
+                onClick={() => setModal("logo")}
+                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md border border-line bg-paper px-3 text-xs font-semibold text-ink hover:border-accent hover:text-accent"
+              >
+                <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                Cari Logo
+              </button>
               <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line bg-canvas">
                 {campusLogo ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- pratinjau logo unggahan pengguna (data URL), next/image tidak cocok
-                  <img src={campusLogo} alt="Logo kampus" className="w-full h-full object-contain" />
+                  // eslint-disable-next-line @next/next/no-img-element -- pratinjau logo kampus
+                  <img src={campusLogo} alt="Logo kampus" className="h-full w-full object-contain" />
                 ) : <BookOpen size={20} className="text-muted" aria-hidden="true" />}
               </div>
             </div>
@@ -693,7 +720,12 @@ function NewProjectForm() {
           <Row label="Pengaturan lanjutan referensi dan penulisan" value={`Min. ${minYear} · ${refSources.join(", ")} · ${language}`} action="Atur" onClick={() => setModal("lanjutan")} />
         </div>
         <div className={`${cardCls} space-y-3 p-5`}>
-          <p className="text-sm font-semibold text-ink">Data awal dan sumber wajib</p>
+          <div>
+            <p className="text-sm font-semibold text-ink">Data atau Sumber Awal</p>
+            <p className="mt-0.5 text-xs text-muted">
+              Opsional. Digunakan untuk membangun konteks BAB I, khususnya pada bagian latar belakang penelitian.
+            </p>
+          </div>
           <div className="flex flex-col sm:flex-row gap-3">
             <button onClick={() => setModal("dataAwal")} className="flex flex-1 flex-col items-center gap-2 rounded-md border border-dashed border-line bg-canvas p-4 text-center transition-colors hover:border-accent hover:text-accent">
               <Plus className="h-5 w-5 text-accent" aria-hidden="true" />
@@ -751,6 +783,55 @@ function NewProjectForm() {
       </div>
 
       {/* --- MODALS --- */}
+
+      <Modal isOpen={modal === "logo"} onClose={close} title="Pilih Logo Kampus">
+        <div className="space-y-4">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+            <input
+              type="search"
+              autoFocus
+              aria-label="Cari logo universitas"
+              placeholder="Cari nama universitas atau singkatan…"
+              value={logoQuery}
+              onChange={(e) => setLogoQuery(e.target.value)}
+              className={`${inputCls} pl-10 ${logoLoading ? "pr-9" : ""}`}
+            />
+            {logoLoading ? (
+              <Loader2 className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted" aria-hidden="true" />
+            ) : null}
+          </div>
+          {logoLoading && logoResults.length === 0 ? (
+            <div role="status" aria-live="polite" className="flex h-72 items-center justify-center gap-2 text-xs text-muted">
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Memuat daftar logo…
+            </div>
+          ) : logoResults.length === 0 ? (
+            <p className="flex h-72 items-center justify-center text-center text-xs text-muted">Logo universitas tidak ditemukan di database lokal.</p>
+          ) : (
+            <div className={`grid h-72 grid-cols-1 content-start gap-2 overflow-y-auto pr-1 transition-opacity duration-150 sm:grid-cols-2 ${logoLoading ? "opacity-60" : "opacity-100"}`}>
+              {logoResults.map((item) => (
+                <button
+                  key={`${item.slug}-${item.logoUrl}`}
+                  type="button"
+                  onClick={() => {
+                    setManualLogo(true);
+                    setCampusLogo(item.logoUrl);
+                    close();
+                  }}
+                  className="flex items-center gap-2.5 rounded-md border border-line bg-paper px-3 py-2 text-left transition-all duration-150 hover:border-accent hover:bg-accent-soft/40 active:scale-[0.99]"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- logo lokal dari /logo-kampus/ */}
+                  <img src={item.logoUrl} alt={item.nama} width={32} height={32} className="h-8 w-8 shrink-0 rounded object-contain" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-xs font-semibold text-ink">{item.nama}</span>
+                    <span className="block text-[11px] text-muted">{item.singkatan}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </Modal>
 
       <Modal isOpen={modal === "jenis"} onClose={close} title="Jenis Penelitian">
         <div className="space-y-3">
