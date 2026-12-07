@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node tests/run.mjs"
+    "typecheck": "tsc --noEmit",
+    "test": "node tests/run.mjs",
+    "prepare": "husky"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",
@@ -41,6 +43,9 @@
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.0",
+    "prettier": "^3.10.2",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
   }
