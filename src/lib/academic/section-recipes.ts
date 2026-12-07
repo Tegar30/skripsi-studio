@@ -1,4 +1,5 @@
 import type { Chapter, Project, SubChapter } from "@/lib/types";
+import { formatBlueprintContract } from "@/lib/research-blueprint-prompt";
 
 export interface SectionRecipeInput {
   project: Project | null;
@@ -191,9 +192,11 @@ export function buildSectionRecipeBlock(input: SectionRecipeInput): string {
 
   // Lapis 2: Resep berpikir per bab gaya Canvas
   const canvasRecipe = getCanvasRecipe(chapterNumber, subchapterTitle || chapterTitle, method, activeChapterTitles, hasData);
-  const blueprintBlock = project?.research_blueprint
-    ? `Blueprint penelitian proyek: ${JSON.stringify(project.research_blueprint)}`
-    : "";
+  const blueprintBlock = formatBlueprintContract(project?.research_blueprint, {
+    chapterNumber,
+    method,
+    action: "write",
+  });
   const relayBlock = previousSubchapterText?.trim()
     ? `Estafet teks sub-bab sebelumnya (jaga kesinambungan alur dan jangan mengulang kalimat yang sama):\n${previousSubchapterText.trim().slice(-2000)}`
     : "";

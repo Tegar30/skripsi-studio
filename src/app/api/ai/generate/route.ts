@@ -12,6 +12,7 @@ import { parseLayoutPreferences, parseWritingStylePrompts } from "@/lib/preferen
 import { searchAcademicSources } from "@/lib/academic/source-search";
 import { parseChapterNumber } from "@/lib/academic/chapter-number";
 import { formatSectionBlueprint, getSectionBlueprint } from "@/lib/academic/section-prompts";
+import { formatBlueprintContract } from "@/lib/research-blueprint-prompt";
 import { buildSectionRecipeBlock } from "@/lib/academic/section-recipes";
 import { buildParagraphSystemInstruction, sanitizeParagraphOutput } from "@/lib/writing-rules";
 import { extractPreviousChapterContext } from "@/lib/project-store";
@@ -307,6 +308,12 @@ export async function POST(request: NextRequest) {
         ? `\n\n=== REFERENSI ===\n${selectedRefs.map((r) => `${r.citeKey} ${r.authors.join(", ")} (${r.year ?? "tanpa tahun"}). ${r.title}`).join("\n")}`
         : "";
       const rulesBlock = `\n\n=== ATURAN AKTIF ===\n${chapterRules.map((r) => `- ${r.text}`).join("\n")}`;
+      const blueprintContract = formatBlueprintContract(project?.research_blueprint, {
+        chapterNumber,
+        method: project?.method,
+        action: "revise",
+      });
+      const contractBlock = blueprintContract ? `\n\n${blueprintContract}` : "";
 
       if (action === "revise_selection") {
         const result = await runAiGeneration({
@@ -316,7 +323,7 @@ export async function POST(request: NextRequest) {
             `${prefsInstruction}\n\nKamu merevisi HANYA potongan teks yang dipilih pengguna. Kembalikan HANYA teks pengganti untuk bagian terpilih tersebut, tanpa menulis ulang paragraf lain, tanpa pengantar, dan tanpa penutup.`,
             true
           ),
-          prompt: `${formatSectionBlueprint(blueprint)}${rulesBlock}\n\n=== TEKS DI SEKITAR (KONTEKS SAJA, JANGAN DITULIS ULANG) ===\n${surroundingText}\n\n=== TEKS TERPILIH (REVISI BAGIAN INI SAJA) ===\n${selectedText}\n\n=== INSTRUKSI REVISI ===\n${instruction}${contextBlock}${refBlock}`,
+          prompt: `${formatSectionBlueprint(blueprint)}${rulesBlock}${contractBlock}\n\n=== TEKS DI SEKITAR (KONTEKS SAJA, JANGAN DITULIS ULANG) ===\n${surroundingText}\n\n=== TEKS TERPILIH (REVISI BAGIAN INI SAJA) ===\n${selectedText}\n\n=== INSTRUKSI REVISI ===\n${instruction}${contextBlock}${refBlock}`,
         });
         const validated = validateOutput({
           text: result.text,
@@ -343,7 +350,7 @@ export async function POST(request: NextRequest) {
           `${prefsInstruction}\n\nKamu merevisi naskah akademik yang sudah bernomor paragraf. Kembalikan naskah utuh dengan penanda [P1], [P2], dan seterusnya. Pertahankan semua penanda dan isi paragraf yang tidak diminta berubah.`,
           true
         ),
-        prompt: `${formatSectionBlueprint(blueprint)}${rulesBlock}\n\n=== NASKAH BERNOMOR ===\n${numbered}\n\n=== INSTRUKSI REVISI ===\n${instruction}${contextBlock}${refBlock}`,
+        prompt: `${formatSectionBlueprint(blueprint)}${rulesBlock}${contractBlock}\n\n=== NASKAH BERNOMOR ===\n${numbered}\n\n=== INSTRUKSI REVISI ===\n${instruction}${contextBlock}${refBlock}`,
       });
 
       const revised = stripParagraphMarkers(result.text);

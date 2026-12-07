@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { runAiGeneration, getMethodProfile } from "@/lib/ai-client";
 import { getRouteAuth } from "@/lib/supabase";
 import { cleanText } from "@/lib/server-validation";
+import { formatBlueprintContract } from "@/lib/research-blueprint-prompt";
 
 export async function POST(request: NextRequest) {
   try {
@@ -43,7 +44,7 @@ export async function POST(request: NextRequest) {
       chapterTitle ? `Bab aktif: ${cleanText(chapterTitle, 300)}` : "",
       !isLevel2 && projectTitle ? `Judul skripsi: ${cleanText(projectTitle, 400)}` : "",
       guidelineNote ? `Penjelasan bab dari pedoman kampus: ${cleanText(guidelineNote, 2000)}` : "",
-      !isLevel2 && blueprint ? `Blueprint penelitian dari bab sebelumnya: ${cleanText(typeof blueprint === "string" ? blueprint : JSON.stringify(blueprint), 2000)}` : "",
+      !isLevel2 && blueprint ? formatBlueprintContract(blueprint, { chapterNumber: Number.parseInt(String(chapterId), 10) || undefined, method: typeof method === "string" ? method : undefined, action: "suggest" }) : "",
       guidelineText ? `Pedoman kampus (ringkas): ${cleanText(guidelineText, 3000)}` : "",
     ].filter(Boolean).join("\n");
 

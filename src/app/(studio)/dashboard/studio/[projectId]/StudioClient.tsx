@@ -1154,6 +1154,18 @@ function EditorContent() {
               <p className="mt-2 truncate rounded border border-accent/25 bg-paper px-2.5 py-1 text-[11px] font-semibold text-accent">
                 Target: {activeSubchapter ? `${activeSubchapter.id} ${activeSubchapter.title}` : "Belum dipilih"}
               </p>
+              {project && blueprintStatus.status !== "lengkap" && (
+                <div className="mt-2 flex items-start justify-between gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-[11px] leading-4 text-amber-700 dark:text-amber-300">
+                  <span>Blueprint belum lengkap. Isi agar konsistensi lintas bab lebih akurat.</span>
+                  <button
+                    type="button"
+                    onClick={() => setBlueprintOpen(true)}
+                    className="shrink-0 font-semibold underline underline-offset-2 hover:no-underline"
+                  >
+                    Buka Blueprint
+                  </button>
+                </div>
+              )}
               <button
                 type="button"
                 onClick={handleAutoWrite}
