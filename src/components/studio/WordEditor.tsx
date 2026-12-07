@@ -1,6 +1,7 @@
 "use client";
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { Extension } from "@tiptap/core";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import OrderedList from "@tiptap/extension-ordered-list";
@@ -39,7 +40,146 @@ import {
   ChevronDown,
   IndentIncrease,
   IndentDecrease,
+  Lock,
+  SlidersHorizontal,
 } from "lucide-react";
+import { WorkspaceRuler } from "./WorkspaceRuler";
+import { normalizeChapterTitle, toRomanNumeral } from "@/lib/project-store";
+
+type SpecialIndent = "none" | "first-line" | "hanging";
+
+const ParagraphIndent = Extension.create({
+  name: "paragraphIndent",
+  addGlobalAttributes() {
+    return [
+      {
+        types: ["paragraph", "heading"],
+        attributes: {
+          indentLeft: {
+            default: 0,
+            parseHTML: (el) => {
+              const raw = (el as HTMLElement).style.marginLeft || "";
+              const num = parseFloat(raw);
+              return Number.isFinite(num) ? num : 0;
+            },
+            renderHTML: () => ({}),
+          },
+          indentRight: {
+            default: 0,
+            parseHTML: (el) => {
+              const raw = (el as HTMLElement).style.marginRight || "";
+              const num = parseFloat(raw);
+              return Number.isFinite(num) ? num : 0;
+            },
+            renderHTML: () => ({}),
+          },
+          specialIndent: {
+            default: "none" as SpecialIndent,
+            parseHTML: (el) => {
+              const raw = (el as HTMLElement).style.textIndent || "";
+              const num = parseFloat(raw);
+              if (!Number.isFinite(num) || num === 0) return "none";
+              return num < 0 ? "hanging" : "first-line";
+            },
+            renderHTML: () => ({}),
+          },
+          specialBy: {
+            default: 1.27,
+            parseHTML: (el) => {
+              const raw = (el as HTMLElement).style.textIndent || "";
+              const num = parseFloat(raw);
+              return Number.isFinite(num) && num !== 0 ? Math.abs(num) : 1.27;
+            },
+            renderHTML: () => ({}),
+          },
+          spaceBefore: {
+            default: 0,
+            parseHTML: (el) => {
+              const raw = (el as HTMLElement).style.marginTop || "";
+              const num = parseFloat(raw);
+              return Number.isFinite(num) ? num : 0;
+            },
+            renderHTML: () => ({}),
+          },
+          spaceAfter: {
+            default: 0,
+            parseHTML: (el) => {
+              const raw = (el as HTMLElement).style.marginBottom || "";
+              const num = parseFloat(raw);
+              return Number.isFinite(num) ? num : 0;
+            },
+            renderHTML: () => ({}),
+          },
+          lineSpacing: {
+            default: 0,
+            parseHTML: (el) => {
+              const raw = (el as HTMLElement).style.lineHeight || "";
+              const num = parseFloat(raw);
+              return Number.isFinite(num) && num > 0 ? num : 0;
+            },
+            renderHTML: (attrs) => {
+              const left = Number(attrs.indentLeft) || 0;
+              const right = Number(attrs.indentRight) || 0;
+              const special = (attrs.specialIndent as SpecialIndent) || "none";
+              const by = Number(attrs.specialBy) || 1.27;
+              const before = Number(attrs.spaceBefore) || 0;
+              const after = Number(attrs.spaceAfter) || 0;
+              const line = Number(attrs.lineSpacing) || 0;
+              const styles: string[] = [];
+              if (special === "first-line") {
+                if (left > 0) styles.push(`margin-left: ${left}cm`);
+                if (right > 0) styles.push(`margin-right: ${right}cm`);
+                styles.push(`text-indent: ${by}cm`);
+              } else if (special === "hanging") {
+                styles.push(`margin-left: ${Number((left + by).toFixed(2))}cm`);
+                if (right > 0) styles.push(`margin-right: ${right}cm`);
+                styles.push(`text-indent: -${by}cm`);
+              } else {
+                if (left > 0) styles.push(`margin-left: ${left}cm`);
+                if (right > 0) styles.push(`margin-right: ${right}cm`);
+              }
+              if (before > 0) styles.push(`margin-top: ${before}pt`);
+              if (after > 0) styles.push(`margin-bottom: ${after}pt`);
+              if (line > 0) styles.push(`line-height: ${line}`);
+              return styles.length ? { style: styles.join("; ") } : {};
+            },
+          },
+        },
+      },
+    ];
+  },
+  addKeyboardShortcuts() {
+    return {
+      Tab: () => {
+        if (this.editor.isActive("bulletList") || this.editor.isActive("orderedList") || this.editor.isActive("table")) {
+          return false;
+        }
+        const attrs = this.editor.getAttributes("paragraph");
+        const left = Number(attrs.indentLeft) || 0;
+        const special = (attrs.specialIndent as SpecialIndent) || "none";
+        if (left === 0 && special === "none") {
+          return this.editor.chain().focus().updateAttributes("paragraph", { specialIndent: "first-line", specialBy: 1.27 }).run();
+        }
+        return this.editor.chain().focus().updateAttributes("paragraph", { indentLeft: Number((left + 1.27).toFixed(2)) }).run();
+      },
+      "Shift-Tab": () => {
+        if (this.editor.isActive("bulletList") || this.editor.isActive("orderedList") || this.editor.isActive("table")) {
+          return false;
+        }
+        const attrs = this.editor.getAttributes("paragraph");
+        const left = Number(attrs.indentLeft) || 0;
+        const special = (attrs.specialIndent as SpecialIndent) || "none";
+        if (left > 0) {
+          return this.editor.chain().focus().updateAttributes("paragraph", { indentLeft: Math.max(0, Number((left - 1.27).toFixed(2))) }).run();
+        }
+        if (special !== "none") {
+          return this.editor.chain().focus().updateAttributes("paragraph", { specialIndent: "none" }).run();
+        }
+        return true;
+      },
+    };
+  },
+});
 
 const StyledOrderedList = OrderedList.extend({
   addAttributes() {
@@ -135,11 +275,26 @@ export interface WordEditorHandle {
   focus: () => void;
 }
 
+export interface FullScrollSection {
+  subId: string;
+  subTitle: string;
+  chapterNumber: number;
+  chapterTitle: string;
+  html: string;
+  isLocked: boolean;
+}
+
 interface WordEditorProps {
   locked: boolean;
   placeholder?: string;
   fontFamily?: string;
   paperSize?: string;
+  margins?: { top: number; right: number; bottom: number; left: number };
+  onChangeMargin?: (side: "left" | "right", cm: number) => void;
+  pageNumberPosition?: string;
+  fullScrollSections?: FullScrollSection[];
+  activeSubId?: string;
+  onSelectSubchapter?: (subId: string) => void;
   onDirty: () => void;
   onSelectionChange: (selectedText: string) => void;
   onImportCsvClick: () => void;
@@ -162,13 +317,39 @@ const toolBtn =
 const toolBtnActive = "bg-accent-soft text-ink font-semibold";
 
 export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(function WordEditor(
-  { locked, placeholder = "Mulai tulis konten bab di sini…", fontFamily, paperSize, onDirty, onSelectionChange, onImportCsvClick, header },
+  {
+    locked,
+    placeholder = "Mulai tulis konten bab di sini…",
+    fontFamily,
+    paperSize,
+    margins = { top: 4, right: 3, bottom: 3, left: 4 },
+    onChangeMargin,
+    pageNumberPosition = "bottom-center",
+    fullScrollSections,
+    activeSubId,
+    onSelectSubchapter,
+    onDirty,
+    onSelectionChange,
+    onImportCsvClick,
+    header,
+  },
   ref
 ) {
   const paper = getPaperDimensions(paperSize);
   const scrollRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const [pageInfo, setPageInfo] = useState({ current: 1, total: 1, words: 0 });
+  const [indentMenu, setIndentMenu] = useState<{ x: number; y: number } | null>(null);
+  const [indentLeftInput, setIndentLeftInput] = useState("0");
+  const [indentRightInput, setIndentRightInput] = useState("0");
+  const [specialInput, setSpecialInput] = useState<SpecialIndent>("none");
+  const [specialByInput, setSpecialByInput] = useState("1.27");
+  const [alignInput, setAlignInput] = useState<"left" | "center" | "right" | "justify">("left");
+  const [spaceBeforeInput, setSpaceBeforeInput] = useState("0");
+  const [spaceAfterInput, setSpaceAfterInput] = useState("0");
+  const [lineSpacingMode, setLineSpacingMode] = useState<string>("1.5");
+  const [lineSpacingAt, setLineSpacingAt] = useState("1.5");
+  const [activeParaIndent, setActiveParaIndent] = useState<{ left: number; right: number }>({ left: 0, right: 0 });
   const editor = useEditor({
     immediatelyRender: false,
     shouldRerenderOnTransaction: true,
@@ -181,6 +362,7 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(function
       }),
       StyledOrderedList,
       StyledBulletList,
+      ParagraphIndent,
       TextStyle,
       Color,
       FontFamily,
@@ -224,6 +406,11 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(function
       const { from, to } = ed.state.selection;
       const text = from !== to ? ed.state.doc.textBetween(from, to, "\n").trim() : "";
       onSelectionChange(text);
+      const attrs = ed.getAttributes("paragraph");
+      setActiveParaIndent({
+        left: Number(attrs.indentLeft) || 0,
+        right: Number(attrs.indentRight) || 0,
+      });
     },
   });
 
@@ -654,6 +841,45 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(function
           <IndentDecrease className="h-3.5 w-3.5" />
         </button>
 
+        <button
+          type="button"
+          disabled={locked || !editor}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            const attrs = editor?.isActive("heading")
+              ? editor.getAttributes("heading")
+              : (editor?.getAttributes("paragraph") ?? {});
+            const currentAlign = editor?.isActive({ textAlign: "center" })
+              ? "center"
+              : editor?.isActive({ textAlign: "right" })
+                ? "right"
+                : editor?.isActive({ textAlign: "justify" })
+                  ? "justify"
+                  : "left";
+            setAlignInput(currentAlign);
+            setIndentLeftInput(String(Number(attrs.indentLeft) || 0));
+            setIndentRightInput(String(Number(attrs.indentRight) || 0));
+            setSpecialInput((attrs.specialIndent as SpecialIndent) || "none");
+            setSpecialByInput(String(Number(attrs.specialBy) || 1.27));
+            setSpaceBeforeInput(String(Number(attrs.spaceBefore) || 0));
+            setSpaceAfterInput(String(Number(attrs.spaceAfter) || 0));
+            const ls = Number(attrs.lineSpacing) || 1.5;
+            if (ls === 1 || ls === 1.15 || ls === 1.5 || ls === 2) {
+              setLineSpacingMode(String(ls));
+            } else {
+              setLineSpacingMode("multiple");
+            }
+            setLineSpacingAt(String(ls));
+            setIndentMenu((prev) => (prev ? null : { x: r.left, y: r.bottom + 4 }));
+          }}
+          className={`inline-flex h-8 shrink-0 items-center gap-1 rounded px-2 text-xs font-medium text-muted hover:bg-accent-soft hover:text-ink disabled:opacity-40 ${indentMenu ? toolBtnActive : ""}`}
+          aria-label="Pengaturan Paragraf: Indents & Spacing"
+          title="Paragraf (Indents & Spacing)"
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5" />
+          <span className="hidden md:inline">Paragraf</span>
+        </button>
+
         <span className="mx-1 h-4 w-px bg-line" aria-hidden="true" />
 
         <button
@@ -823,6 +1049,237 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(function
         </div>
       ) : null}
 
+      {indentMenu ? (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setIndentMenu(null)} aria-hidden="true" />
+          <div
+            role="dialog"
+            aria-label="Pengaturan Paragraf: Indents and Spacing"
+            className="fixed z-50 w-[360px] max-w-[94vw] rounded-lg border border-line bg-paper p-4 shadow-pop"
+            style={{ left: Math.min(indentMenu.x, window.innerWidth - 380), top: indentMenu.y }}
+          >
+            <h4 className="border-b border-line pb-2 text-xs font-bold uppercase tracking-wider text-ink">
+              Paragraf · Indents and Spacing
+            </h4>
+
+            {/* General */}
+            <div className="mt-3">
+              <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-muted">General</p>
+              <label className="flex items-center justify-between gap-3 text-xs font-medium text-ink">
+                <span>Alignment</span>
+                <select
+                  value={alignInput}
+                  onChange={(e) => setAlignInput(e.target.value as "left" | "center" | "right" | "justify")}
+                  className="h-8 w-44 rounded border border-line bg-canvas px-2 text-xs text-ink focus:border-accent focus:outline-none"
+                >
+                  <option value="left">Left</option>
+                  <option value="center">Centered</option>
+                  <option value="right">Right</option>
+                  <option value="justify">Justified</option>
+                </select>
+              </label>
+            </div>
+
+            {/* Indentation */}
+            <div className="mt-3 border-t border-line pt-3">
+              <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-muted">Indentation</p>
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="block space-y-1 text-xs font-medium text-ink">
+                  <span>Left (cm)</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    max="10"
+                    value={indentLeftInput}
+                    onChange={(e) => setIndentLeftInput(e.target.value)}
+                    className="h-8 w-full rounded border border-line bg-canvas px-2 text-xs text-ink focus:border-accent focus:outline-none"
+                  />
+                </label>
+                <label className="block space-y-1 text-xs font-medium text-ink">
+                  <span>Right (cm)</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    max="10"
+                    value={indentRightInput}
+                    onChange={(e) => setIndentRightInput(e.target.value)}
+                    className="h-8 w-full rounded border border-line bg-canvas px-2 text-xs text-ink focus:border-accent focus:outline-none"
+                  />
+                </label>
+                <label className="block space-y-1 text-xs font-medium text-ink">
+                  <span>Special</span>
+                  <select
+                    value={specialInput}
+                    onChange={(e) => setSpecialInput(e.target.value as SpecialIndent)}
+                    className="h-8 w-full rounded border border-line bg-canvas px-1.5 text-xs text-ink focus:border-accent focus:outline-none"
+                  >
+                    <option value="none">(none)</option>
+                    <option value="first-line">First line</option>
+                    <option value="hanging">Hanging</option>
+                  </select>
+                </label>
+                <label className="block space-y-1 text-xs font-medium text-ink">
+                  <span>By (cm)</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    max="5"
+                    disabled={specialInput === "none"}
+                    value={specialByInput}
+                    onChange={(e) => setSpecialByInput(e.target.value)}
+                    className="h-8 w-full rounded border border-line bg-canvas px-2 text-xs text-ink focus:border-accent focus:outline-none disabled:opacity-50"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Spacing */}
+            <div className="mt-3 border-t border-line pt-3">
+              <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-muted">Spacing</p>
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="block space-y-1 text-xs font-medium text-ink">
+                  <span>Before (pt)</span>
+                  <input
+                    type="number"
+                    step="1"
+                    min="0"
+                    max="72"
+                    value={spaceBeforeInput}
+                    onChange={(e) => setSpaceBeforeInput(e.target.value)}
+                    className="h-8 w-full rounded border border-line bg-canvas px-2 text-xs text-ink focus:border-accent focus:outline-none"
+                  />
+                </label>
+                <label className="block space-y-1 text-xs font-medium text-ink">
+                  <span>After (pt)</span>
+                  <input
+                    type="number"
+                    step="1"
+                    min="0"
+                    max="72"
+                    value={spaceAfterInput}
+                    onChange={(e) => setSpaceAfterInput(e.target.value)}
+                    className="h-8 w-full rounded border border-line bg-canvas px-2 text-xs text-ink focus:border-accent focus:outline-none"
+                  />
+                </label>
+                <label className="block space-y-1 text-xs font-medium text-ink">
+                  <span>Line spacing</span>
+                  <select
+                    value={lineSpacingMode}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setLineSpacingMode(val);
+                      if (val !== "multiple") setLineSpacingAt(val);
+                    }}
+                    className="h-8 w-full rounded border border-line bg-canvas px-1.5 text-xs text-ink focus:border-accent focus:outline-none"
+                  >
+                    <option value="1">Single</option>
+                    <option value="1.15">1.15 lines</option>
+                    <option value="1.5">1.5 lines</option>
+                    <option value="2">Double</option>
+                    <option value="multiple">Multiple</option>
+                  </select>
+                </label>
+                <label className="block space-y-1 text-xs font-medium text-ink">
+                  <span>At</span>
+                  <input
+                    type="number"
+                    step="0.05"
+                    min="0.5"
+                    max="5"
+                    disabled={lineSpacingMode !== "multiple"}
+                    value={lineSpacingAt}
+                    onChange={(e) => setLineSpacingAt(e.target.value)}
+                    className="h-8 w-full rounded border border-line bg-canvas px-2 text-xs text-ink focus:border-accent focus:outline-none disabled:opacity-50"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Preview */}
+            <div className="mt-3 border-t border-line pt-2.5">
+              <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-muted">Preview</p>
+              <div className="overflow-hidden rounded border border-line bg-canvas p-2 text-[10px] text-muted">
+                <p className="truncate opacity-50">Previous Paragraph Previous Paragraph Previous Paragraph</p>
+                <p
+                  className="my-1 font-medium text-ink"
+                  style={{
+                    textAlign: alignInput,
+                    marginLeft: `${(parseFloat(indentLeftInput) || 0) * 10 + (specialInput === "hanging" ? (parseFloat(specialByInput) || 1.27) * 10 : 0)}px`,
+                    marginRight: `${(parseFloat(indentRightInput) || 0) * 10}px`,
+                    textIndent:
+                      specialInput === "first-line"
+                        ? `${(parseFloat(specialByInput) || 1.27) * 10}px`
+                        : specialInput === "hanging"
+                          ? `-${(parseFloat(specialByInput) || 1.27) * 10}px`
+                          : "0px",
+                    marginTop: `${Math.min(12, parseFloat(spaceBeforeInput) || 0)}px`,
+                    marginBottom: `${Math.min(12, parseFloat(spaceAfterInput) || 0)}px`,
+                    lineHeight: parseFloat(lineSpacingAt) || 1.5,
+                  }}
+                >
+                  Contoh paragraf aktif yang akan mengikuti pengaturan indentasi dan spasi baris.
+                </p>
+                <p className="truncate opacity-50">Following Paragraph Following Paragraph Following Paragraph</p>
+              </div>
+            </div>
+
+            <div className="mt-3.5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIndentMenu(null)}
+                className="rounded border border-line px-3 py-1.5 text-xs font-medium text-muted hover:text-ink"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const left = Math.max(0, parseFloat(indentLeftInput) || 0);
+                  const right = Math.max(0, parseFloat(indentRightInput) || 0);
+                  const by = Math.max(0, parseFloat(specialByInput) || 1.27);
+                  const before = Math.max(0, parseFloat(spaceBeforeInput) || 0);
+                  const after = Math.max(0, parseFloat(spaceAfterInput) || 0);
+                  const ls = Math.max(0.5, parseFloat(lineSpacingAt) || 1.5);
+                  const nodeType = editor?.isActive("heading") ? "heading" : "paragraph";
+                  editor
+                    ?.chain()
+                    .focus()
+                    .setTextAlign(alignInput)
+                    .updateAttributes(nodeType, {
+                      indentLeft: left,
+                      indentRight: right,
+                      specialIndent: specialInput,
+                      specialBy: by,
+                      spaceBefore: before,
+                      spaceAfter: after,
+                      lineSpacing: ls,
+                    })
+                    .run();
+                  setActiveParaIndent({ left, right });
+                  setIndentMenu(null);
+                }}
+                className="rounded bg-ink px-4 py-1.5 text-xs font-semibold text-white hover:bg-accent"
+              >
+                OK
+              </button>
+            </div>
+          </div>
+        </>
+      ) : null}
+
+      {/* Horizontal Ruler */}
+      <WorkspaceRuler
+        paperWidthPx={paper.widthPx}
+        marginLeftCm={margins.left}
+        marginRightCm={margins.right}
+        indentLeftCm={activeParaIndent.left}
+        indentRightCm={activeParaIndent.right}
+        onChangeMargin={onChangeMargin}
+      />
+
       {/* Editor Canvas — continuous scroll with visual paper-sheet page breaks */}
       <div
         ref={scrollRef}
@@ -832,16 +1289,113 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(function
       >
         <div
           ref={sheetRef}
-          className="mx-auto my-6 bg-paper px-10 py-12 shadow-[0_0_0_1px_var(--line),0_8px_24px_-12px_rgb(32_58_50/0.25)] sm:px-16 lg:px-20"
+          className="relative mx-auto my-6 bg-paper shadow-[0_0_0_1px_var(--line),0_8px_24px_-12px_rgb(32_58_50/0.25)]"
           style={{
             maxWidth: `${paper.widthPx}px`,
             minHeight: `${paper.heightPx}px`,
-            backgroundImage: `repeating-linear-gradient(to bottom, transparent 0px, transparent ${paper.heightPx - 2}px, var(--line) ${paper.heightPx - 2}px, var(--canvas) ${paper.heightPx}px, var(--canvas) ${paper.heightPx + 18}px, var(--line) ${paper.heightPx + 18}px, var(--line) ${paper.heightPx + 20}px)`,
-            backgroundSize: `100% ${paper.heightPx + 20}px`,
+            paddingTop: `${Math.round(margins.top * 37.8)}px`,
+            paddingRight: `${Math.round(margins.right * 37.8)}px`,
+            paddingBottom: `${Math.round(margins.bottom * 37.8)}px`,
+            paddingLeft: `${Math.round(margins.left * 37.8)}px`,
           }}
         >
-          {header}
-          <EditorContent editor={editor} />
+          {/* Garis Batas Halaman & Nomor Halaman Visual */}
+          {Array.from({ length: pageInfo.total }, (_, idx) => {
+            const pageNum = idx + 1;
+            const boundaryTop = (idx + 1) * paper.heightPx;
+            const isTop = pageNumberPosition.startsWith("top");
+            const numTopPx = isTop
+              ? idx * paper.heightPx + 14
+              : boundaryTop - 10;
+            const alignCls = pageNumberPosition.endsWith("right")
+              ? "right-6 text-right"
+              : pageNumberPosition.endsWith("left")
+                ? "left-6 text-left"
+                : "left-1/2 -translate-x-1/2 text-center";
+            return (
+              <div key={pageNum} aria-hidden="true" className="pointer-events-none">
+                {idx < pageInfo.total - 1 ? (
+                  <div
+                    className="absolute inset-x-0 z-10 border-b border-dashed border-line/80"
+                    style={{ top: `${boundaryTop}px` }}
+                  />
+                ) : null}
+                {pageNumberPosition !== "none" ? (
+                  <span
+                    className={`absolute z-10 rounded bg-paper/95 px-1.5 font-serif text-[11px] font-medium tabular-nums text-muted ${alignCls}`}
+                    style={{ top: `${numTopPx}px` }}
+                  >
+                    Hal. {pageNum}
+                  </span>
+                ) : null}
+              </div>
+            );
+          })}
+
+          {fullScrollSections && fullScrollSections.length > 0 ? (
+            <div>
+              {fullScrollSections.map((sec, idx) => {
+                const isNewChapter = idx === 0 || fullScrollSections[idx - 1].chapterNumber !== sec.chapterNumber;
+                const isActive = sec.subId === activeSubId;
+                return (
+                  <section
+                    key={sec.subId}
+                    id={`section-${sec.subId}`}
+                    onClick={() => {
+                      if (!isActive && onSelectSubchapter) {
+                        onSelectSubchapter(sec.subId);
+                      }
+                    }}
+                    className={`${isNewChapter && idx > 0 ? "mt-12 border-t-2 border-dashed border-line pt-10" : "mb-8"} ${
+                      isActive
+                        ? "border-l-2 border-accent pl-3"
+                        : "cursor-pointer rounded border-l-2 border-transparent pl-3 transition-colors hover:border-line"
+                    }`}
+                  >
+                    {isNewChapter ? (
+                      <h2 className="mb-8 text-center text-base font-bold uppercase leading-relaxed tracking-wide text-ink sm:text-lg">
+                        BAB {toRomanNumeral(sec.chapterNumber)}<br />{normalizeChapterTitle(sec.chapterTitle).toUpperCase()}
+                      </h2>
+                    ) : null}
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <h3 className="text-sm font-bold text-ink sm:text-base">
+                        {sec.subId} {sec.subTitle}
+                      </h3>
+                      {sec.isLocked ? (
+                        <span className="inline-flex items-center gap-1 rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                          <Lock className="h-3 w-3" /> Terkunci
+                        </span>
+                      ) : isActive ? (
+                        <span className="rounded bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent">
+                          Aktif
+                        </span>
+                      ) : null}
+                    </div>
+                    {isActive ? (
+                      <>
+                        {locked ? (
+                          <p className="mb-3 flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                            <Lock className="h-3.5 w-3.5" /> Bagian ini terkunci. Buka kunci lewat daftar isi untuk mengedit.
+                          </p>
+                        ) : null}
+                        <EditorContent editor={editor} />
+                      </>
+                    ) : (
+                      <div
+                        className="font-serif text-[17px] leading-[1.85] text-ink [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-2 [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_td]:h-8 [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:h-8 [&_th]:border [&_th]:border-line [&_th]:bg-accent-soft [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_ul]:list-disc [&_ul]:pl-6"
+                        dangerouslySetInnerHTML={{ __html: sec.html }}
+                      />
+                    )}
+                  </section>
+                );
+              })}
+            </div>
+          ) : (
+            <>
+              {header}
+              <EditorContent editor={editor} />
+            </>
+          )}
         </div>
       </div>
 

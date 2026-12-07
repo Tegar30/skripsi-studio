@@ -14,7 +14,7 @@ import { exportProjectToDocx } from "@/lib/exportDocx";
 import { createClient, authFetch } from "@/lib/supabase";
 import type { Project, Chapter } from "@/lib/types";
 import { ChapterTree } from "@/components/structure/ChapterTree";
-import { WordEditor, type WordEditorHandle } from "@/components/studio/WordEditor";
+import { WordEditor, type WordEditorHandle, type FullScrollSection } from "@/components/studio/WordEditor";
 import { academicTextToHtml, htmlToAcademicText, LIST_MARKERS } from "@/lib/rich-text";
 import {
   FONT_BODY_OPTIONS,
@@ -24,6 +24,7 @@ import {
 } from "@/lib/preferences";
 import { generateFrontMatter } from "@/lib/academic/front-matter-generator";
 import Modal from "@/components/ui/Modal";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import Select from "@/components/ui/Select";
 import { TypographySection } from "@/components/settings/TypographySection";
 import { NumberingSection } from "@/components/settings/NumberingSection";
@@ -180,18 +181,17 @@ function EditorContent() {
   const [refSettings, setRefSettings] = useState<RefSettings>(readRefSettings(undefined));
   const [showRefFilterEdit, setShowRefFilterEdit] = useState(false);
   const [formatOpen, setFormatOpen] = useState(false);
-  const [viewMode, setViewMode] = useState<"subchapter" | "full">("subchapter");
-  const [fullDocSections, setFullDocSections] = useState<Array<{ chapterNumber: number; chapterTitle: string; subId: string; subTitle: string; html: string; isLocked: boolean }>>([]);
+  const [fullDocSections, setFullDocSections] = useState<FullScrollSection[]>([]);
 
-  const openFullScrollView = async () => {
-    const liveText = readEditorText();
-    await saveChapterContent(projectId, activeChapterId, liveText);
-    const items: Array<{ chapterNumber: number; chapterTitle: string; subId: string; subTitle: string; html: string; isLocked: boolean }> = [];
-    const sorted = [...chapters].sort((a, b) => a.chapter_number - b.chapter_number);
+  const syncFullDocSections = async (chapterList: Chapter[], currentSubId: string, currentLiveText?: string) => {
+    const items: FullScrollSection[] = [];
+    const sorted = [...chapterList].sort((a, b) => a.chapter_number - b.chapter_number);
     for (const ch of sorted) {
       for (const sub of ch.subchapters) {
         if (sub.enabled === false) continue;
-        const local = sub.id === activeChapterId ? liveText : await loadChapterContent(projectId, sub.id);
+        const local = sub.id === currentSubId && currentLiveText !== undefined
+          ? currentLiveText
+          : await loadChapterContent(projectId, sub.id);
         const text = local || extractSubchapterContent(ch, sub.id);
         items.push({
           chapterNumber: ch.chapter_number,
@@ -204,7 +204,6 @@ function EditorContent() {
       }
     }
     setFullDocSections(items);
-    setViewMode("full");
   };
   const [toolbarFont, setToolbarFont] = useState("Times New Roman");
   const [toolbarSize, setToolbarSize] = useState("12");
@@ -340,6 +339,7 @@ function EditorContent() {
       const text = savedContent || (initialChapter ? extractSubchapterContent(initialChapter, "1.1") : "");
       setContent(text);
       loadedChapterRef.current = null; // biarkan efek mengisi editor saat sudah ter-mount
+      await syncFullDocSections(proj?.chapters && proj.chapters.length > 0 ? proj.chapters : chapters, "1.1", text);
       setLoading(false);
     }
     init();
@@ -506,7 +506,23 @@ function EditorContent() {
 
   const handleChapterClick = async (subId: string) => {
     const seq = ++switchSeqRef.current;
-    if (content || editorRef.current) await saveChapterContent(projectId, activeChapterId, readEditorText());
+    const prevId = activeChapterId;
+    const prevText = readEditorText();
+    if (content || editorRef.current || wordEditorRef.current) {
+      await saveChapterContent(projectId, prevId, prevText);
+      setFullDocSections((prev) =>
+        prev.map((sec) =>
+          sec.subId === prevId
+            ? {
+                ...sec,
+                html: prevText
+                  ? academicTextToHtml(prevText)
+                  : "<p class=\"text-muted italic\">(Belum ada isi)</p>",
+              }
+            : sec
+        )
+      );
+    }
     setActiveChapterId(subId);
     setLeftOpen(false);
     let c = await loadChapterContent(projectId, subId);
@@ -519,6 +535,10 @@ function EditorContent() {
     setEditorContent(c);
     loadedChapterRef.current = subId;
     setSaved(true);
+    requestAnimationFrame(() => {
+      document.getElementById(`section-${subId}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      wordEditorRef.current?.focus();
+    });
   };
 
   const persistRefSettings = async (next: RefSettings) => {
@@ -871,8 +891,16 @@ function EditorContent() {
     }
   };
 
-  const handleReferenceDelete = async (id: string) => {
-    if (!confirm("Hapus referensi ini?")) return;
+  const [pendingDeleteRefId, setPendingDeleteRefId] = useState<string | null>(null);
+
+  const handleReferenceDelete = (id: string) => {
+    setPendingDeleteRefId(id);
+  };
+
+  const confirmReferenceDelete = async () => {
+    const id = pendingDeleteRefId;
+    setPendingDeleteRefId(null);
+    if (!id) return;
     setReferenceBusy(true);
     setReferenceError("");
     try {
@@ -923,22 +951,6 @@ function EditorContent() {
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
-          <div className="hidden items-center rounded-md border border-line bg-canvas p-0.5 sm:inline-flex" role="group" aria-label="Mode tampilan editor">
-            <button
-              type="button"
-              onClick={() => setViewMode("subchapter")}
-              className={`rounded px-2.5 py-1 text-xs font-medium ${viewMode === "subchapter" ? "bg-paper text-ink shadow-xs" : "text-muted hover:text-ink"}`}
-            >
-              Per Sub-bab
-            </button>
-            <button
-              type="button"
-              onClick={() => void openFullScrollView()}
-              className={`rounded px-2.5 py-1 text-xs font-medium ${viewMode === "full" ? "bg-paper text-ink shadow-xs" : "text-muted hover:text-ink"}`}
-            >
-              Scroll Semua
-            </button>
-          </div>
           <span className={`hidden items-center gap-1.5 text-xs md:inline-flex ${saved ? "text-accent" : "text-amber-700"}`}>
             {saved ? <Check className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5" />}
             {saved ? (saveTime ? `Tersimpan ${saveTime}` : "Tersimpan") : "Belum disimpan"}
@@ -1021,82 +1033,31 @@ function EditorContent() {
             }}
           />
 
-          {viewMode === "full" ? (
-            <div className="flex-1 overflow-y-auto bg-canvas scroll-smooth" style={{ fontFamily: layoutDraft.font_body }}>
-              <div
-                className="mx-auto my-6 bg-paper px-10 py-12 shadow-[0_0_0_1px_var(--line),0_8px_24px_-12px_rgb(32_58_50/0.25)] sm:px-16 lg:px-20"
-                style={{
-                  maxWidth: layoutDraft.paper_size?.toLowerCase().includes("f4") ? "813px" : layoutDraft.paper_size?.toLowerCase().includes("letter") ? "816px" : "794px",
-                }}
-              >
-                {fullDocSections.map((sec, idx) => {
-                  const isNewChapter = idx === 0 || fullDocSections[idx - 1].chapterNumber !== sec.chapterNumber;
-                  return (
-                    <section key={sec.subId} className={isNewChapter && idx > 0 ? "mt-12 border-t-2 border-dashed border-line pt-10" : "mb-8"}>
-                      {isNewChapter ? (
-                        <h2 className="mb-8 text-center text-base font-bold uppercase leading-relaxed tracking-wide text-ink sm:text-lg">
-                          BAB {toRomanNumeral(sec.chapterNumber)}<br />{normalizeChapterTitle(sec.chapterTitle).toUpperCase()}
-                        </h2>
-                      ) : null}
-                      <div className="mb-3 flex items-center justify-between gap-2">
-                        <h3 className="text-sm font-bold text-ink sm:text-base">
-                          {sec.subId} {sec.subTitle}
-                        </h3>
-                        {sec.isLocked ? (
-                          <span className="inline-flex items-center gap-1 rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
-                            <Lock className="h-3 w-3" /> Terkunci
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setViewMode("subchapter");
-                              void handleChapterClick(sec.subId);
-                            }}
-                            className="rounded border border-line bg-canvas px-2 py-0.5 text-[11px] font-medium text-accent hover:bg-accent-soft"
-                          >
-                            Edit bagian ini
-                          </button>
-                        )}
-                      </div>
-                      <div
-                        className="font-serif text-[17px] leading-[1.85] text-ink [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-2 [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_td]:h-8 [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:h-8 [&_th]:border [&_th]:border-line [&_th]:bg-accent-soft [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_ul]:list-disc [&_ul]:pl-6"
-                        dangerouslySetInnerHTML={{ __html: sec.html }}
-                      />
-                    </section>
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
-          <div className={viewMode === "full" ? "hidden" : "flex min-h-0 flex-1 flex-col overflow-hidden"}>
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <WordEditor
             ref={wordEditorRef}
             locked={sectionLocked}
             fontFamily={layoutDraft.font_body}
             paperSize={layoutDraft.paper_size}
+            margins={{
+              top: layoutDraft.margin_top ?? 4,
+              right: layoutDraft.margin_right ?? 3,
+              bottom: layoutDraft.margin_bottom ?? 3,
+              left: layoutDraft.margin_left ?? 4,
+            }}
+            onChangeMargin={(side, cm) => {
+              setLayoutDraft((prev) => ({
+                ...prev,
+                [side === "left" ? "margin_left" : "margin_right"]: cm,
+              }));
+            }}
+            pageNumberPosition={layoutDraft.page_number_position ?? "bottom-center"}
+            fullScrollSections={fullDocSections}
+            activeSubId={activeChapterId}
+            onSelectSubchapter={(subId) => void handleChapterClick(subId)}
             onDirty={markDirty}
             onSelectionChange={setSelectedText}
             onImportCsvClick={() => document.getElementById("excel-import")?.click()}
-            header={
-              <>
-                {activeChapter ? (
-                  <h2 className="mb-8 text-center text-base font-bold uppercase leading-relaxed tracking-wide text-ink sm:text-lg">
-                    BAB {toRomanNumeral(activeChapter.chapter_number)}<br />{normalizeChapterTitle(activeChapter.title).toUpperCase()}
-                  </h2>
-                ) : null}
-                {activeSubchapter ? (
-                  <h3 className="mb-4 text-sm font-bold text-ink sm:text-base">
-                    {activeSubchapter.id} {activeSubchapter.title}
-                  </h3>
-                ) : null}
-                {sectionLocked ? (
-                  <p className="mb-4 flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                    <Lock className="h-3.5 w-3.5" /> Bagian ini terkunci. Buka kunci lewat daftar isi untuk mengedit.
-                  </p>
-                ) : null}
-              </>
-            }
           />
           </div>
         </main>
@@ -1116,6 +1077,9 @@ function EditorContent() {
             <div className="rounded-lg bg-accent-soft p-4">
               <h3 className="text-sm font-semibold text-ink">Tulis Otomatis Bagian Ini</h3>
               <p className="mt-1 text-xs leading-5 text-muted">Hasilkan draf untuk sub-bab aktif sesuai pedoman dan struktur.</p>
+              <p className="mt-2 truncate rounded border border-accent/25 bg-paper px-2.5 py-1 text-[11px] font-semibold text-accent">
+                Target: {activeSubchapter ? `${activeSubchapter.id} ${activeSubchapter.title}` : "Belum dipilih"}
+              </p>
               <button
                 type="button"
                 onClick={handleAutoWrite}
@@ -1347,7 +1311,7 @@ function EditorContent() {
                           ) : null}
                           <button
                             type="button"
-                            disabled={sectionLocked || viewMode === "full"}
+                            disabled={sectionLocked}
                             onClick={() => {
                               const first = ref.metadata?.authors?.[0]?.trim() || ref.metadata?.title?.split(/\s+/).slice(0, 2).join(" ") || "Anonim";
                               const last = first.includes(",") ? first.split(",")[0].trim() : (first.split(/\s+/).pop() || first);
@@ -1448,6 +1412,14 @@ function EditorContent() {
           </button>
         </div>
       </Modal>
+      <ConfirmDialog
+        open={pendingDeleteRefId !== null}
+        title="Hapus Referensi"
+        message="Yakin ingin menghapus referensi ini dari proyek?"
+        confirmLabel="Hapus"
+        onConfirm={() => void confirmReferenceDelete()}
+        onCancel={() => setPendingDeleteRefId(null)}
+      />
     </div>
   );
 }

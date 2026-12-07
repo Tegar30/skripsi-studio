@@ -123,34 +123,34 @@ export default function BrainstormingPage() {
 
   return (
     <div className="w-full">
-      <header className="max-w-2xl border-b border-line pb-10">
-        <h1 className="text-[2rem] font-semibold leading-tight tracking-[-0.035em] sm:text-4xl">Temukan judul penelitian</h1>
-        <p className="mt-3 text-base leading-7 text-muted">
+      <header className="max-w-2xl border-b border-line pb-5">
+        <h1 className="text-balance text-3xl font-bold leading-tight tracking-[-0.03em] sm:text-4xl">Temukan Judul Penelitian</h1>
+        <p className="mt-1.5 text-base text-muted">
           Jelaskan gagasan awal Anda. Rekomendasi akan mengikuti bidang ilmu, jenis karya, dan metode yang dipilih.
         </p>
       </header>
 
-      <div className="mt-10 grid gap-12 lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-16">
+      <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_17rem]">
         <form onSubmit={handleBrainstorm} className="min-w-0">
           <fieldset className="min-w-0">
-            <legend className="text-lg font-semibold tracking-tight">Gagasan penelitian</legend>
-            <p className="mt-1 text-sm leading-6 text-muted">Tuliskan fenomena atau persoalan yang ingin diteliti.</p>
-            <div className="mt-6 space-y-6">
+            <legend className="text-lg font-bold tracking-tight">Gagasan Penelitian</legend>
+            <p className="mt-1 text-sm text-muted">Tuliskan fenomena atau persoalan yang ingin diteliti.</p>
+            <div className="mt-4 space-y-4">
               <div>
-                <label htmlFor="topik" className={labelCls}>Topik penelitian</label>
+                <label htmlFor="topik" className={labelCls}>Topik Penelitian</label>
                 <textarea
                   id="topik"
                   placeholder="Contoh: efektivitas pembelajaran jarak jauh bagi mahasiswa tingkat akhir"
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
-                  className={`${inputCls} min-h-28 resize-y py-3 leading-7`}
+                  className={`${inputCls} min-h-24 resize-y py-2.5 leading-6`}
                   rows={3}
                   required
                 />
               </div>
-              <div className="grid gap-5 sm:grid-cols-2">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="bidang" className={labelCls}>Bidang ilmu</label>
+                  <label htmlFor="bidang" className={labelCls}>Bidang Ilmu</label>
                   <input
                     id="bidang"
                     type="text"
@@ -162,9 +162,9 @@ export default function BrainstormingPage() {
                   />
                 </div>
                 <div>
-                  <label htmlFor="bahasa" className={labelCls}>Bahasa judul</label>
+                  <label htmlFor="bahasa" className={labelCls}>Bahasa Judul</label>
                   <Select
-                    label="Bahasa judul"
+                    label="Bahasa Judul"
                     value={language}
                     onChange={setLanguage}
                     options={[
@@ -178,42 +178,42 @@ export default function BrainstormingPage() {
             </div>
           </fieldset>
 
-          <fieldset className="mt-10 min-w-0 border-t border-line pt-8">
-            <legend className="float-left w-full text-lg font-semibold tracking-tight">Ruang lingkup</legend>
-            <p className="clear-both pt-1 text-sm leading-6 text-muted">Bantu AI mempersempit rekomendasi.</p>
-            <div className="clear-both mt-6 grid gap-5 sm:grid-cols-2">
+          <fieldset className="mt-6 min-w-0 border-t border-line pt-6">
+            <legend className="float-left w-full text-lg font-bold tracking-tight">Ruang Lingkup</legend>
+            <p className="clear-both pt-1 text-sm text-muted">Bantu AI mempersempit rekomendasi.</p>
+            <div className="clear-both mt-4 grid gap-4 sm:grid-cols-2">
               <div>
-                <label htmlFor="jenis-karya" className={labelCls}>Jenis karya</label>
+                <label htmlFor="jenis-karya" className={labelCls}>Jenis Karya</label>
                 <Select
-                  label="Jenis karya"
+                  label="Jenis Karya"
                   value={workType}
                   onChange={setWorkType}
                   options={[
                     { value: "Skripsi", label: "Skripsi (S1)" },
-                    { value: "Artikel Ilmiah", label: "Ubah skripsi ke artikel" },
+                    { value: "Artikel Ilmiah", label: "Ubah Skripsi ke Artikel" },
                   ]}
                   className="min-h-12"
                 />
               </div>
               <div>
-                <label htmlFor="metode" className={labelCls}>Metode penelitian</label>
+                <label htmlFor="metode" className={labelCls}>Metode Penelitian</label>
                 <Select
-                  label="Metode penelitian"
+                  label="Metode Penelitian"
                   value={method}
                   onChange={setMethod}
                   options={[
                     { value: "Kualitatif", label: "Kualitatif" },
                     { value: "Kuantitatif", label: "Kuantitatif" },
-                    { value: "Mixed Method", label: "Mixed method" },
-                    { value: "Studi Pustaka", label: "Studi pustaka" },
+                    { value: "Mixed Method", label: "Mixed Method" },
+                    { value: "Studi Pustaka", label: "Studi Pustaka" },
                     { value: "R&D", label: "R&D" },
-                    { value: "Eksperimen", label: "Eksperimen / rekayasa" },
+                    { value: "Eksperimen", label: "Eksperimen / Rekayasa" },
                   ]}
                   className="min-h-12"
                 />
               </div>
               <div className="sm:col-span-2">
-                <label htmlFor="lokasi" className={labelCls}>Lokasi penelitian <span className="font-normal text-muted">(opsional)</span></label>
+                <label htmlFor="lokasi" className={labelCls}>Lokasi Penelitian <span className="font-normal text-muted">(opsional)</span></label>
                 <input
                   id="lokasi"
                   type="text"
@@ -227,22 +227,22 @@ export default function BrainstormingPage() {
           </fieldset>
 
           {error ? (
-            <p role="alert" className="mt-6 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-800">{error}</p>
+            <p role="alert" className="mt-5 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-800">{error}</p>
           ) : null}
 
           <button
             type="submit"
             disabled={loading}
-            className="mt-8 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-ink px-5 text-[0.9375rem] font-semibold text-white hover:bg-accent disabled:opacity-50 sm:w-auto"
+            className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-ink px-5 text-sm font-bold text-white hover:bg-accent disabled:opacity-50 sm:w-auto"
           >
             {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Lightbulb className="h-4 w-4" aria-hidden="true" />}
-            {loading ? "Menyusun rekomendasi..." : "Buat 10 rekomendasi judul"}
+            {loading ? "Menyusun rekomendasi…" : "Buat 10 Rekomendasi Judul"}
           </button>
         </form>
 
-        <aside className="h-fit border-t border-line pt-6 lg:border-l lg:border-t-0 lg:pl-7 lg:pt-0">
-          <h2 className="text-sm font-semibold">Agar judul lebih terarah</h2>
-          <ul className="mt-4 space-y-3 text-sm leading-6 text-muted">
+        <aside className="h-fit rounded-lg border border-line bg-paper p-4">
+          <h2 className="text-sm font-bold text-ink">Agar Judul Lebih Terarah</h2>
+          <ul className="mt-3 space-y-2.5 text-sm leading-relaxed text-muted">
             <li>Sebutkan objek atau fenomena yang spesifik.</li>
             <li>Tambahkan lokasi jika penelitian terikat tempat.</li>
             <li>Pilih metode yang sesuai kemampuan pengumpulan data.</li>
@@ -251,31 +251,31 @@ export default function BrainstormingPage() {
       </div>
 
       {recs.length > 0 ? (
-        <section aria-labelledby="hasil-judul" className="mt-14 border-t border-line pt-10">
+        <section aria-labelledby="hasil-judul" className="mt-8 border-t border-line pt-6">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h2 id="hasil-judul" className="text-2xl font-semibold tracking-[-0.025em] text-ink">Pilihan judul</h2>
+              <h2 id="hasil-judul" className="text-2xl font-bold tracking-[-0.025em] text-ink">Pilihan Judul</h2>
               <p className="mt-1 text-sm text-muted">Pilih judul yang paling sesuai untuk langsung dibawa ke formulir proyek baru.</p>
             </div>
-            <span className="inline-flex w-fit items-center rounded-full border border-line bg-paper px-3 py-1 text-xs font-semibold tabular-nums text-muted">
+            <span className="inline-flex w-fit items-center rounded-full border border-line bg-paper px-3 py-1 text-xs font-bold tabular-nums text-muted">
               {recs.length} rekomendasi
             </span>
           </div>
 
-          <ol className="mt-6 space-y-4">
+          <ol className="mt-5 space-y-4">
             {recs.map((rec, idx) => {
               const isEditing = editingId === rec.id;
               return (
-                <li key={rec.id} className="rounded-lg border border-line bg-paper p-5 shadow-card sm:p-6">
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 pb-4">
+                <li key={rec.id} className="rounded-lg border border-line bg-paper p-4 shadow-card sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 pb-3">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center rounded-md bg-accent-soft px-2.5 py-1 text-xs font-semibold tabular-nums text-accent">
+                      <span className="inline-flex items-center rounded-md bg-accent-soft px-2.5 py-1 text-xs font-bold tabular-nums text-accent">
                         #{String(idx + 1).padStart(2, "0")}
                       </span>
-                      <span className="rounded-md border border-line bg-canvas px-2.5 py-1 text-xs font-medium text-muted">
+                      <span className="rounded-md border border-line bg-canvas px-2.5 py-1 text-xs font-semibold text-muted">
                         {method}
                       </span>
-                      <span className="rounded-md border border-line bg-canvas px-2.5 py-1 text-xs font-medium tabular-nums text-muted">
+                      <span className="rounded-md border border-line bg-canvas px-2.5 py-1 text-xs font-semibold tabular-nums text-muted">
                         {rec.sources.length} referensi
                       </span>
                     </div>
@@ -285,10 +285,10 @@ export default function BrainstormingPage() {
                         <button
                           type="button"
                           onClick={() => handleUseTitle(rec.title)}
-                          className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md bg-ink px-3.5 text-xs font-semibold text-white transition-colors hover:bg-accent"
+                          className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md bg-ink px-3.5 text-xs font-bold text-white transition-colors hover:bg-accent"
                         >
                           <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                          Gunakan judul
+                          Gunakan Judul
                         </button>
                         <button
                           type="button"

@@ -106,8 +106,8 @@ async function saveReferenceToDb(
 }
 
 // --- Shared UI (module scope agar tidak dibuat ulang saat render) ---
-const labelCls = "block text-xs font-medium text-muted";
-const valueCls = "block text-sm font-semibold text-ink";
+const labelCls = "block text-sm font-semibold text-muted";
+const valueCls = "block text-base font-bold text-ink";
 const btnCls = "inline-flex min-h-9 shrink-0 items-center justify-center rounded-md border border-line bg-paper px-3.5 text-xs font-semibold text-ink transition-colors group-hover:border-accent group-hover:bg-accent-soft group-hover:text-accent";
 const inputCls = "min-h-11 w-full rounded-md border border-line bg-paper px-3 text-sm text-ink placeholder:text-muted/60 hover:border-muted/50 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20";
 const areaCls = `${inputCls} min-h-24 resize-y py-2.5 leading-6`;
@@ -622,7 +622,7 @@ function NewProjectForm() {
   }
 
   return (
-    <div className="space-y-8 pb-12">
+    <div className="space-y-6 pb-8">
       {notice && (
         <div role="status" className="fixed left-1/2 top-4 z-[60] flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-lg border border-line bg-paper px-4 py-3 text-sm font-medium text-ink shadow-pop">
           {notice}
@@ -630,155 +630,169 @@ function NewProjectForm() {
       )}
 
       {/* Header */}
-      <div className="border-b border-line pb-6">
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">{isEdit ? "Edit Proyek" : "Buat proyek baru"}</h1>
-        <p className="mt-2 text-sm leading-6 text-muted">Isi data singkat di bawah. Klik tiap bagian untuk memilih detailnya.{isEdit ? " Perubahan diterapkan pada proyek yang sama." : ""}</p>
-        <Link href="/dashboard/pedoman" className="mt-1 inline-block text-sm font-semibold text-accent underline decoration-line underline-offset-4 hover:decoration-accent">
-          Pakai pedoman kampus dari katalog
+      <header className="flex flex-col justify-between gap-3 border-b border-line pb-5 sm:flex-row sm:items-end">
+        <div>
+          <h1 className="text-balance text-3xl font-bold leading-tight tracking-[-0.03em] text-ink sm:text-4xl">
+            {isEdit ? "Edit Proyek" : "Buat Proyek Baru"}
+          </h1>
+          <p className="mt-1.5 text-base text-muted">
+            Isi data singkat di bawah. Klik tiap bagian untuk memilih detailnya.{isEdit ? " Perubahan diterapkan pada proyek yang sama." : ""}
+          </p>
+        </div>
+        <Link
+          href="/dashboard/pedoman"
+          className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-md border border-line bg-paper px-4 text-sm font-bold text-accent transition-colors hover:border-accent hover:bg-accent-soft"
+        >
+          Pakai Pedoman Kampus dari Katalog
         </Link>
-      </div>
+      </header>
 
-      {/* Bagian 1 */}
-      <section className="space-y-4">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">1 / 4 · Judul dan penelitian</h2>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Bagian 1 */}
+        <section className="space-y-4 lg:col-span-7">
+          <h2 className="text-base font-bold text-ink">1. Judul &amp; Penelitian</h2>
 
-        <div className={`${cardCls} space-y-3 p-5`}>
-          <div className="flex justify-between items-center gap-2">
-            <label htmlFor="judul" className="text-sm font-semibold text-ink">Judul penelitian</label>
-            <Link href="/dashboard/brainstorming" className="text-xs font-semibold text-accent hover:underline">Belum punya judul?</Link>
-          </div>
-          <textarea
-            id="judul"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Ketik judul penelitian Anda di sini..."
-            className={`${areaCls} min-h-[104px]`}
-          />
-        </div>
-
-        <div className={`${cardCls} divide-y divide-line px-4`}>
-          <Row label="Jenis penelitian" value={type} action="Ubah" onClick={() => setModal("jenis")} />
-          <Row label="Metode penelitian" value={method} action="Pilih" onClick={() => setModal("metode")} />
-          <Row label="Tahap pengerjaan" value={STAGES.find((s) => s.id === stage)!.label} action="Ubah" onClick={() => setModal("tahap")} />
-        </div>
-
-        <div className={`${cardCls} p-4`}>
-          <Row
-            label="Pedoman dan struktur bab kustom"
-            value={customChapter ? `Struktur kustom (${chapters.length} Bab)` : "Struktur standar 5 Bab"}
-            action="Atur Bab & Pedoman"
-            onClick={() => setModal("pedoman")}
-          />
-        </div>
-      </section>
-
-      {/* Bagian 2 */}
-      <section className="space-y-4">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">2 / 4 · Identitas dan kampus</h2>
-        <div className={`${cardCls} grid grid-cols-1 gap-4 p-5 md:grid-cols-2`}>
-          {([
-            ["Nama lengkap", studentName, setStudentName, "nama"],
-            ["NIM", studentNim, setStudentNim, "nim"],
-            ["Nama kampus", universityName, setUniversityName, "kampus"],
-            ["Jurusan / Program studi", major, setMajor, "jurusan"],
-            ["Fakultas", faculty, setFaculty, "fakultas"],
-          ] as const).map(([label, value, setter, id]) => (
-            <div key={id} className="space-y-1.5">
-              <label htmlFor={id} className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted">{label}</label>
-              <input id={id} type="text" value={value} onChange={(e) => setter(e.target.value)} className={inputCls} placeholder={`Masukkan ${label.toLowerCase()}`} />
+          <div className={`${cardCls} space-y-2.5 p-4`}>
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="judul" className="text-sm font-bold text-ink">Judul Penelitian</label>
+              <Link href="/dashboard/brainstorming" className="text-xs font-bold text-accent hover:underline">Belum Punya Judul?</Link>
             </div>
-          ))}
-          <div className="space-y-1.5">
-            <label htmlFor="logo" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted">Logo kampus (PNG/JPG, maks 2 MB)</label>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <label className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-line bg-canvas px-3 text-sm font-medium text-muted transition-colors hover:border-accent hover:text-accent">
-                <Upload size={18} aria-hidden="true" />
-                <span className="text-sm font-medium">{campusLogo ? "Ganti logo" : "Unggah logo"}</span>
-                <input id="logo" type="file" accept="image/png,image/jpeg" className="sr-only" onChange={(e) => onLogo(e.target.files?.[0])} />
-              </label>
-              <button
-                type="button"
-                onClick={() => setModal("logo")}
-                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md border border-line bg-paper px-3 text-xs font-semibold text-ink hover:border-accent hover:text-accent"
-              >
-                <Search className="h-3.5 w-3.5" aria-hidden="true" />
-                Cari Logo
-              </button>
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line bg-canvas">
-                {campusLogo ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- pratinjau logo kampus
-                  <img src={campusLogo} alt="Logo kampus" className="h-full w-full object-contain" />
-                ) : <BookOpen size={20} className="text-muted" aria-hidden="true" />}
+            <textarea
+              id="judul"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Ketik judul penelitian Anda di sini…"
+              className={`${areaCls} min-h-[96px]`}
+            />
+          </div>
+
+          <div className={`${cardCls} divide-y divide-line px-4`}>
+            <Row label="Jenis Penelitian" value={type} action="Ubah" onClick={() => setModal("jenis")} />
+            <Row label="Metode Penelitian" value={method} action="Pilih" onClick={() => setModal("metode")} />
+            <Row label="Tahap Pengerjaan" value={STAGES.find((s) => s.id === stage)!.label} action="Ubah" onClick={() => setModal("tahap")} />
+          </div>
+
+          <div className={`${cardCls} px-4 py-1`}>
+            <Row
+              label="Pedoman & Struktur Bab Kustom"
+              value={customChapter ? `Struktur Kustom (${chapters.length} Bab)` : "Struktur Standar 5 Bab"}
+              action="Atur Bab & Pedoman"
+              onClick={() => setModal("pedoman")}
+            />
+          </div>
+        </section>
+
+        {/* Bagian 2 */}
+        <section className="space-y-4 lg:col-span-5">
+          <h2 className="text-base font-bold text-ink">2. Identitas &amp; Kampus</h2>
+          <div className={`${cardCls} grid grid-cols-1 gap-3.5 p-4 sm:grid-cols-2 lg:grid-cols-1`}>
+            {([
+              ["Nama Lengkap", studentName, setStudentName, "nama"],
+              ["NIM", studentNim, setStudentNim, "nim"],
+              ["Nama Kampus", universityName, setUniversityName, "kampus"],
+              ["Jurusan / Program Studi", major, setMajor, "jurusan"],
+              ["Fakultas", faculty, setFaculty, "fakultas"],
+            ] as const).map(([label, value, setter, id]) => (
+              <div key={id} className="space-y-1">
+                <label htmlFor={id} className="block text-sm font-semibold text-ink">{label}</label>
+                <input id={id} type="text" value={value} onChange={(e) => setter(e.target.value)} className={inputCls} placeholder={`Masukkan ${label.toLowerCase()}…`} />
+              </div>
+            ))}
+            <div className="space-y-1.5 sm:col-span-2 lg:col-span-1">
+              <label htmlFor="logo" className="block text-sm font-semibold text-ink">Logo Kampus (PNG/JPG, maks 2 MB)</label>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-line bg-canvas px-3 text-sm font-semibold text-muted transition-colors hover:border-accent hover:text-accent">
+                  <Upload size={18} aria-hidden="true" />
+                  <span>{campusLogo ? "Ganti Logo" : "Unggah Logo"}</span>
+                  <input id="logo" type="file" accept="image/png,image/jpeg" className="sr-only" onChange={(e) => onLogo(e.target.files?.[0])} />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setModal("logo")}
+                  className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md border border-line bg-paper px-3 text-xs font-bold text-ink hover:border-accent hover:text-accent"
+                >
+                  <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                  Cari Logo
+                </button>
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line bg-canvas">
+                  {campusLogo ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- pratinjau logo kampus
+                    <img src={campusLogo} alt="Logo kampus" className="h-full w-full object-contain" />
+                  ) : <BookOpen size={20} className="text-muted" aria-hidden="true" />}
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </div>
 
-      {/* Bagian 3 */}
-      <section className="space-y-4">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">3 / 4 · Referensi dan sitasi</h2>
-        <div className={`${cardCls} divide-y divide-line px-4`}>
-          <Row label="Gaya sitasi aktif" value={citationStyle} action="Ganti" onClick={() => setModal("sitasi")} />
-          <Row label="Pengaturan lanjutan referensi dan penulisan" value={`Min. ${minYear} · ${refSources.join(", ")} · ${language}`} action="Atur" onClick={() => setModal("lanjutan")} />
-        </div>
-        <div className={`${cardCls} space-y-3 p-5`}>
-          <div>
-            <p className="text-sm font-semibold text-ink">Data atau Sumber Awal</p>
-            <p className="mt-0.5 text-xs text-muted">
-              Opsional. Digunakan untuk membangun konteks BAB I, khususnya pada bagian latar belakang penelitian.
-            </p>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Bagian 3 */}
+        <section className="space-y-4 lg:col-span-7">
+          <h2 className="text-base font-bold text-ink">3. Referensi &amp; Sitasi</h2>
+          <div className={`${cardCls} divide-y divide-line px-4`}>
+            <Row label="Gaya Sitasi Aktif" value={citationStyle} action="Ganti" onClick={() => setModal("sitasi")} />
+            <Row label="Pengaturan Lanjutan Referensi & Penulisan" value={`Min. ${minYear} · ${refSources.join(", ")} · ${language}`} action="Atur" onClick={() => setModal("lanjutan")} />
           </div>
-          <div className="flex flex-col sm:flex-row gap-3">
-            <button onClick={() => setModal("dataAwal")} className="flex flex-1 flex-col items-center gap-2 rounded-md border border-dashed border-line bg-canvas p-4 text-center transition-colors hover:border-accent hover:text-accent">
-              <Plus className="h-5 w-5 text-accent" aria-hidden="true" />
-              <span className="text-sm font-semibold text-ink">Tambah data awal atau file</span>
-              {(initialDataText || initialDataFile) && <span className="text-xs font-medium text-accent">Sudah diisi</span>}
-            </button>
-            <button onClick={() => setModal("artikel")} className="flex flex-1 flex-col items-center gap-2 rounded-md border border-dashed border-line bg-canvas p-4 text-center transition-colors hover:border-accent hover:text-accent">
-              <Layout className="h-5 w-5 text-accent" aria-hidden="true" />
-              <span className="text-sm font-semibold text-ink">Unggah artikel atau buku ({refFiles.length}/20)</span>
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {/* Bagian 4 */}
-      <section className="space-y-4">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">4 / 4 · Tinjau dan buat</h2>
-        <div className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-lg border border-accent/25 bg-accent-soft p-5 md:grid-cols-3">
-          <div className="col-span-2 md:col-span-3">
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Judul</p>
-            <p className="line-clamp-2 text-sm font-semibold text-ink">{title || "(Judul belum diisi)"}</p>
-          </div>
-          {([
-            ["Metode", method],
-            ["Tahap", STAGES.find((s) => s.id === stage)!.label],
-            ["Identitas kampus", universityName || studentNim || "-"],
-            ["Gaya sitasi", citationStyle],
-            ["Bab aktif", `${customChapter ? chapters.length : 5} Bab`],
-          ] as const).map(([label, value]) => (
-            <div key={label}>
-              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
-              <p className="text-sm font-semibold text-ink">{value}</p>
+          <div className={`${cardCls} space-y-3 p-4`}>
+            <div>
+              <p className="text-sm font-bold text-ink">Data atau Sumber Awal</p>
+              <p className="mt-0.5 text-xs text-muted">
+                Opsional. Digunakan untuk membangun konteks BAB I, khususnya pada bagian latar belakang penelitian.
+              </p>
             </div>
-          ))}
-        </div>
-        <button
-          onClick={() => setModal("pratinjau")}
-          className="flex w-full items-center justify-center gap-2 rounded-md border border-line bg-paper px-4 py-3 text-sm font-semibold text-ink transition-colors hover:border-accent hover:text-accent"
-        >
-          <FileText size={20} />
-          Lihat Pratinjau Sampul
-        </button>
-      </section>
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <button type="button" onClick={() => setModal("dataAwal")} className="flex flex-1 flex-col items-center gap-1.5 rounded-md border border-dashed border-line bg-canvas p-3.5 text-center transition-colors hover:border-accent hover:text-accent">
+                <Plus className="h-5 w-5 text-accent" aria-hidden="true" />
+                <span className="text-sm font-bold text-ink">Tambah Data Awal atau File</span>
+                {(initialDataText || initialDataFile) && <span className="text-xs font-semibold text-accent">Sudah Diisi</span>}
+              </button>
+              <button type="button" onClick={() => setModal("artikel")} className="flex flex-1 flex-col items-center gap-1.5 rounded-md border border-dashed border-line bg-canvas p-3.5 text-center transition-colors hover:border-accent hover:text-accent">
+                <Layout className="h-5 w-5 text-accent" aria-hidden="true" />
+                <span className="text-sm font-bold text-ink">Unggah Artikel atau Buku ({refFiles.length}/20)</span>
+              </button>
+            </div>
+          </div>
+        </section>
 
-      <div className="sticky bottom-0 z-30 flex justify-end rounded-lg border border-line bg-paper p-4 shadow-card">
+        {/* Bagian 4 */}
+        <section className="space-y-4 lg:col-span-5">
+          <h2 className="text-base font-bold text-ink">4. Data Awal &amp; Pengaturan</h2>
+          <div className="grid grid-cols-2 gap-x-5 gap-y-3.5 rounded-lg border border-accent/25 bg-accent-soft p-4">
+            <div className="col-span-2">
+              <p className="mb-0.5 text-xs font-semibold text-muted">Judul</p>
+              <p className="line-clamp-2 text-sm font-bold text-ink">{title || "(Judul belum diisi)"}</p>
+            </div>
+            {([
+              ["Metode", method],
+              ["Tahap", STAGES.find((s) => s.id === stage)!.label],
+              ["Identitas Kampus", universityName || studentNim || "-"],
+              ["Gaya Sitasi", citationStyle],
+              ["Bab Aktif", `${customChapter ? chapters.length : 5} Bab`],
+            ] as const).map(([label, value]) => (
+              <div key={label}>
+                <p className="mb-0.5 text-xs font-semibold text-muted">{label}</p>
+                <p className="text-sm font-bold text-ink">{value}</p>
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => setModal("pratinjau")}
+            className="flex w-full items-center justify-center gap-2 rounded-md border border-line bg-paper px-4 py-3 text-sm font-bold text-ink transition-colors hover:border-accent hover:text-accent"
+          >
+            <FileText size={20} aria-hidden="true" />
+            Lihat Pratinjau Sampul
+          </button>
+        </section>
+      </div>
+
+      <div className="sticky bottom-0 z-30 flex justify-end rounded-lg border border-line bg-paper p-3.5 shadow-card">
         <button
           type="button"
           onClick={handleSave}
           disabled={busy === "save"}
-          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-ink px-6 text-sm font-semibold text-white transition-colors hover:bg-accent disabled:opacity-60 sm:w-auto"
+          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-ink px-6 text-sm font-bold text-white transition-colors hover:bg-accent disabled:opacity-60 sm:w-auto"
         >
           {busy === "save" ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <Plus size={18} aria-hidden="true" />}
           <span>{busy === "save" ? "Menyimpan…" : isEdit ? "Simpan Perubahan" : "Lanjutkan"}</span>

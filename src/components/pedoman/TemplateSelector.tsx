@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Check, AlertCircle, Loader2, Pencil, Trash2, Save, ArrowRight } from "lucide-react";
 import { authFetch } from "@/lib/supabase";
 import Modal from "@/components/ui/Modal";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import type { WritingGuideline } from "@/lib/types";
 
 interface EditDraft {
@@ -99,9 +100,17 @@ export function TemplateSelector({ refreshKey = 0 }: { refreshKey?: number }) {
     return () => { cancelled = true; };
   }, [flash, refreshKey]);
 
-  const handleDelete = async (template: WritingGuideline) => {
+  const [pendingDeleteTemplate, setPendingDeleteTemplate] = useState<WritingGuideline | null>(null);
+
+  const handleDelete = (template: WritingGuideline) => {
     if (!template.id) return;
-    if (!confirm(`Hapus pedoman "${template.campus_name}"?`)) return;
+    setPendingDeleteTemplate(template);
+  };
+
+  const confirmDeleteTemplate = async () => {
+    const template = pendingDeleteTemplate;
+    setPendingDeleteTemplate(null);
+    if (!template?.id) return;
     try {
       const res = await authFetch(`/api/guidelines?id=${encodeURIComponent(template.id)}`, { method: "DELETE" });
       const data = await res.json();
@@ -315,6 +324,14 @@ export function TemplateSelector({ refreshKey = 0 }: { refreshKey?: number }) {
           </div>
         ) : null}
       </Modal>
+      <ConfirmDialog
+        open={pendingDeleteTemplate !== null}
+        title="Hapus Pedoman"
+        message={`Yakin ingin menghapus pedoman "${pendingDeleteTemplate?.campus_name ?? ""}"?`}
+        confirmLabel="Hapus"
+        onConfirm={() => void confirmDeleteTemplate()}
+        onCancel={() => setPendingDeleteTemplate(null)}
+      />
     </section>
   );
 }

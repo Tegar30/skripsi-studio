@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Building2, Check, Loader2, Search } from "lucide-react";
+import { ArrowLeft, Building2, Check, ChevronDown, ChevronRight, ExternalLink, Loader2, Search } from "lucide-react";
 import { authFetch } from "@/lib/supabase";
 
 export interface CatalogItemSummary {
@@ -23,6 +23,7 @@ export interface CatalogDetailResponse {
     nama: string;
     singkatan: string;
     kota: string | null;
+    situs?: string | null;
     logoUrl: string | null;
     pedoman: {
       id: string;
@@ -31,6 +32,8 @@ export interface CatalogDetailResponse {
       jenjang: string | null;
       judul: string;
       tahun: number | null;
+      urlDokumen?: string | null;
+      urlHalaman?: string | null;
       format: {
         margin_cm?: { atas?: number; bawah?: number; kiri?: number; kanan?: number };
         ukuran_isi_pt?: number;
@@ -102,6 +105,8 @@ export function CampusCatalogBrowser({
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [activeDetail, setActiveDetail] = useState<CatalogDetailResponse | null>(null);
+  const [activeVariantIdx, setActiveVariantIdx] = useState(0);
+  const [expandedSub, setExpandedSub] = useState<string | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
   useEffect(() => {
@@ -139,6 +144,8 @@ export function CampusCatalogBrowser({
       if (res.ok) {
         const data = (await res.json()) as CatalogDetailResponse;
         setActiveDetail(data);
+        setActiveVariantIdx(0);
+        setExpandedSub(null);
         if (mode === "picker" && onSelectDetail && data.pedoman.varian.length <= 1) {
           onSelectDetail(data, 0);
         }
@@ -147,6 +154,218 @@ export function CampusCatalogBrowser({
       setLoadingDetail(false);
     }
   };
+
+  if (mode === "browse" && activeDetail) {
+    const activeVariant = activeDetail.pedoman.varian[activeVariantIdx] ?? activeDetail.pedoman.varian[0];
+    const fmt = activeDetail.pedoman.format;
+    const formatRows: Array<[string, string]> = [
+      [
+        "Margin",
+        `Atas ${fmt.margin_cm?.atas ?? 4} cm · Bawah ${fmt.margin_cm?.bawah ?? 3} cm · Kiri ${fmt.margin_cm?.kiri ?? 4} cm · Kanan ${fmt.margin_cm?.kanan ?? 3} cm`,
+      ],
+      [
+        "Huruf & Ukuran",
+        `${fmt.huruf || "Times New Roman"} · Isi ${fmt.ukuran_isi_pt || 12} pt${fmt.ukuran_judul_bab_pt ? ` · Judul Bab ${fmt.ukuran_judul_bab_pt} pt` : ""}`,
+      ],
+      ["Spasi Isi", String(fmt.spasi_isi || 1.5)],
+      ...(fmt.kertas ? [["Kertas", fmt.kertas] as [string, string]] : []),
+      ...(fmt.rata ? [["Perataan", fmt.rata] as [string, string]] : []),
+      ["Gaya Sitasi", fmt.gaya_sitasi || "APA 7th"],
+      ...(fmt.penomoran ? [["Penomoran", fmt.penomoran] as [string, string]] : []),
+      ...(fmt.lain ? [["Catatan Tambahan", fmt.lain] as [string, string]] : []),
+    ];
+
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setActiveDetail(null)}
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-ink"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Kembali ke semua kampus
+          </button>
+          <Link
+            href={`/dashboard/proyek-baru?campus=${encodeURIComponent(activeDetail.campus.slug)}&pedoman=${encodeURIComponent(activeDetail.pedoman.id)}&varian=${activeVariantIdx}`}
+            className="inline-flex min-h-10 items-center rounded-md bg-ink px-4 text-sm font-semibold text-white hover:bg-accent"
+          >
+            Gunakan Pedoman Ini
+          </Link>
+        </div>
+
+        <div className="rounded-xl border border-line bg-paper p-5 sm:p-6">
+          <div className="flex items-start gap-3.5">
+            <CampusBadge
+              logoUrl={activeDetail.campus.logoUrl}
+              singkatan={activeDetail.campus.singkatan}
+              nama={activeDetail.campus.nama}
+            />
+            <div className="min-w-0 flex-1">
+              <h3 className="text-lg font-semibold tracking-tight text-ink">{activeDetail.campus.nama}</h3>
+              <p className="text-xs text-muted">
+                {activeDetail.campus.singkatan}
+                {activeDetail.campus.kota ? ` · ${activeDetail.campus.kota}` : ""}
+                {activeDetail.pedoman.tahun ? ` · ${activeDetail.pedoman.tahun}` : ""}
+              </p>
+              <p className="mt-1.5 text-sm text-muted">{activeDetail.pedoman.judul}</p>
+            </div>
+          </div>
+
+          {(activeDetail.campus.pedoman.length > 1 || activeDetail.pedoman.varian.length > 1) && (
+            <div className="mt-5 grid grid-cols-1 gap-3 border-t border-line pt-4 sm:grid-cols-2">
+              {activeDetail.campus.pedoman.length > 1 && (
+                <div>
+                  <label htmlFor="detail-pedoman-select" className="mb-1 block text-xs font-semibold text-muted">
+                    Dokumen Pedoman ({activeDetail.campus.pedoman.length})
+                  </label>
+                  <select
+                    id="detail-pedoman-select"
+                    value={activeDetail.pedoman.id}
+                    onChange={(e) => openCampus(activeDetail.campus.slug, e.target.value)}
+                    className="min-h-10 w-full rounded-md border border-line bg-canvas px-3 text-xs text-ink"
+                  >
+                    {activeDetail.campus.pedoman.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.jenjang ? `[${p.jenjang}] ` : ""}{p.fakultas ? `${p.fakultas} — ` : ""}{p.judul}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              {activeDetail.pedoman.varian.length > 1 && (
+                <div>
+                  <label htmlFor="detail-variant-select" className="mb-1 block text-xs font-semibold text-muted">
+                    Varian Struktur Bab ({activeDetail.pedoman.varian.length})
+                  </label>
+                  <select
+                    id="detail-variant-select"
+                    value={activeVariantIdx}
+                    onChange={(e) => {
+                      setActiveVariantIdx(Number(e.target.value));
+                      setExpandedSub(null);
+                    }}
+                    className="min-h-10 w-full rounded-md border border-line bg-canvas px-3 text-xs text-ink"
+                  >
+                    {activeDetail.pedoman.varian.map((v, idx) => (
+                      <option key={v.nama} value={idx}>
+                        {v.nama} ({v.bab.length} Bab)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {activeVariant && activeVariant.bab.length > 0 && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h4 className="text-sm font-semibold text-ink">
+                Struktur Bab · {activeVariant.nama} ({activeVariant.bab.length} Bab)
+              </h4>
+              <span className="text-xs text-muted">Klik sub-bab untuk melihat catatan</span>
+            </div>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+              {activeVariant.bab.map((bab, bIdx) => (
+                <div key={`${bab.nomor}-${bIdx}`} className="flex flex-col rounded-xl border border-line bg-paper p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="rounded bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent">
+                      {bab.nomor}
+                    </span>
+                    <span className="text-[11px] text-muted">{bab.subbab?.length ?? 0} sub-bab</span>
+                  </div>
+                  <h5 className="mt-2 text-sm font-semibold uppercase tracking-wide text-ink">{bab.judul}</h5>
+                  {bab.penjelasan ? (
+                    <p className="mt-1.5 text-xs leading-5 text-muted">{bab.penjelasan}</p>
+                  ) : null}
+                  {bab.subbab && bab.subbab.length > 0 ? (
+                    <ul className="mt-3 space-y-1 border-t border-line/70 pt-3">
+                      {bab.subbab.map((sub, sIdx) => {
+                        const subKey = `${bIdx}-${sIdx}`;
+                        const isOpen = expandedSub === subKey;
+                        return (
+                          <li key={subKey}>
+                            <button
+                              type="button"
+                              onClick={() => setExpandedSub(isOpen ? null : subKey)}
+                              className="flex w-full items-start gap-1.5 rounded px-1 py-1 text-left text-xs text-ink hover:bg-canvas"
+                            >
+                              {sub.penjelasan ? (
+                                isOpen ? (
+                                  <ChevronDown className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
+                                ) : (
+                                  <ChevronRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted" />
+                                )
+                              ) : (
+                                <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-muted/60" />
+                              )}
+                              <span>
+                                {sub.nomor ? <span className="font-medium text-muted">{sub.nomor} </span> : null}
+                                {sub.judul}
+                              </span>
+                            </button>
+                            {isOpen && sub.penjelasan ? (
+                              <p className="ml-5 mt-1 rounded bg-canvas px-2.5 py-1.5 text-[11px] leading-5 text-muted">
+                                {sub.penjelasan}
+                              </p>
+                            ) : null}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="rounded-xl border border-line bg-paper p-5 sm:p-6">
+          <h4 className="mb-4 text-sm font-semibold text-ink">Format Penulisan</h4>
+          <dl className="divide-y divide-line/70 text-xs">
+            {formatRows.map(([label, value]) => (
+              <div key={label} className="grid grid-cols-1 gap-1 py-2.5 sm:grid-cols-[160px_minmax(0,1fr)] sm:gap-4">
+                <dt className="font-medium text-muted">{label}</dt>
+                <dd className="leading-5 text-ink">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-xs">
+            <div className="min-w-0">
+              <span className="font-medium text-muted">Sumber: </span>
+              {(() => {
+                const docUrl = activeDetail.pedoman.urlDokumen || activeDetail.pedoman.urlHalaman;
+                if (docUrl && /^https?:\/\//i.test(docUrl)) {
+                  return (
+                    <a
+                      href={docUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-medium text-accent underline underline-offset-2 hover:text-ink"
+                    >
+                      {activeDetail.pedoman.judul}
+                      <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    </a>
+                  );
+                }
+                return <span className="text-ink">{activeDetail.pedoman.judul}</span>;
+              })()}
+              <p className="mt-1 text-[11px] text-muted">
+                Ringkasan disusun dari pedoman resmi; cocokkan selalu dengan pedoman terbaru dari kampus/prodimu.
+              </p>
+            </div>
+            <Link
+              href={`/dashboard/proyek-baru?campus=${encodeURIComponent(activeDetail.campus.slug)}&pedoman=${encodeURIComponent(activeDetail.pedoman.id)}&varian=${activeVariantIdx}`}
+              className="inline-flex min-h-9 shrink-0 items-center rounded-md bg-ink px-3.5 text-xs font-semibold text-white hover:bg-accent"
+            >
+              Gunakan Pedoman Ini
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">
@@ -273,7 +492,7 @@ export function CampusCatalogBrowser({
         </div>
       )}
 
-      {activeDetail && (
+      {mode === "picker" && activeDetail && (
         <div className="rounded-lg border border-accent/30 bg-accent-soft/40 p-5 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -296,70 +515,19 @@ export function CampusCatalogBrowser({
             </button>
           </div>
 
-          {activeDetail.campus.pedoman.length > 1 && (
-            <div className="space-y-1.5">
-              <label htmlFor={`pedoman-select-${mode}`} className="block text-xs font-semibold text-ink">
-                Pilih Dokumen Pedoman ({activeDetail.campus.pedoman.length})
-              </label>
-              <select
-                id={`pedoman-select-${mode}`}
-                value={activeDetail.pedoman.id}
-                onChange={(e) => openCampus(activeDetail.campus.slug, e.target.value)}
-                className="min-h-10 w-full rounded-md border border-line bg-paper px-3 text-xs text-ink"
-              >
-                {activeDetail.campus.pedoman.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.jenjang ? `[${p.jenjang}] ` : ""}{p.fakultas ? `${p.fakultas} — ` : ""}{p.judul}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          <div className="grid grid-cols-2 gap-3 rounded-md border border-line bg-paper p-3.5 text-xs sm:grid-cols-4">
-            <div>
-              <span className="block text-muted">Huruf</span>
-              <span className="font-semibold text-ink">{activeDetail.pedoman.format.huruf || "Times New Roman"} ({activeDetail.pedoman.format.ukuran_isi_pt || 12} pt)</span>
-            </div>
-            <div>
-              <span className="block text-muted">Spasi</span>
-              <span className="font-semibold text-ink">{activeDetail.pedoman.format.spasi_isi || 1.5}</span>
-            </div>
-            <div>
-              <span className="block text-muted">Margin (cm)</span>
-              <span className="font-semibold text-ink">
-                Kiri {activeDetail.pedoman.format.margin_cm?.kiri ?? 4}, Atas {activeDetail.pedoman.format.margin_cm?.atas ?? 4}, Kanan {activeDetail.pedoman.format.margin_cm?.kanan ?? 3}, Bawah {activeDetail.pedoman.format.margin_cm?.bawah ?? 3}
-              </span>
-            </div>
-            <div>
-              <span className="block text-muted">Sitasi</span>
-              <span className="font-semibold text-ink">{activeDetail.pedoman.format.gaya_sitasi || "APA 7th"}</span>
-            </div>
-          </div>
-
           {activeDetail.pedoman.varian.length > 0 && (
             <div className="space-y-2">
               <p className="text-xs font-semibold text-ink">Varian Struktur Bab</p>
               <div className="flex flex-wrap gap-2">
                 {activeDetail.pedoman.varian.map((v, vIdx) => (
-                  mode === "picker" && onSelectDetail ? (
-                    <button
-                      key={v.nama}
-                      type="button"
-                      onClick={() => onSelectDetail(activeDetail, vIdx)}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-md bg-ink px-3 text-xs font-semibold text-white hover:bg-accent"
-                    >
-                      Pakai Varian: {v.nama} ({v.bab.length} Bab)
-                    </button>
-                  ) : (
-                    <Link
-                      key={v.nama}
-                      href={`/dashboard/proyek-baru?campus=${encodeURIComponent(activeDetail.campus.slug)}&pedoman=${encodeURIComponent(activeDetail.pedoman.id)}&varian=${vIdx}`}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-md bg-ink px-3 text-xs font-semibold text-white hover:bg-accent"
-                    >
-                      Gunakan Varian: {v.nama} ({v.bab.length} Bab)
-                    </Link>
-                  )
+                  <button
+                    key={v.nama}
+                    type="button"
+                    onClick={() => onSelectDetail?.(activeDetail, vIdx)}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-md bg-ink px-3 text-xs font-semibold text-white hover:bg-accent"
+                  >
+                    Pakai Varian: {v.nama} ({v.bab.length} Bab)
+                  </button>
                 ))}
               </div>
             </div>

@@ -68,7 +68,7 @@ export async function getUserProviders(
   }));
 }
 
-const AI_TIMEOUT_MS = 60_000;
+const AI_TIMEOUT_MS = 180_000;
 
 async function executeGeminiCall(
   apiKey: string,

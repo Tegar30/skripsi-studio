@@ -48,6 +48,8 @@ export interface CatalogPedoman {
   jenisNaskah: string | null;
   judul: string;
   tahun: number | null;
+  urlDokumen?: string | null;
+  urlHalaman?: string | null;
   format: CatalogFormat;
   varian: CatalogVarian[];
 }
@@ -169,7 +171,7 @@ function sanitizeValue(val: unknown): unknown {
   if (val && typeof val === "object") {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
-      if (k === "source_url" || k === "_url" || k === "_index_card_text") continue;
+      if (k === "_url" || k === "_index_card_text") continue;
       if (k === "labelPenjelasan") {
         const cleaned = cleanLabelPenjelasan(v);
         if (cleaned) out[k] = cleaned;

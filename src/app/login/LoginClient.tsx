@@ -145,13 +145,13 @@ function LoginForm() {
       <section className="hidden flex-col justify-between border-r border-line p-12 lg:flex xl:p-20">
         <div className="flex items-center gap-3">
           <BookOpen className="h-6 w-6 text-accent" strokeWidth={1.7} aria-hidden="true" />
-          <span className="text-lg font-semibold tracking-tight">Skripsi Studio</span>
+          <span className="text-lg font-bold tracking-tight">Skripsi Studio</span>
         </div>
         <div className="max-w-xl pb-12">
-          <p className="max-w-md text-4xl font-medium leading-[1.15] tracking-[-0.035em] text-ink xl:text-5xl">
+          <p className="max-w-md text-balance text-4xl font-bold leading-[1.15] tracking-[-0.035em] text-ink xl:text-5xl">
             Satu ruang untuk menuntaskan naskah, satu bab pada satu waktu.
           </p>
-          <p className="mt-8 max-w-md text-base leading-7 text-muted">
+          <p className="mt-5 max-w-md text-base leading-7 text-muted">
             Susun gagasan, pedoman, referensi, dan tulisan dalam alur kerja yang tetap terbaca.
           </p>
         </div>

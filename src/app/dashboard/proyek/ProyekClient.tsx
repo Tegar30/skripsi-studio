@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, FilePlus2, Lightbulb, Loader2, Pencil, Search, Trash2 } from "lucide-react";
@@ -70,8 +71,16 @@ export default function ProyekClient() {
     });
   }, [projects, query]);
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Hapus proyek ini?")) return;
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+
+  const handleDelete = (id: string) => {
+    setPendingDeleteId(id);
+  };
+
+  const confirmDelete = async () => {
+    const id = pendingDeleteId;
+    setPendingDeleteId(null);
+    if (!id) return;
     const prev = projects;
     const updated = projects.filter((p) => p.id !== id);
     setProjects(updated);
@@ -106,111 +115,108 @@ export default function ProyekClient() {
 
   return (
     <div className="w-full">
-      <header className="border-b border-line pb-8">
-        <h1 className="text-[2rem] font-semibold leading-tight tracking-[-0.035em] text-ink sm:text-4xl">
-          Daftar proyek
-        </h1>
-        <p className="mt-3 max-w-2xl text-base leading-7 text-muted">
-          Kelola seluruh naskah skripsi Anda, lanjutkan penulisan bab, atau ubah konfigurasi penelitian.
-        </p>
+      <header className="flex flex-col justify-between gap-4 border-b border-line pb-5 sm:flex-row sm:items-end">
+        <div>
+          <h1 className="text-balance text-3xl font-bold leading-tight tracking-[-0.03em] text-ink sm:text-4xl">
+            Daftar Proyek
+          </h1>
+          <p className="mt-1.5 max-w-2xl text-base text-muted">
+            Kelola seluruh naskah skripsi Anda, lanjutkan penulisan bab, atau ubah konfigurasi penelitian.
+          </p>
+        </div>
+
+        {projects.length > 0 && (
+          <div className="relative w-full sm:w-72 shrink-0">
+            <label htmlFor="cari-proyek" className="sr-only">Cari proyek</label>
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+            <input
+              id="cari-proyek"
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Cari judul atau metode…"
+              className="min-h-11 w-full rounded-md border border-line bg-paper pl-9 pr-3.5 text-sm text-ink placeholder:text-muted/65 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20"
+            />
+          </div>
+        )}
       </header>
 
-      <section aria-labelledby="daftar-proyek" className="mt-8">
-        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-baseline gap-3">
-            <h2 id="daftar-proyek" className="text-lg font-semibold tracking-tight text-ink">Semua proyek</h2>
-            <span className="text-sm tabular-nums text-muted">
-              {filtered.length}{query.trim() ? ` dari ${projects.length}` : ""} proyek
-            </span>
-          </div>
-
-          {projects.length > 0 && (
-            <div className="relative w-full sm:max-w-xs">
-              <label htmlFor="cari-proyek" className="sr-only">Cari proyek</label>
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
-              <input
-                id="cari-proyek"
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Cari judul atau metode…"
-                className="min-h-11 w-full rounded-md border border-line bg-paper pl-9 pr-3.5 text-sm text-ink placeholder:text-muted/65 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20"
-              />
-            </div>
-          )}
+      <section aria-labelledby="daftar-proyek" className="mt-5">
+        <div className="mb-3 flex items-baseline gap-3">
+          <h2 id="daftar-proyek" className="text-lg font-bold tracking-tight text-ink">Semua Proyek</h2>
+          <span className="text-sm font-medium tabular-nums text-muted">
+            {filtered.length}{query.trim() ? ` dari ${projects.length}` : ""} proyek
+          </span>
         </div>
 
         {projects.length === 0 ? (
           <div className="grid overflow-hidden rounded-lg border border-line bg-paper md:grid-cols-[1.15fr_0.85fr]">
-            <div className="p-7 sm:p-10 lg:p-12">
+            <div className="p-6 sm:p-8 lg:p-10">
               <FilePlus2 className="h-7 w-7 text-accent" strokeWidth={1.6} aria-hidden="true" />
-              <h3 className="mt-7 text-2xl font-semibold tracking-[-0.025em]">Belum ada proyek</h3>
-              <p className="mt-3 max-w-md text-[0.9375rem] leading-7 text-muted">
+              <h3 className="mt-5 text-2xl font-bold tracking-[-0.025em]">Belum Ada Proyek</h3>
+              <p className="mt-2 max-w-md text-[0.9375rem] leading-6 text-muted">
                 Buat proyek untuk menentukan metode, susunan bab, pedoman kampus, dan referensi. Setelah itu, Anda dapat langsung menulis per sub-bab.
               </p>
               <Link
                 href="/dashboard/proyek-baru"
-                className="mt-7 inline-flex min-h-11 items-center gap-2 rounded-md bg-ink px-5 text-sm font-semibold text-white hover:bg-accent"
+                className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-md bg-ink px-5 text-sm font-bold text-white hover:bg-accent"
               >
-                Siapkan proyek pertama
+                Siapkan Proyek Pertama
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </div>
-            <div className="border-t border-line bg-accent-soft p-7 sm:p-10 md:border-l md:border-t-0">
+            <div className="border-t border-line bg-accent-soft p-6 sm:p-8 md:border-l md:border-t-0">
               <Lightbulb className="h-6 w-6 text-accent" strokeWidth={1.7} aria-hidden="true" />
-              <h3 className="mt-5 text-lg font-semibold">Belum menemukan judul?</h3>
+              <h3 className="mt-4 text-lg font-bold">Belum Menemukan Judul?</h3>
               <p className="mt-2 text-sm leading-6 text-muted">
                 Gunakan brainstorming untuk mengembangkan topik menjadi beberapa pilihan judul yang lebih terarah.
               </p>
               <Link
                 href="/dashboard/brainstorming"
-                className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-md border border-accent/30 bg-paper px-4 text-sm font-semibold text-accent hover:border-accent"
+                className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-md border border-accent/30 bg-paper px-4 text-sm font-bold text-accent hover:border-accent"
               >
-                Cari gagasan judul
+                Cari Gagasan Judul
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </div>
           </div>
         ) : filtered.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-line bg-paper p-10 text-center">
-            <p className="text-sm font-semibold text-ink">Tidak ada proyek yang cocok</p>
+          <div className="rounded-lg border border-dashed border-line bg-paper p-8 text-center">
+            <p className="text-base font-bold text-ink">Tidak Ada Proyek yang Cocok</p>
             <p className="mt-1 text-sm text-muted">Coba kata kunci lain atau hapus pencarian.</p>
             <button
               type="button"
               onClick={() => setQuery("")}
-              className="mt-4 inline-flex min-h-10 items-center rounded-md border border-line bg-canvas px-4 text-xs font-semibold text-ink hover:border-accent hover:text-accent"
+              className="mt-4 inline-flex min-h-10 items-center rounded-md border border-line bg-canvas px-4 text-xs font-bold text-ink hover:border-accent hover:text-accent"
             >
-              Reset pencarian
+              Reset Pencarian
             </button>
           </div>
         ) : (
           <ol className="border-t border-line">
-            {filtered.map((project, index) => (
-              <li key={project.id} className="group grid gap-5 border-b border-line py-6 sm:grid-cols-[2.5rem_minmax(0,1fr)_auto] sm:items-center sm:gap-6">
-                <span className="hidden pt-1 text-sm tabular-nums text-muted sm:block" aria-hidden="true">
-                  {String(index + 1).padStart(2, "0")}
-                </span>
+            {filtered.map((project) => (
+              <li key={project.id} className="group grid gap-4 border-b border-line py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-6">
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-muted">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-muted">
                     <span>{project.method}</span>
                     <span aria-hidden="true">/</span>
                     <span>{stages[project.stage] ?? project.stage}</span>
                   </div>
-                  <h3 className="mt-2 max-w-3xl text-lg font-semibold leading-7 tracking-[-0.015em] text-ink">
+                  <h3 className="mt-1.5 max-w-3xl text-lg font-bold leading-snug tracking-[-0.015em] text-ink sm:text-xl">
                     <Link href={`/dashboard/studio/${project.id}`} className="hover:text-accent hover:underline hover:decoration-line hover:underline-offset-4">
                       {project.title}
                     </Link>
                   </h3>
-                  <p className="mt-2 text-sm text-muted">
+                  <p className="mt-1.5 text-sm text-muted">
                     Diperbarui {new Date(project.updated_at).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}
                   </p>
                 </div>
                 <div className="flex items-center gap-2 sm:justify-end">
                   <Link
                     href={`/dashboard/studio/${project.id}`}
-                    className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-md border border-line bg-paper px-4 text-sm font-semibold text-ink hover:border-accent hover:text-accent sm:flex-none"
+                    className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-md border border-line bg-paper px-4 text-sm font-bold text-ink hover:border-accent hover:text-accent sm:flex-none"
                   >
-                    Lanjut menulis
+                    Lanjut Menulis
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                   <Link
@@ -234,6 +240,14 @@ export default function ProyekClient() {
           </ol>
         )}
       </section>
+      <ConfirmDialog
+        open={pendingDeleteId !== null}
+        title="Hapus Proyek"
+        message="Yakin ingin menghapus proyek ini beserta seluruh babnya? Tindakan ini tidak dapat dibatalkan."
+        confirmLabel="Hapus Proyek"
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setPendingDeleteId(null)}
+      />
     </div>
   );
 }

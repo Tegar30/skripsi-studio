@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { useRouter } from "next/navigation";
 import {
   User, Key, BookOpen, Shield, Plus, Trash2, ArrowUp, ArrowDown,
-  Loader2, Check, AlertCircle, PlugZap, Save, Eye, EyeOff,
+  Loader2, Check, AlertCircle, PlugZap, Save, Eye, EyeOff, Sun, Moon, Monitor,
 } from "lucide-react";
 import { WritingPreferencesTab } from "@/components/settings/WritingPreferences";
 import { createClient, authFetch } from "@/lib/supabase";
+import { applyTheme, getStoredTheme, THEME_EVENT_NAME, type ThemeMode } from "@/lib/theme";
 import {
   PROVIDER_PRESETS,
   type ApiProvider, type ProviderModel, type AccountSettings,
@@ -28,7 +30,7 @@ const TABS: { id: TabKey; label: string; icon: typeof User }[] = [
 ];
 
 const inputCls = "min-h-11 w-full rounded-md border border-line bg-paper px-3.5 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/10";
-const labelCls = "mb-1.5 block text-sm font-medium text-ink";
+const labelCls = "mb-1.5 block text-sm font-semibold text-ink";
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -43,9 +45,7 @@ export default function SettingsPage() {
   });
 
   const [providers, setProviders] = useState<UiProvider[]>([]);
-  const [geminiKey, setGeminiKey] = useState("");
-  const [showGeminiKey, setShowGeminiKey] = useState(false);
-  const [savingGeminiKey, setSavingGeminiKey] = useState(false);
+  const [modelDrafts, setModelDrafts] = useState<Record<string, string>>({});
   const [visibleKeys, setVisibleKeys] = useState<Record<string, boolean>>({});
   const [testing, setTesting] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<Record<string, { ok: boolean; msg: string }>>({});
@@ -53,6 +53,14 @@ export default function SettingsPage() {
   const [email, setEmail] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [themeMode, setThemeMode] = useState<ThemeMode>("system");
+
+  useEffect(() => {
+    const syncTheme = () => setThemeMode(getStoredTheme());
+    syncTheme();
+    window.addEventListener(THEME_EVENT_NAME, syncTheme);
+    return () => window.removeEventListener(THEME_EVENT_NAME, syncTheme);
+  }, []);
 
   const redirectToLogin = () => {
     router.replace("/login?redirect=%2Fdashboard%2Fpengaturan");
@@ -124,59 +132,6 @@ export default function SettingsPage() {
     }
   };
 
-  const saveGeminiKey = async () => {
-    const trimmed = geminiKey.trim();
-    if (!trimmed) {
-      flash("error", "Gemini API Key tidak boleh kosong.");
-      return;
-    }
-    setSavingGeminiKey(true);
-    try {
-      const existing = providers.find((p) => p.provider_type === "gemini");
-      if (existing) {
-        const res = await authFetch("/api/account/providers", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: existing.id, api_key: trimmed, is_active: true }),
-        });
-        if (res.status === 401) { redirectToLogin(); return; }
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || "Gagal menyimpan Gemini API Key.");
-        setProviders((prev) =>
-          prev.map((p) =>
-            p.id === existing.id
-              ? { ...(data.provider ?? p), api_key: "", is_active: true, has_api_key: true }
-              : p
-          )
-        );
-        setGeminiKey("");
-      } else {
-        const preset = PROVIDER_PRESETS.find((p) => p.id === "google_gemini") ?? PROVIDER_PRESETS[0];
-        const res = await authFetch("/api/account/providers", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            label: preset.label,
-            provider_type: preset.providerType,
-            preset: preset.id,
-            api_key: trimmed,
-            models: preset.models.map((id) => ({ id, enabled: true })),
-          }),
-        });
-        if (res.status === 401) { redirectToLogin(); return; }
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Gagal menyimpan Gemini API Key.");
-        setProviders((prev) => [{ ...data.provider, api_key: "" }, ...prev]);
-        setGeminiKey("");
-      }
-      flash("success", "Gemini API Key berhasil disimpan.");
-    } catch (e) {
-      flash("error", (e as Error).message || "Gagal menyimpan Gemini API Key.");
-    } finally {
-      setSavingGeminiKey(false);
-    }
-  };
-
   const addProvider = async (presetId: string) => {
     const preset = PROVIDER_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
@@ -234,8 +189,16 @@ export default function SettingsPage() {
     }
   };
 
-  const deleteProvider = async (id: string) => {
-    if (!confirm("Hapus penyedia API ini?")) return;
+  const [pendingDeleteProviderId, setPendingDeleteProviderId] = useState<string | null>(null);
+
+  const deleteProvider = (id: string) => {
+    setPendingDeleteProviderId(id);
+  };
+
+  const confirmDeleteProvider = async () => {
+    const id = pendingDeleteProviderId;
+    setPendingDeleteProviderId(null);
+    if (!id) return;
     const prev = providers;
     setProviders((p) => p.filter((x) => x.id !== id));
     try {
@@ -333,16 +296,16 @@ export default function SettingsPage() {
 
   return (
     <div className="w-full">
-      <header className="mb-8 border-b border-line pb-6">
-        <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Pengaturan Akun</h1>
-        <p className="mt-2 text-sm leading-6 text-muted">Kelola profil, kunci API, preferensi penulisan, dan keamanan akun Anda.</p>
+      <header className="mb-5 border-b border-line pb-4">
+        <h1 className="text-balance text-3xl font-bold leading-tight tracking-[-0.03em] text-ink sm:text-4xl">Pengaturan Akun</h1>
+        <p className="mt-1.5 text-base text-muted">Kelola profil, tema tampilan, kunci API, preferensi penulisan, dan keamanan akun Anda.</p>
       </header>
 
       {notice && (
         <div
           role={notice.type === "error" ? "alert" : "status"}
           aria-live="polite"
-          className={`mb-6 flex items-center gap-2 rounded-md border px-4 py-3 text-sm ${
+          className={`mb-5 flex items-center gap-2 rounded-md border px-4 py-3 text-sm ${
             notice.type === "success" ? "border-green-200 bg-green-50 text-green-800" : "border-red-200 bg-red-50 text-red-800"
           }`}
         >
@@ -351,7 +314,7 @@ export default function SettingsPage() {
         </div>
       )}
 
-      <div className="flex flex-col gap-8 lg:flex-row">
+      <div className="flex flex-col gap-6 lg:flex-row">
         <div role="tablist" className="flex shrink-0 flex-row gap-1 overflow-x-auto pb-1 lg:w-60 lg:flex-col lg:pb-0" aria-label="Tab pengaturan">
           {TABS.map((tab, idx) => {
             const Icon = tab.icon;
@@ -367,8 +330,8 @@ export default function SettingsPage() {
                 tabIndex={active ? 0 : -1}
                 onClick={() => setActiveTab(tab.id)}
                 onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                className={`flex min-h-11 items-center gap-3 whitespace-nowrap rounded-md px-3 py-2.5 text-left text-sm font-medium transition-colors ${
-                  active ? "bg-accent-soft text-ink" : "text-muted hover:bg-paper hover:text-ink"
+                className={`flex min-h-11 items-center gap-3 whitespace-nowrap rounded-md px-3 py-2.5 text-left text-sm transition-colors ${
+                  active ? "bg-accent-soft font-bold text-ink" : "font-semibold text-muted hover:bg-paper hover:text-ink"
                 }`}
               >
                 <Icon className={`h-4 w-4 shrink-0 ${active ? "text-accent" : ""}`} aria-hidden="true" />
@@ -382,12 +345,12 @@ export default function SettingsPage() {
           {activeTab === "profil" && (
             <section role="tabpanel" id="panel-profil" aria-labelledby="tab-profil" className="space-y-6">
               <div>
-                <h2 className="text-lg font-semibold text-ink">Profil Akademik</h2>
+                <h2 className="text-lg font-bold text-ink">Profil Akademik</h2>
                 <p className="mt-1 text-sm text-muted">Data ini otomatis mengisi formulir saat Anda membuat proyek baru.</p>
               </div>
-              <div className="grid gap-5 sm:grid-cols-2">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">
-                  <label htmlFor="full_name" className={labelCls}>Nama lengkap</label>
+                  <label htmlFor="full_name" className={labelCls}>Nama Lengkap</label>
                   <input id="full_name" autoComplete="name" className={inputCls} value={profile.full_name} onChange={(e) => setProfile({ ...profile, full_name: e.target.value })} placeholder="Nama lengkap mahasiswa" />
                 </div>
                 <div>
@@ -395,7 +358,7 @@ export default function SettingsPage() {
                   <input id="nim" autoComplete="off" spellCheck={false} className={inputCls} value={profile.nim} onChange={(e) => setProfile({ ...profile, nim: e.target.value })} placeholder="Nomor Induk Mahasiswa" />
                 </div>
                 <div>
-                  <label htmlFor="university_name" className={labelCls}>Perguruan tinggi</label>
+                  <label htmlFor="university_name" className={labelCls}>Perguruan Tinggi</label>
                   <input id="university_name" autoComplete="organization" className={inputCls} value={profile.university_name} onChange={(e) => setProfile({ ...profile, university_name: e.target.value })} placeholder="Nama universitas" />
                 </div>
                 <div>
@@ -403,60 +366,56 @@ export default function SettingsPage() {
                   <input id="faculty" autoComplete="off" className={inputCls} value={profile.faculty} onChange={(e) => setProfile({ ...profile, faculty: e.target.value })} placeholder="Nama fakultas" />
                 </div>
                 <div>
-                  <label htmlFor="major" className={labelCls}>Program studi</label>
+                  <label htmlFor="major" className={labelCls}>Program Studi</label>
                   <input id="major" autoComplete="off" className={inputCls} value={profile.major} onChange={(e) => setProfile({ ...profile, major: e.target.value })} placeholder="Nama program studi" />
                 </div>
               </div>
-              <button type="button" onClick={saveProfile} disabled={saving} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-ink px-5 text-sm font-semibold text-white hover:bg-accent disabled:opacity-50">
+              <button type="button" onClick={saveProfile} disabled={saving} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-ink px-5 text-sm font-bold text-white hover:bg-accent disabled:opacity-50">
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
-                Simpan profil
+                Simpan Profil
               </button>
+
+              <div className="border-t border-line pt-6">
+                <h2 className="text-lg font-bold text-ink">Tema Tampilan</h2>
+                <p className="mt-1 text-sm text-muted">Pilih tampilan terang, gelap, atau ikuti pengaturan sistem perangkat Anda.</p>
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  {([
+                    { id: "light", label: "Terang", desc: "Latar bersih untuk siang hari", icon: Sun },
+                    { id: "dark", label: "Gelap", desc: "Nyaman di ruang redup", icon: Moon },
+                    { id: "system", label: "Ikuti Sistem", desc: "Otomatis sesuai perangkat", icon: Monitor },
+                  ] as const).map((opt) => {
+                    const Icon = opt.icon;
+                    const active = themeMode === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => applyTheme(opt.id)}
+                        aria-pressed={active}
+                        className={`flex items-start gap-3 rounded-lg border p-3.5 text-left transition-colors ${
+                          active
+                            ? "border-accent bg-accent-soft text-ink"
+                            : "border-line bg-paper text-ink hover:border-accent/60"
+                        }`}
+                      >
+                        <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${active ? "text-accent" : "text-muted"}`} aria-hidden="true" />
+                        <span>
+                          <span className="block text-sm font-bold">{opt.label}</span>
+                          <span className="mt-0.5 block text-xs text-muted">{opt.desc}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </section>
           )}
 
           {activeTab === "api" && (
             <section role="tabpanel" id="panel-api" aria-labelledby="tab-api" className="space-y-6">
               <div>
-                <h2 className="text-lg font-semibold text-ink">Kunci API & Model AI</h2>
-                <p className="mt-1 text-sm text-muted">Sistem mengutamakan Gemini API Key milik Anda terlebih dahulu, lalu beralih otomatis ke model berikutnya jika gagal.</p>
-              </div>
-
-              <div className="rounded-lg border border-line bg-paper p-5">
-                <label htmlFor="gemini-api-key" className={labelCls}>Gemini API Key</label>
-                <p className="mb-3 text-xs text-muted">
-                  Simpan kunci API Google Gemini pribadi Anda ke profil akun agar fitur AI berjalan mandiri tanpa bergantung pada konfigurasi server.
-                </p>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <div className="relative flex-1">
-                    <input
-                      id="gemini-api-key"
-                      type={showGeminiKey ? "text" : "password"}
-                      autoComplete="off"
-                      spellCheck={false}
-                      className={`${inputCls} pr-11`}
-                      value={geminiKey}
-                      onChange={(e) => setGeminiKey(e.target.value)}
-                      placeholder="Masukkan Gemini API Key (AIza…)"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowGeminiKey((v) => !v)}
-                      aria-label={showGeminiKey ? "Sembunyikan Gemini API Key" : "Tampilkan Gemini API Key"}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-muted hover:bg-accent-soft hover:text-ink"
-                    >
-                      {showGeminiKey ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={saveGeminiKey}
-                    disabled={savingGeminiKey}
-                    className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md bg-ink px-5 text-sm font-semibold text-white hover:bg-accent disabled:opacity-50"
-                  >
-                    {savingGeminiKey ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
-                    Simpan
-                  </button>
-                </div>
+                <h2 className="text-lg font-bold text-ink">Kunci API & Model AI</h2>
+                <p className="mt-1 text-sm text-muted">Sistem menggunakan penyedia AI berdasarkan urutan prioritas di bawah ini, lalu beralih otomatis ke penyedia berikutnya jika gagal.</p>
               </div>
 
               <div>
@@ -482,7 +441,7 @@ export default function SettingsPage() {
                   <div className="rounded-lg border border-dashed border-line bg-paper p-8 text-center">
                     <Key className="mx-auto h-6 w-6 text-muted/60" aria-hidden="true" />
                     <p className="mt-3 text-sm font-medium text-ink">Belum ada penyedia API</p>
-                    <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-muted">Masukkan Gemini API Key Anda di atas agar fitur AI dapat berjalan, atau tambahkan penyedia AI lain di bawah ini.</p>
+                    <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-muted">Tambahkan penyedia AI di atas agar fitur penulisan dan brainstorming dapat berjalan.</p>
                   </div>
                 ) : (
                   providers.map((p, idx) => (
@@ -562,15 +521,10 @@ export default function SettingsPage() {
                           autoComplete="off"
                           spellCheck={false}
                           className={`${inputCls} min-h-[88px] py-2.5 font-mono text-xs leading-6`}
-                          value={p.models.map((m) => `${m.id}${m.enabled ? "" : " #off"}`).join("\n")}
+                          value={modelDrafts[p.id] ?? p.models.map((m) => `${m.id}${m.enabled ? "" : " #off"}`).join("\n")}
                           onChange={(e) => {
-                            const lines = e.target.value.split("\n").map((l) => l.trim()).filter(Boolean);
-                            const models: ProviderModel[] = lines.map((line) => {
-                              const off = line.endsWith("#off");
-                              const id = off ? line.replace(/\s*#off$/, "").trim() : line;
-                              return { id, enabled: !off };
-                            });
-                            patchLocalProvider(p.id, { models });
+                            const raw = e.target.value;
+                            setModelDrafts((prev) => ({ ...prev, [p.id]: raw }));
                           }}
                           onBlur={(e) => {
                             const lines = e.target.value.split("\n").map((l) => l.trim()).filter(Boolean);
@@ -579,6 +533,12 @@ export default function SettingsPage() {
                               const id = off ? line.replace(/\s*#off$/, "").trim() : line;
                               return { id, enabled: !off };
                             });
+                            setModelDrafts((prev) => {
+                              const next = { ...prev };
+                              delete next[p.id];
+                              return next;
+                            });
+                            patchLocalProvider(p.id, { models });
                             updateProvider(p.id, { models });
                           }}
                           placeholder={"gemini-3.5-flash-lite\ngemini-3.5-flash"}
@@ -598,7 +558,7 @@ export default function SettingsPage() {
                         <button
                           type="button"
                           onClick={() => testProvider(p)}
-                          disabled={testing === p.id || !p.api_key}
+                          disabled={testing === p.id || (!p.api_key?.trim() && !p.has_api_key)}
                           className="inline-flex min-h-9 items-center gap-2 rounded-md border border-line bg-paper px-3 text-xs font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-50"
                         >
                           {testing === p.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <PlugZap className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -656,6 +616,14 @@ export default function SettingsPage() {
           )}
         </div>
       </div>
+      <ConfirmDialog
+        open={pendingDeleteProviderId !== null}
+        title="Hapus Penyedia API"
+        message="Yakin ingin menghapus penyedia API ini? Tindakan ini tidak dapat dibatalkan."
+        confirmLabel="Hapus"
+        onConfirm={() => void confirmDeleteProvider()}
+        onCancel={() => setPendingDeleteProviderId(null)}
+      />
     </div>
   );
 }

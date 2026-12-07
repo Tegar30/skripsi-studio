@@ -63,6 +63,7 @@ export default function AccountMenu() {
   return (
     <div className="relative ml-2" ref={menuRef}>
       <button
+        type="button"
         onClick={() => setIsOpen(!isOpen)}
         className={`flex items-center gap-2 rounded-md p-1.5 transition-colors hover:bg-paper ${isOpen ? "bg-paper ring-1 ring-line" : ""}`}
         aria-haspopup="true"
@@ -79,7 +80,7 @@ export default function AccountMenu() {
             {user?.email}
           </span>
         </div>
-        <ChevronDown className={`h-3.5 w-3.5 text-muted transition-transform ${isOpen ? "rotate-180" : ""}`} />
+        <ChevronDown className={`h-3.5 w-3.5 text-muted transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden="true" />
       </button>
 
       {isOpen && (
@@ -95,7 +96,7 @@ export default function AccountMenu() {
             onClick={() => setIsOpen(false)}
           >
             <Settings className="h-4 w-4 text-muted" aria-hidden="true" />
-            Pengaturan akun
+            Pengaturan Akun
           </Link>
 
           <button

@@ -111,118 +111,115 @@ export default function BerandaClient() {
   const latest = projects[0] ?? null;
 
   return (
-    <div className="w-full space-y-10">
-      <header className="border-b border-line pb-8">
-        <h1 className="text-[2rem] font-semibold leading-tight tracking-[-0.035em] text-ink sm:text-4xl">
-          Halo, {displayName || "Peneliti"}
-        </h1>
-        <p className="mt-3 max-w-2xl text-base leading-7 text-muted">
-          {projects.length > 0
-            ? `Anda memiliki ${projects.length} proyek aktif dan ${guidelineCount} pedoman tersimpan di ruang kerja.`
-            : "Mulai ruang kerja skripsi Anda dengan membuat proyek baru atau menyusun gagasan judul."}
-        </p>
+    <div className="w-full space-y-6">
+      <header className="flex flex-col justify-between gap-4 border-b border-line pb-5 sm:flex-row sm:items-end">
+        <div>
+          <h1 className="text-balance text-3xl font-bold leading-tight tracking-[-0.03em] text-ink sm:text-4xl">
+            Halo, {displayName || "Peneliti"}
+          </h1>
+          <p className="mt-1.5 max-w-2xl text-base text-muted">
+            {projects.length > 0
+              ? `Anda memiliki ${projects.length} proyek aktif dan ${guidelineCount} pedoman tersimpan di ruang kerja.`
+              : "Mulai ruang kerja skripsi Anda dengan membuat proyek baru atau menyusun gagasan judul."}
+          </p>
+        </div>
+
+        <div aria-label="Ringkasan ruang kerja" className="flex shrink-0 items-center gap-3">
+          <div className="rounded-lg border border-line bg-paper px-4 py-2.5">
+            <p className="text-xs font-semibold text-muted">Total Proyek</p>
+            <p className="mt-0.5 text-xl font-bold tabular-nums text-ink">{projects.length}</p>
+          </div>
+          <div className="rounded-lg border border-line bg-paper px-4 py-2.5">
+            <p className="text-xs font-semibold text-muted">Pedoman Tersimpan</p>
+            <p className="mt-0.5 text-xl font-bold tabular-nums text-ink">{guidelineCount}</p>
+          </div>
+        </div>
       </header>
 
-      <section aria-label="Ringkasan ruang kerja" className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-lg border border-line bg-paper p-5">
-          <p className="text-xs font-medium text-muted">Total Proyek</p>
-          <p className="mt-2 text-3xl font-semibold tracking-tight tabular-nums text-ink">{projects.length}</p>
-        </div>
-        <div className="min-w-0 rounded-lg border border-line bg-paper p-5">
-          <p className="text-xs font-medium text-muted">Proyek Terakhir Dikerjakan</p>
-          <p className="mt-2 truncate text-base font-semibold text-ink">
-            {latest ? latest.title : "Belum ada"}
-          </p>
-          {latest && (
-            <p className="mt-1 text-xs text-muted">
-              {new Date(latest.updated_at).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}
-            </p>
-          )}
-        </div>
-        <div className="rounded-lg border border-line bg-paper p-5">
-          <p className="text-xs font-medium text-muted">Pedoman Tersimpan</p>
-          <p className="mt-2 text-3xl font-semibold tracking-tight tabular-nums text-ink">{guidelineCount}</p>
-        </div>
-      </section>
-
-      <section aria-labelledby="lanjutkan-terakhir">
-        <div className="mb-4 flex items-center justify-between gap-4">
-          <h2 id="lanjutkan-terakhir" className="text-lg font-semibold tracking-tight text-ink">
-            Lanjutkan Terakhir
-          </h2>
-          {projects.length > 0 && (
-            <Link href="/dashboard/proyek" className="text-sm font-semibold text-accent hover:underline hover:underline-offset-4">
-              Lihat semua proyek
-            </Link>
-          )}
-        </div>
-
-        {latest ? (
-          <div className="flex flex-col justify-between gap-5 rounded-lg border border-line bg-paper p-6 sm:flex-row sm:items-center">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-muted">
-                <span>{latest.method}</span>
-                <span aria-hidden="true">/</span>
-                <span>{stages[latest.stage] ?? latest.stage}</span>
-              </div>
-              <h3 className="mt-2 text-xl font-semibold leading-7 tracking-[-0.015em] text-ink">
-                {latest.title}
-              </h3>
-              <p className="mt-1.5 text-sm text-muted">
-                Diperbarui {new Date(latest.updated_at).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}
-              </p>
-            </div>
-            <Link
-              href={`/dashboard/studio/${latest.id}`}
-              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md bg-ink px-5 text-sm font-semibold text-white hover:bg-accent"
-            >
-              Lanjut menulis
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-          </div>
-        ) : (
-          <div className="flex flex-col justify-between gap-5 rounded-lg border border-dashed border-line bg-paper p-6 sm:flex-row sm:items-center">
-            <div>
-              <h3 className="text-base font-semibold text-ink">Belum ada proyek yang dikerjakan</h3>
-              <p className="mt-1 text-sm text-muted">Siapkan proyek pertama Anda untuk mulai menyusun bab dan referensi.</p>
-            </div>
-            <Link
-              href="/dashboard/proyek-baru"
-              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md bg-ink px-5 text-sm font-semibold text-white hover:bg-accent"
-            >
-              Mulai proyek pertama
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-          </div>
-        )}
-      </section>
-
-      <section aria-labelledby="akses-cepat">
-        <h2 id="akses-cepat" className="mb-4 text-lg font-semibold tracking-tight text-ink">
-          Akses Cepat
-        </h2>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {QUICK_LINKS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="group flex flex-col justify-between rounded-lg border border-line bg-paper p-5 transition-colors hover:border-accent"
-              >
-                <div>
-                  <Icon className="h-5 w-5 text-accent" strokeWidth={1.7} aria-hidden="true" />
-                  <h3 className="mt-4 text-base font-semibold text-ink group-hover:text-accent">{item.title}</h3>
-                  <p className="mt-1.5 text-sm leading-6 text-muted">{item.desc}</p>
-                </div>
-                <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-accent">
-                  Buka <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </span>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <section aria-labelledby="lanjutkan-terakhir" className="lg:col-span-7">
+          <div className="mb-3 flex items-center justify-between gap-4">
+            <h2 id="lanjutkan-terakhir" className="text-lg font-bold tracking-tight text-ink">
+              Lanjutkan Terakhir
+            </h2>
+            {projects.length > 0 && (
+              <Link href="/dashboard/proyek" className="text-sm font-semibold text-accent hover:underline hover:underline-offset-4">
+                Lihat Semua Proyek
               </Link>
-            );
-          })}
-        </div>
-      </section>
+            )}
+          </div>
+
+          {latest ? (
+            <div className="flex flex-col justify-between gap-5 rounded-lg border border-line bg-paper p-5">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-muted">
+                  <span>{latest.method}</span>
+                  <span aria-hidden="true">/</span>
+                  <span>{stages[latest.stage] ?? latest.stage}</span>
+                </div>
+                <h3 className="mt-2 text-xl font-bold leading-snug tracking-[-0.015em] text-ink sm:text-2xl">
+                  {latest.title}
+                </h3>
+                <p className="mt-2 text-sm text-muted">
+                  Diperbarui {new Date(latest.updated_at).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}
+                </p>
+              </div>
+              <div>
+                <Link
+                  href={`/dashboard/studio/${latest.id}`}
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-ink px-5 text-sm font-bold text-white hover:bg-accent"
+                >
+                  Lanjut Menulis
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col justify-between gap-5 rounded-lg border border-dashed border-line bg-paper p-5">
+              <div>
+                <h3 className="text-lg font-bold text-ink">Belum Ada Proyek yang Dikerjakan</h3>
+                <p className="mt-1.5 text-sm text-muted">Siapkan proyek pertama Anda untuk mulai menyusun bab dan referensi.</p>
+              </div>
+              <div>
+                <Link
+                  href="/dashboard/proyek-baru"
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-ink px-5 text-sm font-bold text-white hover:bg-accent"
+                >
+                  Mulai Proyek Pertama
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </div>
+            </div>
+          )}
+        </section>
+
+        <section aria-labelledby="akses-cepat" className="lg:col-span-5">
+          <h2 id="akses-cepat" className="mb-3 text-lg font-bold tracking-tight text-ink">
+            Akses Cepat
+          </h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {QUICK_LINKS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="group flex flex-col justify-between rounded-lg border border-line bg-paper p-4 transition-colors hover:border-accent"
+                >
+                  <div>
+                    <Icon className="h-5 w-5 text-accent" strokeWidth={1.8} aria-hidden="true" />
+                    <h3 className="mt-3 text-base font-bold text-ink group-hover:text-accent">{item.title}</h3>
+                    <p className="mt-1 text-sm leading-snug text-muted">{item.desc}</p>
+                  </div>
+                  <span className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold text-accent">
+                    Buka <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

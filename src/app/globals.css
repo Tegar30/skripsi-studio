@@ -46,6 +46,36 @@
   color-scheme: light;
 }
 
+.dark {
+  --canvas: #0b0f19;
+  --paper: #131a2a;
+  --ink: #f1f5f9;
+  --muted: #94a3b8;
+  --line: #243047;
+  --accent: #10b981;
+  --accent-soft: #102a27;
+  color-scheme: dark;
+  scrollbar-color: #334155 var(--canvas);
+}
+
+.dark ::selection {
+  background: #134e4a;
+  color: #f0fdfa;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+
+.dark .bg-ink.text-white {
+  background-color: #059669;
+  color: #ffffff;
+}
+
+.dark .bg-ink.text-white:hover {
+  background-color: #10b981;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -66,7 +96,7 @@ body {
 .page {
   margin-inline: auto;
   width: 100%;
-  max-width: 1180px;
+  max-width: 1360px;
 }
 
 ::selection {
