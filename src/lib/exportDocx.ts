@@ -645,6 +645,33 @@ export function buildAutoAbstractLines(
   };
 }
 
+export function buildAutoEnglishAbstractLines(
+  project: Project,
+  chapters: Chapter[]
+): { body: string; keywords: string } {
+  const bp = normalizeResearchBlueprint(project.research_blueprint);
+  const title = (project.title || "Undergraduate Thesis").trim();
+  const method = (
+    bp.metodePenelitian ||
+    project.method ||
+    "academic research"
+  ).trim();
+  const subject = bp.objekLokasi?.trim()
+    ? ` conducted at ${bp.objekLokasi.trim()}`
+    : "";
+  const idAbstract = buildAutoAbstractLines(project, chapters);
+
+  const body = [
+    `This study, titled "${title}"${subject}, examines the research problem using ${method}.`,
+    `The research is organized systematically across ${chapters.length} chapters covering background and problem formulation, literature review, research methodology, findings and discussion, and conclusions with actionable recommendations.`,
+  ].join(" ");
+
+  return {
+    body,
+    keywords: idAbstract.keywords,
+  };
+}
+
 export async function buildDocxDocument(
   project: Project,
   chaptersArg?: Chapter[] | null,
@@ -964,6 +991,10 @@ export async function buildDocxDocument(
   ];
 
   if (abstractData) {
+    const englishAbstract = buildAutoEnglishAbstractLines(
+      project,
+      sortedChapters
+    );
     frontMatterChildren.push(
       new Paragraph({
         pageBreakBefore: true,
@@ -1003,6 +1034,51 @@ export async function buildDocxDocument(
             text: abstractData.keywords,
             font,
             size: bodySizeHalfPt,
+          }),
+        ],
+      }),
+      new Paragraph({
+        pageBreakBefore: true,
+        alignment: AlignmentType.CENTER,
+        spacing: { after: 240, line: abstractLineSpacing },
+        children: [
+          new TextRun({
+            text: "ABSTRACT",
+            font,
+            size: headingSizeHalfPt,
+            bold: true,
+            italics: true,
+          }),
+        ],
+      }),
+      new Paragraph({
+        alignment: bodyAlign,
+        spacing: { after: paragraphAfter, line: abstractLineSpacing },
+        children: [
+          new TextRun({
+            text: englishAbstract.body,
+            font,
+            size: bodySizeHalfPt,
+            italics: true,
+          }),
+        ],
+      }),
+      new Paragraph({
+        alignment: AlignmentType.LEFT,
+        spacing: { after: paragraphAfter, line: abstractLineSpacing },
+        children: [
+          new TextRun({
+            text: "Keywords: ",
+            font,
+            size: bodySizeHalfPt,
+            bold: true,
+            italics: true,
+          }),
+          new TextRun({
+            text: englishAbstract.keywords,
+            font,
+            size: bodySizeHalfPt,
+            italics: true,
           }),
         ],
       })

@@ -4,6 +4,7 @@ import { Packer } from "docx";
 import {
   areAllChaptersComplete,
   buildAutoAbstractLines,
+  buildAutoEnglishAbstractLines,
   buildDocxDocument,
   extractSyncedCaptions,
   formatAutoSourceLine,
@@ -165,6 +166,10 @@ test("areAllChaptersComplete and buildAutoAbstractLines work for completed 5-cha
   const abs = buildAutoAbstractLines(project, complete);
   assert.ok(abs.body.includes("Literasi Digital Mahasiswa"));
   assert.ok(abs.keywords.includes("Literasi Digital"));
+
+  const absEn = buildAutoEnglishAbstractLines(project, complete);
+  assert.ok(absEn.body.includes("Literasi Digital Mahasiswa"));
+  assert.ok(absEn.keywords.includes("Literasi Digital"));
 
   const doc = await buildDocxDocument(project);
   const buffer = await Packer.toBuffer(doc);
