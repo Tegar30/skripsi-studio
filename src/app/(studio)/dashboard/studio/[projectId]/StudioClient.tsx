@@ -14,6 +14,7 @@ import { exportProjectToDocx } from "@/lib/exportDocx";
 import { createClient, authFetch } from "@/lib/supabase";
 import type { Project, Chapter } from "@/lib/types";
 import { ChapterTree } from "@/components/structure/ChapterTree";
+import { WordEditor, type WordEditorHandle } from "@/components/studio/WordEditor";
 import { academicTextToHtml, htmlToAcademicText, LIST_MARKERS } from "@/lib/rich-text";
 import {
   FONT_BODY_OPTIONS,
@@ -150,6 +151,7 @@ function EditorContent() {
   const projectId = params.projectId as string;
 
   const editorRef = useRef<HTMLDivElement>(null);
+  const wordEditorRef = useRef<WordEditorHandle>(null);
   const loadedChapterRef = useRef<string | null>(null);
   const rangeRef = useRef<Range | null>(null);
 
@@ -292,11 +294,9 @@ function EditorContent() {
   };
 
   const setEditorContent = (text: string) => {
-    const el = editorRef.current;
-    if (el) {
-      el.innerHTML = academicTextToHtml(text);
-      resetEditorHistory(el.innerHTML);
-    }
+    const html = academicTextToHtml(text);
+    wordEditorRef.current?.setHtml(html);
+    resetEditorHistory(html);
   };
 
   useEffect(() => {
@@ -333,8 +333,8 @@ function EditorContent() {
   const sectionLocked = Boolean(activeSubchapter?.locked) || Boolean(activeChapter?.is_locked);
 
   const readEditorText = (): string => {
-    const el = editorRef.current;
-    return el ? htmlToAcademicText(el.innerHTML) : content;
+    if (wordEditorRef.current) return htmlToAcademicText(wordEditorRef.current.getHtml());
+    return content;
   };
 
   const markDirty = () => setSaved(false);
@@ -536,9 +536,7 @@ function EditorContent() {
   });
 
   const captureSnapshot = () => {
-    pushSnapshotNow();
-    const el = editorRef.current;
-    if (el) setAiSnapshot(el.innerHTML);
+    if (wordEditorRef.current) setAiSnapshot(wordEditorRef.current.getHtml());
   };
 
   const handleAutoWrite = async () => {
@@ -553,12 +551,8 @@ function EditorContent() {
       return;
     }
     captureSnapshot();
-    const el = editorRef.current;
-    if (el) {
-      el.insertAdjacentHTML("beforeend", academicTextToHtml(text));
-      editorHistoryRef.current.lastHtml = el.innerHTML;
-      markDirty();
-    }
+    wordEditorRef.current?.appendHtml(academicTextToHtml(text));
+    markDirty();
     await refreshReferences();
   };
 
@@ -638,7 +632,7 @@ function EditorContent() {
           prevText = generated;
           if (sub.id === activeSubchapter?.id) {
             setContent(generated);
-            if (editorRef.current) editorRef.current.innerHTML = academicTextToHtml(generated);
+            wordEditorRef.current?.setHtml(academicTextToHtml(generated));
           }
         }
       }
@@ -665,12 +659,11 @@ function EditorContent() {
 
   const handleRevise = async () => {
     if (!aiInstruction.trim() || sectionLocked) return;
-    const el = editorRef.current;
-    if (!el) return;
+    if (!wordEditorRef.current) return;
     const targetSubId = activeChapterId;
 
     if (selectedText) {
-      const surrounding = htmlToAcademicText(el.innerHTML);
+      const surrounding = htmlToAcademicText(wordEditorRef.current.getHtml());
       const text = await callAi({
         ...baseAiPayload(),
         action: "revise_selection",
@@ -680,20 +673,13 @@ function EditorContent() {
       });
       if (!text || loadedChapterRef.current !== targetSubId) return;
       captureSnapshot();
-      el.focus();
-      const sel = window.getSelection();
-      if (sel && rangeRef.current) {
-        sel.removeAllRanges();
-        sel.addRange(rangeRef.current);
-      }
-      document.execCommand("insertText", false, text);
-      editorHistoryRef.current.lastHtml = el.innerHTML;
+      wordEditorRef.current.replaceSelection(text);
       markDirty();
       setSelectedText("");
       return;
     }
 
-    const current = htmlToAcademicText(el.innerHTML);
+    const current = htmlToAcademicText(wordEditorRef.current.getHtml());
     if (!current.trim()) {
       setAiError("Tulis atau pilih teks terlebih dahulu untuk direvisi.");
       return;
@@ -706,16 +692,13 @@ function EditorContent() {
     });
     if (!text || loadedChapterRef.current !== targetSubId) return;
     captureSnapshot();
-    el.innerHTML = academicTextToHtml(text);
-    editorHistoryRef.current.lastHtml = el.innerHTML;
+    wordEditorRef.current.setHtml(academicTextToHtml(text));
     markDirty();
   };
 
   const undoAi = () => {
-    const el = editorRef.current;
-    if (el && aiSnapshot !== null) {
-      el.innerHTML = aiSnapshot;
-      editorHistoryRef.current.lastHtml = el.innerHTML;
+    if (wordEditorRef.current && aiSnapshot !== null) {
+      wordEditorRef.current.setHtml(aiSnapshot);
       markDirty();
       setAiSnapshot(null);
     }
@@ -730,10 +713,7 @@ function EditorContent() {
       const rows = parseCsvRows(result);
       const html = rowsToTableHtml(rows);
       if (!html) return;
-      pushSnapshotNow();
-      editorRef.current?.focus();
-      document.execCommand("insertHTML", false, html);
-      if (editorRef.current) editorHistoryRef.current.lastHtml = editorRef.current.innerHTML;
+      wordEditorRef.current?.insertHtml(html);
       markDirty();
     };
     reader.readAsText(file, "utf-8");
@@ -987,97 +967,17 @@ function EditorContent() {
 
         {/* Center editor */}
         <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          {/* Toolbar */}
-          <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-0.5 overflow-x-auto border-b border-line bg-paper px-3 py-1">
-            <button
-              type="button"
-              onClick={handleEditorUndo}
-              disabled={!canEditorUndo || sectionLocked}
-              title="Urungkan (Ctrl+Z)"
-              aria-label="Urungkan"
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink disabled:opacity-35"
-            >
-              <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={handleEditorRedo}
-              disabled={!canEditorRedo || sectionLocked}
-              title="Ulangi (Ctrl+Y)"
-              aria-label="Ulangi"
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink disabled:opacity-35"
-            >
-              <Redo2 className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-            <div className="mx-1.5 h-4 w-px shrink-0 bg-line" />
-            <div className="w-40 shrink-0">
-              <Select
-                compact
-                label="Jenis font"
-                value={toolbarFont}
-                onChange={(v) => { setToolbarFont(v); exec("fontName", v); }}
-                options={FONT_BODY_OPTIONS.map((font) => ({ value: font, label: font }))}
-              />
-            </div>
-            <div className="w-[88px] shrink-0">
-              <Select
-                compact
-                label="Ukuran font"
-                value={toolbarSize}
-                onChange={(v) => { setToolbarSize(v); applyFontSize(Number(v)); }}
-                options={FONT_SIZE_OPTIONS.map((pt) => ({ value: String(pt), label: `${pt} pt` }))}
-              />
-            </div>
-            <div className="mx-1.5 h-4 w-px shrink-0 bg-line" />
-            <button onClick={() => exec("bold")} className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink" aria-label="Tebal"><Bold className="h-4 w-4" /></button>
-            <button onClick={() => exec("italic")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink" aria-label="Miring"><Italic className="h-3.5 w-3.5" /></button>
-            <button onClick={() => exec("underline")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink" aria-label="Garis bawah"><Underline className="h-3.5 w-3.5" /></button>
-            <div className="mx-1.5 h-4 w-px shrink-0 bg-line" />
-            <button onClick={() => exec("justifyLeft")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink" aria-label="Rata kiri"><AlignLeft className="h-3.5 w-3.5" /></button>
-            <button onClick={() => exec("justifyCenter")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink" aria-label="Rata tengah"><AlignCenter className="h-3.5 w-3.5" /></button>
-            <button onClick={() => exec("justifyRight")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink" aria-label="Rata kanan"><AlignRight className="h-3.5 w-3.5" /></button>
-            <button onClick={() => exec("justifyFull")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink" aria-label="Rata kanan kiri"><AlignJustify className="h-3.5 w-3.5" /></button>
-            <div className="mx-1.5 h-4 w-px shrink-0 bg-line" />
-            <div className="group relative shrink-0">
-              <button className="flex h-7 items-center gap-1 rounded px-1.5 text-muted hover:bg-accent-soft hover:text-ink" aria-haspopup="true" aria-label="Daftar poin inline">
-                <List className="h-3.5 w-3.5" />
-                <ListOrdered className="h-3.5 w-3.5" />
-              </button>
-              <div className="invisible absolute left-0 top-full z-30 w-36 rounded-md border border-line bg-paper p-1 opacity-0 shadow-lg transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
-                {LIST_MARKERS.map((marker) => (
-                  <button
-                    key={marker}
-                    onClick={() => insertMarker(marker)}
-                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-ink hover:bg-accent-soft"
-                  >
-                    <span className="w-4 text-center font-mono">{marker}</span>
-                    <span className="text-muted">{marker === "•" ? "Bullet" : marker}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-            <button
-              type="button"
-              disabled={sectionLocked}
-              onClick={() => document.getElementById("excel-import")?.click()}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink disabled:opacity-40"
-              aria-label="Import tabel CSV"
-              title="Import tabel CSV"
-            >
-              <FileText className="h-3.5 w-3.5" />
-            </button>
-            <input
-              id="excel-import"
-              type="file"
-              accept=".csv,text/csv"
-              className="sr-only"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (file) handleExcelImport(file);
-              }}
-            />
-          </div>
+          <input
+            id="excel-import"
+            type="file"
+            accept=".csv,text/csv"
+            className="sr-only"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) handleExcelImport(file);
+            }}
+          />
 
           {/* Writing area */}
           <div className="flex-1 overflow-y-auto bg-canvas">
@@ -1097,39 +997,13 @@ function EditorContent() {
                   <Lock className="h-3.5 w-3.5" /> Bagian ini terkunci. Buka kunci lewat daftar isi untuk mengedit.
                 </p>
               ) : null}
-              <div
-                ref={editorRef}
-                contentEditable={!sectionLocked}
-                suppressContentEditableWarning
-                onPaste={(e) => {
-                  if (sectionLocked) return;
-                  e.preventDefault();
-                  const plain = e.clipboardData.getData("text/plain");
-                  if (plain) {
-                    pushSnapshotNow();
-                    document.execCommand("insertText", false, plain);
-                    if (editorRef.current) editorHistoryRef.current.lastHtml = editorRef.current.innerHTML;
-                    markDirty();
-                  }
-                }}
-                onInput={() => { handleEditorInputHistory(); markDirty(); syncSelection(); }}
-                onKeyDown={(e) => {
-                  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
-                    e.preventDefault();
-                    if (e.shiftKey) handleEditorRedo();
-                    else handleEditorUndo();
-                  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
-                    e.preventDefault();
-                    handleEditorRedo();
-                  }
-                }}
-                onKeyUp={syncSelection}
-                onMouseUp={syncSelection}
-                className="min-h-[55vh] w-full max-w-[68ch] bg-transparent font-serif text-[17px] leading-[1.85] text-ink outline-none [&_h2]:mb-4 [&_h2]:text-center [&_h2]:text-base [&_h2]:font-bold [&_h3]:mb-3 [&_h3]:text-sm [&_h3]:font-bold [&_h4]:mb-2 [&_h4]:text-sm [&_h4]:font-semibold [&_p]:my-2 [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:bg-accent-soft [&_th]:px-2 [&_th]:py-1 [&_th]:text-left"
-                data-placeholder="Mulai tulis konten bab di sini..."
-                role="textbox"
-                aria-multiline="true"
-                aria-label="Konten sub-bab"
+              <WordEditor
+                ref={wordEditorRef}
+                locked={sectionLocked}
+                fontFamily={layoutDraft.font_body}
+                onDirty={markDirty}
+                onSelectionChange={setSelectedText}
+                onImportCsvClick={() => document.getElementById("excel-import")?.click()}
               />
             </div>
           </div>
