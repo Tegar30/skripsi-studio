@@ -46,6 +46,7 @@ import {
   normalizeChapterTitle,
   renameChapterContentKeys,
   renumberChapterSubchapters,
+  collectDescendantSubchapters,
 } from "@/lib/project-store";
 import { exportProjectToDocx } from "@/lib/exportDocx";
 import { createClient, authFetch } from "@/lib/supabase";
@@ -1003,20 +1004,80 @@ function EditorContent() {
   const handleAutoWrite = async () => {
     if (sectionLocked) return;
     const targetSubId = activeChapterId;
-    const text = await callAi({ ...baseAiPayload(), action: "auto_write" });
-    if (!text) return;
-    if (loadedChapterRef.current !== targetSubId) {
-      const prev = await loadChapterContent(projectId, targetSubId);
-      const nextText = prev ? `${prev}\n\n${text}` : text;
-      await saveChapterContent(projectId, targetSubId, nextText);
-      updateFullDocSection(targetSubId, nextText);
+    const descendants = activeChapter
+      ? collectDescendantSubchapters(
+          activeChapter.subchapters ?? [],
+          targetSubId
+        )
+      : [];
+
+    if (descendants.length === 0) {
+      const text = await callAi({ ...baseAiPayload(), action: "auto_write" });
+      if (!text) return;
+      if (loadedChapterRef.current !== targetSubId) {
+        const prev = await loadChapterContent(projectId, targetSubId);
+        const nextText = prev ? `${prev}\n\n${text}` : text;
+        await saveChapterContent(projectId, targetSubId, nextText);
+        updateFullDocSection(targetSubId, nextText);
+        await refreshReferences();
+        return;
+      }
+      captureSnapshot();
+      wordEditorRef.current?.appendHtml(academicTextToHtml(text));
+      markDirty();
       await refreshReferences();
       return;
     }
-    captureSnapshot();
-    wordEditorRef.current?.appendHtml(academicTextToHtml(text));
-    markDirty();
-    await refreshReferences();
+
+    try {
+      const childSummary = descendants
+        .map((d) => `${d.id} ${d.title}`)
+        .join(", ");
+      setBatchProgress(
+        `Menulis pengantar ${activeSubchapter?.title || targetSubId}…`
+      );
+      const introText = await callAi({
+        ...baseAiPayload(),
+        action: "auto_write",
+        prompt: `Sub-bab ini memiliki anak sub-bab berikut: ${childSummary}. Tulis HANYA 1 paragraf pengantar singkat (2–4 kalimat) sebagai deskripsi pembuka sebelum masuk ke anak sub-bab tersebut. Jangan membahas detail isi anak sub-babnya.`,
+      });
+      if (introText) {
+        if (loadedChapterRef.current === targetSubId && wordEditorRef.current) {
+          captureSnapshot();
+          wordEditorRef.current.appendHtml(academicTextToHtml(introText));
+          markDirty();
+        } else {
+          const prev = await loadChapterContent(projectId, targetSubId);
+          const nextText = prev ? `${prev}\n\n${introText}` : introText;
+          await saveChapterContent(projectId, targetSubId, nextText);
+          updateFullDocSection(targetSubId, nextText);
+        }
+      }
+
+      for (let i = 0; i < descendants.length; i++) {
+        const child = descendants[i];
+        setBatchProgress(
+          `Menulis ${child.id} ${child.title} (${i + 1}/${descendants.length})…`
+        );
+        const childText = await callAi({
+          ...baseAiPayload(),
+          subchapterTitle: child.title,
+          subchapterId: child.id,
+          action: "auto_write",
+        });
+        if (!childText) continue;
+        const prevChild = await loadChapterContent(projectId, child.id);
+        const nextChild = prevChild
+          ? `${prevChild}\n\n${childText}`
+          : childText;
+        await saveChapterContent(projectId, child.id, nextChild);
+        updateFullDocSection(child.id, nextChild);
+      }
+
+      await refreshReferences();
+    } finally {
+      setBatchProgress("");
+    }
   };
 
   const handleWriteChapter = async () => {

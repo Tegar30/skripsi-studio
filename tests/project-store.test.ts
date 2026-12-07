@@ -7,6 +7,7 @@ import {
   extractSubchapterContent,
   mergeChapterContent,
   extractPreviousChapterContext,
+  collectDescendantSubchapters,
   toRomanNumeral,
 } from "@/lib/project-store";
 import type { Chapter, Project } from "@/lib/types";
@@ -14,12 +15,20 @@ import type { Chapter, Project } from "@/lib/types";
 test("getDefaultChapters returns standard Bab I-V", () => {
   const chapters = getDefaultChapters();
   assert.equal(chapters.length, 5);
-  assert.ok(chapters.every((c) => c.chapter_number >= 1 && c.chapter_number <= 5));
+  assert.ok(
+    chapters.every((c) => c.chapter_number >= 1 && c.chapter_number <= 5)
+  );
 });
 
 test("normalizeChapterTitle strips repeated BAB prefixes", () => {
-  assert.equal(normalizeChapterTitle("BAB I: BAB 1 - PENDAHULUAN"), "PENDAHULUAN");
-  assert.equal(normalizeChapterTitle("Bab IV. Hasil dan Pembahasan"), "Hasil dan Pembahasan");
+  assert.equal(
+    normalizeChapterTitle("BAB I: BAB 1 - PENDAHULUAN"),
+    "PENDAHULUAN"
+  );
+  assert.equal(
+    normalizeChapterTitle("Bab IV. Hasil dan Pembahasan"),
+    "Hasil dan Pembahasan"
+  );
 });
 
 test("renumberChapterSubchapters renumbers nested hierarchy and produces idMap", () => {
@@ -60,13 +69,24 @@ test("mergeChapterContent and extractSubchapterContent round-trip subchapter tex
     ],
   };
 
-  const merged = mergeChapterContent(chapter, "1.1", "Paragraf latar belakang.", {
-    "1.2": "Bagaimana pengaruh X terhadap Y?",
-  });
+  const merged = mergeChapterContent(
+    chapter,
+    "1.1",
+    "Paragraf latar belakang.",
+    {
+      "1.2": "Bagaimana pengaruh X terhadap Y?",
+    }
+  );
   const updated = { ...chapter, content: merged };
 
-  assert.equal(extractSubchapterContent(updated, "1.1"), "Paragraf latar belakang.");
-  assert.equal(extractSubchapterContent(updated, "1.2"), "Bagaimana pengaruh X terhadap Y?");
+  assert.equal(
+    extractSubchapterContent(updated, "1.1"),
+    "Paragraf latar belakang."
+  );
+  assert.equal(
+    extractSubchapterContent(updated, "1.2"),
+    "Bagaimana pengaruh X terhadap Y?"
+  );
 });
 
 test("extractPreviousChapterContext pulls prior chapter sections only", () => {
@@ -98,4 +118,28 @@ test("extractPreviousChapterContext pulls prior chapter sections only", () => {
   assert.match(ctx, /pengaruh signifikan/i);
   assert.doesNotMatch(ctx, /Isi bab 2/);
   assert.equal(toRomanNumeral(6), "VI");
+});
+
+test("collectDescendantSubchapters returns enabled descendants in depth-first order", () => {
+  const subs = [
+    { id: "1.5", title: "Ruang Lingkup", order: 5, parent_id: null },
+    { id: "1.5.2", title: "Ruang Lingkup Materi", order: 2, parent_id: "1.5" },
+    { id: "1.5.1", title: "Ruang Lingkup Wilayah", order: 1, parent_id: "1.5" },
+    { id: "1.5.1.1", title: "Lokasi Khusus", order: 1, parent_id: "1.5.1" },
+    {
+      id: "1.5.3",
+      title: "Nonaktif",
+      order: 3,
+      parent_id: "1.5",
+      enabled: false,
+    },
+    { id: "1.6", title: "Sistematika", order: 6, parent_id: null },
+  ];
+
+  const descendants = collectDescendantSubchapters(subs, "1.5");
+  assert.deepEqual(
+    descendants.map((s) => s.id),
+    ["1.5.1", "1.5.1.1", "1.5.2"]
+  );
+  assert.deepEqual(collectDescendantSubchapters(subs, "1.6"), []);
 });

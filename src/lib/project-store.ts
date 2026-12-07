@@ -33,14 +33,25 @@ function getLocalProjects(): ProjectListEntry[] {
 
 function setLocalProject(project: Project) {
   try {
-    localStorage.setItem(`${LS_PROJECT_PREFIX}${project.id}`, JSON.stringify(project));
+    localStorage.setItem(
+      `${LS_PROJECT_PREFIX}${project.id}`,
+      JSON.stringify(project)
+    );
     const list = getLocalProjects();
     const idx = list.findIndex((p) => p.id === project.id);
-    const entry: ProjectListEntry = { id: project.id, title: project.title, method: project.method, stage: project.stage, updated_at: new Date().toISOString() };
+    const entry: ProjectListEntry = {
+      id: project.id,
+      title: project.title,
+      method: project.method,
+      stage: project.stage,
+      updated_at: new Date().toISOString(),
+    };
     if (idx >= 0) list[idx] = entry;
     else list.unshift(entry);
     localStorage.setItem(LS_PROJECTS_KEY, JSON.stringify(list));
-  } catch { /* Abaikan QuotaExceededError / private browsing agar cloud save tetap jalan */ }
+  } catch {
+    /* Abaikan QuotaExceededError / private browsing agar cloud save tetap jalan */
+  }
 }
 
 function getLocalChapterContent(projectId: string, chapterId: string): string {
@@ -51,10 +62,16 @@ function getLocalChapterContent(projectId: string, chapterId: string): string {
   }
 }
 
-function setLocalChapterContent(projectId: string, chapterId: string, content: string) {
+function setLocalChapterContent(
+  projectId: string,
+  chapterId: string,
+  content: string
+) {
   try {
     localStorage.setItem(`content_${projectId}_${chapterId}`, content);
-  } catch { /* Abaikan QuotaExceededError / private browsing */ }
+  } catch {
+    /* Abaikan QuotaExceededError / private browsing */
+  }
 }
 
 export function clearLocalProjectCache() {
@@ -62,17 +79,26 @@ export function clearLocalProjectCache() {
     const toRemove: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (key === LS_PROJECTS_KEY || key?.startsWith(LS_PROJECT_PREFIX) || key?.startsWith("content_")) {
+      if (
+        key === LS_PROJECTS_KEY ||
+        key?.startsWith(LS_PROJECT_PREFIX) ||
+        key?.startsWith("content_")
+      ) {
         toRemove.push(key);
       }
     }
     for (const key of toRemove) localStorage.removeItem(key);
-  } catch { /* localStorage tidak tersedia */ }
+  } catch {
+    /* localStorage tidak tersedia */
+  }
 }
 
 // --- Supabase adapter ---
 
-async function getSupabaseProject(id: string, supabase = createClient()): Promise<Project | null> {
+async function getSupabaseProject(
+  id: string,
+  supabase = createClient()
+): Promise<Project | null> {
   const { data: row, error } = await supabase
     .from("projects")
     .select("*, chapters(*)")
@@ -81,25 +107,32 @@ async function getSupabaseProject(id: string, supabase = createClient()): Promis
 
   if (error || !row) return null;
 
-  const chapters: Chapter[] = (row.chapters || []).map((c: Record<string, unknown>) => ({
-    id: c.id as string,
-    chapter_number: c.chapter_number as number,
-    title: c.title as string,
-    subchapters: (c.subchapters as SubChapter[]) || [],
-    content: (c.content as string) || "",
-    is_locked: (c.is_locked as boolean) || false,
-  }));
+  const chapters: Chapter[] = (row.chapters || []).map(
+    (c: Record<string, unknown>) => ({
+      id: c.id as string,
+      chapter_number: c.chapter_number as number,
+      title: c.title as string,
+      subchapters: (c.subchapters as SubChapter[]) || [],
+      content: (c.content as string) || "",
+      is_locked: (c.is_locked as boolean) || false,
+    })
+  );
 
   let guideline = DEFAULT_GUIDELINE;
   if (row.guideline_id) {
     const { data: guidelineRow } = await supabase
       .from("writing_guidelines")
-      .select("id,campus_name,is_public_template,typography,page_setup,numbering_rules,chapter_templates")
+      .select(
+        "id,campus_name,is_public_template,typography,page_setup,numbering_rules,chapter_templates"
+      )
       .eq("id", row.guideline_id as string)
       .maybeSingle();
 
     if (guidelineRow) {
-      guideline = mergeGuideline(DEFAULT_GUIDELINE, guidelineRow as Partial<WritingGuideline>);
+      guideline = mergeGuideline(
+        DEFAULT_GUIDELINE,
+        guidelineRow as Partial<WritingGuideline>
+      );
     }
   }
 
@@ -214,7 +247,9 @@ export function normalizeChapterTitle(title: string): string {
   let previous = "";
   while (previous !== cleaned) {
     previous = cleaned;
-    cleaned = cleaned.replace(/^bab\s*(?:[IVXLC]+|\d+)\s*[:.\-–—]?\s*/i, "").trim();
+    cleaned = cleaned
+      .replace(/^bab\s*(?:[IVXLC]+|\d+)\s*[:.\-–—]?\s*/i, "")
+      .trim();
   }
   return cleaned;
 }
@@ -228,9 +263,10 @@ function subchapterLevel(sub: SubChapter): number {
  * Susun ulang ID sub-bab sesuai hierarki (1.1, 1.1.1, 1.1.1.1) berdasarkan
  * parent_id dan order. Mengembalikan peta id lama -> id baru untuk migrasi konten.
  */
-export function renumberChapterSubchapters(
-  chapter: Chapter
-): { chapter: Chapter; idMap: Record<string, string> } {
+export function renumberChapterSubchapters(chapter: Chapter): {
+  chapter: Chapter;
+  idMap: Record<string, string>;
+} {
   const idMap: Record<string, string> = {};
   const childrenOf = new Map<string, SubChapter[]>();
   for (const sub of chapter.subchapters) {
@@ -273,7 +309,9 @@ export function renumberChapterSubchapters(
   const remap = (sub: SubChapter): SubChapter => ({
     ...sub,
     id: idMap[sub.id] ?? sub.id,
-    parent_id: sub.parent_id ? (idMap[sub.parent_id] ?? sub.parent_id) : sub.parent_id,
+    parent_id: sub.parent_id
+      ? (idMap[sub.parent_id] ?? sub.parent_id)
+      : sub.parent_id,
     order: orderOf.get(sub.id) ?? sub.order,
   });
 
@@ -283,11 +321,18 @@ export function renumberChapterSubchapters(
   };
 }
 
-export async function loadChapterContent(projectId: string, chapterId: string): Promise<string> {
+export async function loadChapterContent(
+  projectId: string,
+  chapterId: string
+): Promise<string> {
   return getLocalChapterContent(projectId, chapterId);
 }
 
-export async function saveChapterContent(projectId: string, chapterId: string, content: string): Promise<void> {
+export async function saveChapterContent(
+  projectId: string,
+  chapterId: string,
+  content: string
+): Promise<void> {
   setLocalChapterContent(projectId, chapterId, content);
 }
 
@@ -345,7 +390,10 @@ function parseChapterSections(content: string): Map<string, string> {
   return sections;
 }
 
-export function extractSubchapterContent(chapter: Chapter, subchapterId: string): string {
+export function extractSubchapterContent(
+  chapter: Chapter,
+  subchapterId: string
+): string {
   const sub = chapter.subchapters.find((s) => s.id === subchapterId);
   if (!sub) return "";
   const sections = parseChapterSections(chapter.content);
@@ -366,7 +414,11 @@ export function mergeChapterContent(
   const stored = parseChapterSections(chapter.content);
   const contentFor = (sub: SubChapter): string => {
     const local = localContents[sub.id];
-    const fallback = stored.get(sub.title) ?? stored.get(`${sub.id} ${sub.title}`) ?? stored.get(sub.id) ?? "";
+    const fallback =
+      stored.get(sub.title) ??
+      stored.get(`${sub.id} ${sub.title}`) ??
+      stored.get(sub.id) ??
+      "";
     if (sub.id === activeSubchapterId) return activeContent;
     return local && local.trim() ? local : fallback;
   };
@@ -387,7 +439,9 @@ export function mergeChapterContent(
     for (const sub of childrenOf.get(parentId) ?? []) {
       const level = subchapterLevel(sub);
       const hashes = "#".repeat(Math.min(Math.max(level, 2), 4));
-      blocks.push(`${hashes} ${sub.id} ${sub.title}\n${contentFor(sub)}`.trimEnd());
+      blocks.push(
+        `${hashes} ${sub.id} ${sub.title}\n${contentFor(sub)}`.trimEnd()
+      );
       walk(sub.id);
     }
   };
@@ -398,16 +452,83 @@ export function mergeChapterContent(
 
 export function getDefaultChapters(): Chapter[] {
   return [
-    { id: "bab1", chapter_number: 1, title: "PENDAHULUAN", subchapters: [{ id: "1.1", title: "Latar Belakang" }, { id: "1.2", title: "Rumusan Masalah" }, { id: "1.3", title: "Tujuan Penelitian" }, { id: "1.4", title: "Manfaat Penelitian" }], content: "", is_locked: false },
-    { id: "bab2", chapter_number: 2, title: "TINJAUAN PUSTAKA", subchapters: [{ id: "2.1", title: "Penelitian Terdahulu" }, { id: "2.2", title: "Landasan Teori" }, { id: "2.3", title: "Kerangka Pemikiran" }], content: "", is_locked: false },
-    { id: "bab3", chapter_number: 3, title: "METODE PENELITIAN", subchapters: [{ id: "3.1", title: "Jenis Penelitian" }, { id: "3.2", title: "Subjek Penelitian" }, { id: "3.3", title: "Teknik Pengumpulan Data" }, { id: "3.4", title: "Analisis Data" }], content: "", is_locked: false },
-    { id: "bab4", chapter_number: 4, title: "HASIL DAN PEMBAHASAN", subchapters: [{ id: "4.1", title: "Deskripsi Data" }, { id: "4.2", title: "Analisis Statistik" }, { id: "4.3", title: "Pembahasan" }], content: "", is_locked: false },
-    { id: "bab5", chapter_number: 5, title: "KESIMPULAN DAN SARAN", subchapters: [{ id: "5.1", title: "Kesimpulan" }, { id: "5.2", title: "Saran" }], content: "", is_locked: false },
+    {
+      id: "bab1",
+      chapter_number: 1,
+      title: "PENDAHULUAN",
+      subchapters: [
+        { id: "1.1", title: "Latar Belakang" },
+        { id: "1.2", title: "Rumusan Masalah" },
+        { id: "1.3", title: "Tujuan Penelitian" },
+        { id: "1.4", title: "Manfaat Penelitian" },
+      ],
+      content: "",
+      is_locked: false,
+    },
+    {
+      id: "bab2",
+      chapter_number: 2,
+      title: "TINJAUAN PUSTAKA",
+      subchapters: [
+        { id: "2.1", title: "Penelitian Terdahulu" },
+        { id: "2.2", title: "Landasan Teori" },
+        { id: "2.3", title: "Kerangka Pemikiran" },
+      ],
+      content: "",
+      is_locked: false,
+    },
+    {
+      id: "bab3",
+      chapter_number: 3,
+      title: "METODE PENELITIAN",
+      subchapters: [
+        { id: "3.1", title: "Jenis Penelitian" },
+        { id: "3.2", title: "Subjek Penelitian" },
+        { id: "3.3", title: "Teknik Pengumpulan Data" },
+        { id: "3.4", title: "Analisis Data" },
+      ],
+      content: "",
+      is_locked: false,
+    },
+    {
+      id: "bab4",
+      chapter_number: 4,
+      title: "HASIL DAN PEMBAHASAN",
+      subchapters: [
+        { id: "4.1", title: "Deskripsi Data" },
+        { id: "4.2", title: "Analisis Statistik" },
+        { id: "4.3", title: "Pembahasan" },
+      ],
+      content: "",
+      is_locked: false,
+    },
+    {
+      id: "bab5",
+      chapter_number: 5,
+      title: "KESIMPULAN DAN SARAN",
+      subchapters: [
+        { id: "5.1", title: "Kesimpulan" },
+        { id: "5.2", title: "Saran" },
+      ],
+      content: "",
+      is_locked: false,
+    },
   ];
 }
 
 export function toRomanNumeral(num: number): string {
-  const map: Record<number, string> = { 1: "I", 2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI", 7: "VII", 8: "VIII", 9: "IX", 10: "X" };
+  const map: Record<number, string> = {
+    1: "I",
+    2: "II",
+    3: "III",
+    4: "IV",
+    5: "V",
+    6: "VI",
+    7: "VII",
+    8: "VIII",
+    9: "IX",
+    10: "X",
+  };
   return map[num] || String(num);
 }
 
@@ -424,7 +545,10 @@ const CONTEXT_SECTIONS: Array<{ label: string; matchers: string[] }> = [
   { label: "Metode analisis", matchers: ["metode analisis", "analisis data"] },
 ];
 
-export function extractPreviousChapterContext(project: Project, currentChapterNumber: number): string {
+export function extractPreviousChapterContext(
+  project: Project,
+  currentChapterNumber: number
+): string {
   if (!project || currentChapterNumber < 2) return "";
 
   const previousChapters = (project.chapters || [])
@@ -449,10 +573,40 @@ export function extractPreviousChapterContext(project: Project, currentChapterNu
       if (!sub) continue;
       const text = extractSubchapterContent(chapter, sub.id);
       if (!text.trim()) continue;
-      contextParts.push(`${section.label} (Bab ${chapter.chapter_number}): ${text}`);
+      contextParts.push(
+        `${section.label} (Bab ${chapter.chapter_number}): ${text}`
+      );
       covered.add(section.label);
     }
   }
 
   return contextParts.join("\n\n");
+}
+
+/**
+ * Mengumpulkan seluruh anak sub-bab aktif (`enabled !== false`) di bawah `parentId`
+ * secara depth-first terurut berdasarkan `order`.
+ */
+export function collectDescendantSubchapters(
+  subchapters: SubChapter[],
+  parentId: string
+): SubChapter[] {
+  const result: SubChapter[] = [];
+  const visited = new Set<string>();
+
+  const walk = (pid: string) => {
+    const children = subchapters
+      .filter(
+        (s) => s.parent_id === pid && s.enabled !== false && !visited.has(s.id)
+      )
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    for (const child of children) {
+      visited.add(child.id);
+      result.push(child);
+      walk(child.id);
+    }
+  };
+
+  walk(parentId);
+  return result;
 }
