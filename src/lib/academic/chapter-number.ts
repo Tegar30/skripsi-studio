@@ -34,7 +34,9 @@ export function parseChapterNumber(input: unknown): number {
   }
   if (typeof input !== "string") return 1;
 
-  const romanMatch = input.match(/\b([IVXLCDM]+)\b/i);
+  const romanMatch =
+    input.match(/\b(?:bab|chapter)\s+([IVX]+)\b/i) ??
+    input.match(/^\s*([IVX]+)\s*$/i);
   if (romanMatch) {
     const roman = romanToInt(romanMatch[1]);
     if (roman !== null) return roman;

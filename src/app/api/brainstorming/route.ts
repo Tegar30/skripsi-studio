@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { runAiGeneration } from "@/lib/ai-client";
 import { getRouteAuth } from "@/lib/supabase";
-import { cleanText } from "@/lib/server-validation";
+import { cleanText, jsonError, parseJsonObject } from "@/lib/server-validation";
 import { searchAcademicSources, type SourceSearchResult } from "@/lib/academic/source-search";
 import { loadPreferenceInstruction } from "@/lib/preference-prompt";
 
@@ -57,13 +57,14 @@ export async function POST(request: NextRequest) {
     }
     const prefsInstruction = await loadPreferenceInstruction(supabase, user.id);
 
-    const body = await request.json();
-    const topic = cleanText(body?.topic, 4000);
-    const field = cleanText(body?.field, 200);
-    const location = cleanText(body?.location, 200);
-    const language = cleanText(body?.language, 50) || "Indonesia";
-    const workType = cleanText(body?.workType, 100) || "Skripsi";
-    const method = cleanText(body?.method, 100);
+    const body = await parseJsonObject(request);
+    if (!body) return jsonError("Body JSON tidak valid", 400);
+    const topic = cleanText(body.topic, 4000);
+    const field = cleanText(body.field, 200);
+    const location = cleanText(body.location, 200);
+    const language = cleanText(body.language, 50) || "Indonesia";
+    const workType = cleanText(body.workType, 100) || "Skripsi";
+    const method = cleanText(body.method, 100);
 
     if (!topic || !field) {
       return NextResponse.json(
@@ -95,12 +96,15 @@ export async function POST(request: NextRequest) {
     });
 
     const recommendations = parseJsonArray(result.text);
+    if (recommendations.length === 0) {
+      return jsonError("Format respons AI tidak valid. Silakan coba lagi.", 502);
+    }
 
     // Petakan sourceIds ke artikel asli; jika kosong pasangkan 2 sumber relevan otomatis.
     const mapped = recommendations.slice(0, 10).map((rec, recIndex) => {
       const matched = rec.sourceIds
         .map((sid) => {
-          const match = sid.match(/^S(\d+)$/i);
+          const match = sid.trim().match(/^\[?S(\d+)\]?$/i);
           if (!match) return null;
           const idx = Number(match[1]) - 1;
           return idx >= 0 && idx < sources.length ? sources[idx] : null;

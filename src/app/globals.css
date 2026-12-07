@@ -119,6 +119,12 @@ select:disabled {
   cursor: not-allowed;
 }
 
+[data-placeholder]:empty::before {
+  content: attr(data-placeholder);
+  color: var(--muted);
+  pointer-events: none;
+}
+
 input,
 textarea,
 select {

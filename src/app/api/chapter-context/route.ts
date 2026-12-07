@@ -1,22 +1,26 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getRouteAuth } from "@/lib/supabase";
-import { loadProject, extractPreviousChapterContext } from "@/lib/project-store";
+import { extractPreviousChapterContext } from "@/lib/project-store";
+import { clampInt, isUuid, jsonError, parseJsonObject } from "@/lib/server-validation";
+import type { Chapter, Project, SubChapter } from "@/lib/types";
 
 export async function POST(request: NextRequest) {
   try {
     const { supabase, user } = await getRouteAuth(request);
     if (!user) {
-      return NextResponse.json({ error: "Sesi login tidak ditemukan" }, { status: 401 });
+      return jsonError("Sesi login tidak ditemukan", 401);
     }
 
-    const body = await request.json();
-    const projectId = body?.projectId;
-    const currentChapterNumber = body?.chapterNumber || 1;
-    const blueprint = body?.blueprint;
+    const body = await parseJsonObject(request);
+    if (!body) return jsonError("Body JSON tidak valid", 400);
 
-    if (!projectId) {
-      return NextResponse.json({ error: "Project ID wajib diisi" }, { status: 400 });
+    const projectId = body.projectId;
+    if (!isUuid(projectId)) {
+      return jsonError("Project ID wajib valid", 400);
     }
+
+    const currentChapterNumber = clampInt(body.chapterNumber, 1, 10) ?? 1;
+    const blueprint = body.blueprint;
 
     if (blueprint && typeof blueprint === "object") {
       const { error: bpErr } = await supabase
@@ -29,16 +33,33 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const project = await loadProject(projectId);
-    if (!project) {
-      return NextResponse.json({ error: "Proyek tidak ditemukan" }, { status: 404 });
+    const { data: row, error } = await supabase
+      .from("projects")
+      .select("*, chapters(*)")
+      .eq("id", projectId)
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!row) {
+      return jsonError("Proyek tidak ditemukan", 404);
     }
 
+    const chapters: Chapter[] = (row.chapters || []).map((c: Record<string, unknown>) => ({
+      id: c.id as string,
+      chapter_number: c.chapter_number as number,
+      title: c.title as string,
+      subchapters: (c.subchapters as SubChapter[]) || [],
+      content: (c.content as string) || "",
+      is_locked: (c.is_locked as boolean) || false,
+    }));
+
+    const project = { ...row, chapters } as Project;
     const context = extractPreviousChapterContext(project, currentChapterNumber);
 
     return NextResponse.json({ context });
   } catch (error: unknown) {
     console.error("Chapter context error:", error instanceof Error ? error.message : String(error));
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Gagal mengambil konteks bab" }, { status: 502 });
+    return jsonError("Gagal mengambil konteks bab", 502);
   }
 }

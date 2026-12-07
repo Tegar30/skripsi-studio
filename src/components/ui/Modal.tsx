@@ -20,14 +20,36 @@ export default function Modal({ isOpen, onClose, title, children, actionLabel = 
 
   useEffect(() => {
     if (!isOpen) return;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCloseRef.current();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onCloseRef.current();
+        return;
+      }
+      if (e.key === "Tab" && panelRef.current) {
+        const focusable = panelRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not(:disabled), textarea:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
     window.addEventListener("keydown", onKey);
     panelRef.current?.focus();
     return () => {
       document.body.style.overflow = prev;
       window.removeEventListener("keydown", onKey);
+      previouslyFocused?.focus();
     };
   }, [isOpen]);
 
@@ -52,6 +74,7 @@ export default function Modal({ isOpen, onClose, title, children, actionLabel = 
             </h2>
           </div>
           <button
+            type="button"
             onClick={onClose}
             aria-label="Tutup"
             className="-mr-1 -mt-1 shrink-0 rounded-full p-2 text-muted transition-colors hover:bg-accent-soft hover:text-ink"
@@ -62,6 +85,7 @@ export default function Modal({ isOpen, onClose, title, children, actionLabel = 
         <div className="flex-1 overflow-y-auto overscroll-contain px-5 pb-5 sm:px-6">{children}</div>
         <div className="border-t border-line bg-canvas/60 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:px-6 sm:pb-4">
           <button
+            type="button"
             onClick={onClose}
             className="min-h-12 w-full rounded-md bg-ink px-6 text-sm font-semibold text-white transition-colors hover:bg-accent"
           >

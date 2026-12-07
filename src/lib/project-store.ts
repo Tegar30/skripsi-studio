@@ -68,11 +68,7 @@ export function clearLocalProjectCache() {
 
 // --- Supabase adapter ---
 
-async function getSupabaseProject(id: string): Promise<Project | null> {
-  const supabase = createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return null;
-
+async function getSupabaseProject(id: string, supabase = createClient()): Promise<Project | null> {
   const { data: row, error } = await supabase
     .from("projects")
     .select("*, chapters(*)")
@@ -122,30 +118,40 @@ async function saveSupabaseProject(project: Project): Promise<boolean> {
   const { error } = await supabase.from("projects").upsert({
     ...projectData,
     user_id: auth.user.id,
+    updated_at: new Date().toISOString(),
   });
 
   if (error) return false;
 
   if (chapters) {
-    for (const ch of chapters) {
-      await supabase.from("chapters").upsert({
+    if (chapters.length > 0) {
+      const normalized = chapters.map((ch) => ({
         project_id: project.id,
         chapter_number: ch.chapter_number,
         title: ch.title,
         subchapters: ch.subchapters,
         content: ch.content,
         is_locked: ch.is_locked,
-      }, { onConflict: "project_id,chapter_number" });
-    }
+      }));
+      const { error: chError } = await supabase
+        .from("chapters")
+        .upsert(normalized, { onConflict: "project_id,chapter_number" });
+      if (chError) return false;
 
-    // Hapus baris bab yang nomor babnya sudah tidak ada di naskah.
-    const numbers = chapters.map((ch) => ch.chapter_number);
-    if (numbers.length > 0) {
-      await supabase
+      // Hapus baris bab yang nomor babnya sudah tidak ada di naskah.
+      const numbers = chapters.map((ch) => ch.chapter_number);
+      const { error: delError } = await supabase
         .from("chapters")
         .delete()
         .eq("project_id", project.id)
         .not("chapter_number", "in", `(${numbers.join(",")})`);
+      if (delError) return false;
+    } else {
+      const { error: delError } = await supabase
+        .from("chapters")
+        .delete()
+        .eq("project_id", project.id);
+      if (delError) return false;
     }
   }
 
@@ -161,7 +167,7 @@ export async function loadProject(id: string): Promise<Project | null> {
     clearLocalProjectCache();
     return null;
   }
-  const remote = await getSupabaseProject(id);
+  const remote = await getSupabaseProject(id, supabase);
   if (remote) {
     setLocalProject(remote);
     return remote;
@@ -371,7 +377,6 @@ export function getDefaultChapters(): Chapter[] {
     { id: "bab3", chapter_number: 3, title: "METODE PENELITIAN", subchapters: [{ id: "3.1", title: "Jenis Penelitian" }, { id: "3.2", title: "Subjek Penelitian" }, { id: "3.3", title: "Teknik Pengumpulan Data" }, { id: "3.4", title: "Analisis Data" }], content: "", is_locked: false },
     { id: "bab4", chapter_number: 4, title: "HASIL DAN PEMBAHASAN", subchapters: [{ id: "4.1", title: "Deskripsi Data" }, { id: "4.2", title: "Analisis Statistik" }, { id: "4.3", title: "Pembahasan" }], content: "", is_locked: false },
     { id: "bab5", chapter_number: 5, title: "KESIMPULAN DAN SARAN", subchapters: [{ id: "5.1", title: "Kesimpulan" }, { id: "5.2", title: "Saran" }], content: "", is_locked: false },
-    { id: "bab6", chapter_number: 6, title: "BAB TAMBAHAN", subchapters: [{ id: "6.1", title: "Lampiran" }, { id: "6.2", title: "Glossarium" }, { id: "6.3", title: "Daftar Pustaka Tambahan" }], content: "", is_locked: false },
   ];
 }
 

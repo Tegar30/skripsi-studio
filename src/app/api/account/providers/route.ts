@@ -1,8 +1,54 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getRouteAuth } from "@/lib/supabase";
-import { cleanText, isUuid } from "@/lib/server-validation";
+import {
+  assertSafeExternalUrl,
+  cleanText,
+  isUuid,
+  parseJsonObject,
+} from "@/lib/server-validation";
+import { decryptApiKey, encryptApiKeyIfConfigured } from "@/lib/crypto-key";
 import type { ProviderType } from "@/lib/account";
-import { isProviderType, maskApiKey, parseProviderModels } from "@/lib/account";
+import {
+  isProviderType,
+  maskApiKey,
+  parseProviderModels,
+  toPublicProvider,
+} from "@/lib/account";
+
+function serializeProvider(row: {
+  id: string;
+  label: string;
+  provider_type: string;
+  preset: string | null;
+  base_url: string | null;
+  api_key: string;
+  models: unknown;
+  is_active: boolean;
+  priority: number;
+}) {
+  let plainKey = "";
+  try {
+    plainKey = decryptApiKey(row.api_key || "");
+  } catch {
+    plainKey = "";
+  }
+  const pub = toPublicProvider({
+    id: row.id,
+    label: row.label,
+    provider_type: row.provider_type as ProviderType,
+    preset: row.preset,
+    base_url: row.base_url,
+    api_key: plainKey,
+    models: parseProviderModels(row.models),
+    is_active: row.is_active,
+    priority: row.priority,
+  });
+  return {
+    ...pub,
+    api_key_masked: maskApiKey(plainKey),
+    has_api_key: Boolean(plainKey),
+  };
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -19,19 +65,7 @@ export async function GET(request: NextRequest) {
 
     if (error) throw error;
 
-    const providers = (data || []).map((p) => ({
-      id: p.id,
-      label: p.label,
-      provider_type: p.provider_type as ProviderType,
-      preset: p.preset,
-      base_url: p.base_url,
-      api_key: p.api_key,
-      api_key_masked: maskApiKey(p.api_key),
-      models: parseProviderModels(p.models),
-      is_active: p.is_active,
-      priority: p.priority,
-    }));
-
+    const providers = (data || []).map(serializeProvider);
     return NextResponse.json({ providers });
   } catch (error) {
     console.error("Providers GET error:", error);
@@ -46,19 +80,31 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Sesi login tidak ditemukan" }, { status: 401 });
     }
 
-    const body = await request.json();
-    const label = cleanText(body?.label, 100);
-    const providerType = body?.provider_type;
-    const preset = cleanText(body?.preset, 50);
-    const baseUrl = cleanText(body?.base_url, 500);
-    const apiKey = cleanText(body?.api_key, 500);
-    const models = parseProviderModels(body?.models);
+    const body = await parseJsonObject(request);
+    if (!body) {
+      return NextResponse.json({ error: "Body JSON tidak valid" }, { status: 400 });
+    }
+
+    const label = cleanText(body.label, 100);
+    const providerType = body.provider_type;
+    const preset = cleanText(body.preset, 50);
+    const rawBaseUrl = cleanText(body.base_url, 500);
+    const apiKey = cleanText(body.api_key, 500);
+    const models = parseProviderModels(body.models);
 
     if (!label || !isProviderType(providerType)) {
       return NextResponse.json({ error: "Label dan tipe penyedia wajib valid" }, { status: 400 });
     }
 
-    // Get max priority
+    let safeBaseUrl: string | null = null;
+    if (rawBaseUrl) {
+      try {
+        safeBaseUrl = assertSafeExternalUrl(rawBaseUrl);
+      } catch (e) {
+        return NextResponse.json({ error: (e as Error).message }, { status: 400 });
+      }
+    }
+
     const { data: existing } = await supabase
       .from("user_api_providers")
       .select("priority")
@@ -74,8 +120,8 @@ export async function POST(request: NextRequest) {
         label,
         provider_type: providerType as ProviderType,
         preset: preset || null,
-        base_url: baseUrl || null,
-        api_key: apiKey,
+        base_url: safeBaseUrl,
+        api_key: encryptApiKeyIfConfigured(apiKey),
         models,
         is_active: true,
         priority: nextPriority,
@@ -85,13 +131,7 @@ export async function POST(request: NextRequest) {
 
     if (error) throw error;
 
-    return NextResponse.json({
-      provider: {
-        ...data,
-        models: parseProviderModels(data.models),
-        api_key_masked: maskApiKey(data.api_key),
-      },
-    }, { status: 201 });
+    return NextResponse.json({ provider: serializeProvider(data) }, { status: 201 });
   } catch (error) {
     console.error("Providers POST error:", error);
     return NextResponse.json({ error: "Gagal menambah penyedia" }, { status: 502 });
@@ -105,8 +145,12 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: "Sesi login tidak ditemukan" }, { status: 401 });
     }
 
-    const body = await request.json();
-    const id = body?.id;
+    const body = await parseJsonObject(request);
+    if (!body) {
+      return NextResponse.json({ error: "Body JSON tidak valid" }, { status: 400 });
+    }
+
+    const id = body.id;
     if (!isUuid(id)) {
       return NextResponse.json({ error: "ID penyedia wajib valid" }, { status: 400 });
     }
@@ -118,8 +162,21 @@ export async function PATCH(request: NextRequest) {
       updates.provider_type = body.provider_type;
     }
     if (body.preset !== undefined) updates.preset = cleanText(body.preset, 50) || null;
-    if (body.base_url !== undefined) updates.base_url = cleanText(body.base_url, 500) || null;
-    if (body.api_key !== undefined) updates.api_key = cleanText(body.api_key, 500);
+    if (body.base_url !== undefined) {
+      const rawBaseUrl = cleanText(body.base_url, 500);
+      if (rawBaseUrl) {
+        try {
+          updates.base_url = assertSafeExternalUrl(rawBaseUrl);
+        } catch (e) {
+          return NextResponse.json({ error: (e as Error).message }, { status: 400 });
+        }
+      } else {
+        updates.base_url = null;
+      }
+    }
+    if (body.api_key !== undefined) {
+      updates.api_key = encryptApiKeyIfConfigured(cleanText(body.api_key, 500));
+    }
     if (body.is_active !== undefined) updates.is_active = Boolean(body.is_active);
     if (typeof body.priority === "number" && Number.isFinite(body.priority)) {
       updates.priority = Math.round(body.priority);
@@ -128,15 +185,20 @@ export async function PATCH(request: NextRequest) {
       updates.models = parseProviderModels(body.models);
     }
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("user_api_providers")
       .update(updates)
       .eq("id", id)
-      .eq("user_id", user.id);
+      .eq("user_id", user.id)
+      .select("id, label, provider_type, preset, base_url, api_key, models, is_active, priority")
+      .maybeSingle();
 
     if (error) throw error;
+    if (!data) {
+      return NextResponse.json({ error: "Penyedia tidak ditemukan" }, { status: 404 });
+    }
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, provider: serializeProvider(data) });
   } catch (error) {
     console.error("Providers PATCH error:", error);
     return NextResponse.json({ error: "Gagal memperbarui penyedia" }, { status: 502 });
@@ -155,13 +217,18 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: "ID penyedia wajib valid" }, { status: 400 });
     }
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("user_api_providers")
       .delete()
       .eq("id", id)
-      .eq("user_id", user.id);
+      .eq("user_id", user.id)
+      .select("id")
+      .maybeSingle();
 
     if (error) throw error;
+    if (!data) {
+      return NextResponse.json({ error: "Penyedia tidak ditemukan" }, { status: 404 });
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

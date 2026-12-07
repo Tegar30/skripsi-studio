@@ -10,6 +10,8 @@ test("parseChapterNumber reads Roman numerals", () => {
 
 test("parseChapterNumber reads Arabic and numbers", () => {
   assert.equal(parseChapterNumber("BAB 4"), 4);
+  assert.equal(parseChapterNumber("Bab 2: Model X"), 2);
+  assert.equal(parseChapterNumber("Bab 3: Lampiran C"), 3);
   assert.equal(parseChapterNumber(5), 5);
   assert.equal(parseChapterNumber("3"), 3);
 });

@@ -4,6 +4,8 @@ export interface ValidateOutputInput {
   text: string;
   usedReferences: ReferenceContext[];
   minYear: number;
+  citationStyle?: string;
+  chapterNumber?: number;
 }
 
 export interface ValidationStats {
@@ -41,10 +43,49 @@ function replaceEmDashes(text: string): string {
     .replace(/\s+([,.;:!?])/g, "$1");
 }
 
+function formatInlineCitation(ref: ReferenceContext, citationStyle?: string): string {
+  const style = (citationStyle || "APA 7th").toLowerCase();
+  if (style.includes("ieee") || style.includes("vancouver")) {
+    const num = ref.citeKey.match(/\d+/)?.[0] || "1";
+    return `[${num}]`;
+  }
+  const firstAuthor = ref.authors[0]?.trim() || ref.title.split(/\s+/).slice(0, 2).join(" ") || "Anonim";
+  const lastName = firstAuthor.includes(",")
+    ? firstAuthor.split(",")[0].trim()
+    : firstAuthor.split(/\s+/).pop() || firstAuthor;
+  const authorPart =
+    ref.authors.length >= 3
+      ? `${lastName} et al.`
+      : ref.authors.length === 2
+        ? `${lastName} & ${(ref.authors[1].trim().split(/\s+/).pop() || ref.authors[1].trim())}`
+        : lastName;
+  const yearPart = ref.year ?? "n.d.";
+  if (style.includes("mla")) {
+    return `(${authorPart})`;
+  }
+  if (style.includes("chicago") || style.includes("harvard")) {
+    return `(${authorPart} ${yearPart})`;
+  }
+  return `(${authorPart}, ${yearPart})`;
+}
+
+export function resolveRefCitations(
+  text: string,
+  usedReferences: ReferenceContext[],
+  citationStyle?: string
+): string {
+  const byKey = new Map(usedReferences.map((r) => [r.citeKey, r]));
+  return text.replace(/\[REF-(\d+)\]/g, (full, num) => {
+    const ref = byKey.get(`[REF-${num}]`);
+    if (!ref) return full;
+    return formatInlineCitation(ref, citationStyle);
+  });
+}
+
 export function validateOutput(input: ValidateOutputInput): ValidationResult {
   const warnings: string[] = [];
   const emDashReplaced = (input.text.match(/—/g) || []).length;
-  const cleanedText = replaceEmDashes(input.text).trim();
+  let cleanedText = replaceEmDashes(input.text).trim();
 
   let clicheCount = 0;
   for (const cliche of CLICHES) {
@@ -67,6 +108,11 @@ export function validateOutput(input: ValidateOutputInput): ValidationResult {
     }
   }
 
+  // Konversi [REF-N] yang valid ke gaya sitasi aktif proyek agar tidak bocor mentah.
+  if (input.citationStyle && input.usedReferences.length > 0) {
+    cleanedText = resolveRefCitations(cleanedText, input.usedReferences, input.citationStyle);
+  }
+
   let minYearViolations = 0;
   for (const reference of input.usedReferences) {
     if (reference.sourceType === "journal" && reference.year !== null && reference.year < input.minYear) {
@@ -75,19 +121,28 @@ export function validateOutput(input: ValidateOutputInput): ValidationResult {
     }
   }
 
-  const rawCitations = Array.from(cleanedText.matchAll(/([A-Z][A-Za-z.'-]+(?:\s+et al\.?)?)\s*,\s*((?:19|20)\d{2})/g));
-  for (const match of rawCitations) {
-    const year = Number(match[2]);
-    if (year < input.minYear) {
-      minYearViolations += 1;
-      warnings.push(`Sitasi ${match[1]} (${year}) berada di bawah batas tahun jurnal ${input.minYear}.`);
+  // Batas tahun pada sitasi mentah hanya diperingatkan untuk Bab I (jurnal latar belakang),
+  // dan mengecualikan referensi non-jurnal (buku/regulasi/web) yang terdaftar.
+  const exemptYears = new Set(
+    input.usedReferences
+      .filter((r) => r.sourceType !== "journal" && r.year !== null)
+      .map((r) => r.year as number)
+  );
+  if (!input.chapterNumber || input.chapterNumber === 1) {
+    const rawCitations = Array.from(cleanedText.matchAll(/([A-Z][A-Za-z.'-]+(?:\s+et al\.?)?)\s*,\s*((?:19|20)\d{2})/g));
+    for (const match of rawCitations) {
+      const year = Number(match[2]);
+      if (year < input.minYear && !exemptYears.has(year)) {
+        minYearViolations += 1;
+        warnings.push(`Sitasi ${match[1]} (${year}) berada di bawah batas tahun jurnal ${input.minYear}.`);
+      }
     }
   }
 
   if (/\[BUTUH REFERENSI:[^\]]*\]/.test(cleanedText)) {
     warnings.push("Teks masih memuat penanda kebutuhan referensi. Tambahkan sumber nyata sebelum finalisasi.");
   }
-  if (/\[PERLU DATA LAPANGAN:[^\]]*\]/.test(cleanedText)) {
+  if (/\[(?:PERLU DATA LAPANGAN|MASUKKAN DATA HASIL OLAH)[^\]]*\]/i.test(cleanedText)) {
     warnings.push("Teks masih memuat penanda kebutuhan data lapangan. Lengkapi data sebelum finalisasi.");
   }
 

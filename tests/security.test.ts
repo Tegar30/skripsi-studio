@@ -1,0 +1,39 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { encryptApiKey, decryptApiKey } from "../src/lib/crypto-key";
+import { assertSafeExternalUrl, safeRedirectPath } from "../src/lib/server-validation";
+
+const TEST_SECRET = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+test("encryptApiKey and decryptApiKey round-trip with AES-256-GCM", () => {
+  const plain = "AIzaSyExampleSecretKey12345";
+  const encrypted = encryptApiKey(plain, TEST_SECRET);
+  assert.ok(encrypted.startsWith("enc:v1:"));
+  assert.notEqual(encrypted, plain);
+  assert.equal(decryptApiKey(encrypted, TEST_SECRET), plain);
+});
+
+test("decryptApiKey preserves legacy plaintext keys and rejects tampered ciphertext", () => {
+  assert.equal(decryptApiKey("sk-legacy-plaintext", TEST_SECRET), "sk-legacy-plaintext");
+  assert.equal(encryptApiKey("", TEST_SECRET), "");
+  assert.throws(() => decryptApiKey("enc:v1:invalid:tag:cipher", TEST_SECRET));
+});
+
+test("assertSafeExternalUrl allows https public URLs and blocks SSRF targets", () => {
+  assert.equal(assertSafeExternalUrl("https://api.openai.com/v1"), "https://api.openai.com/v1");
+  assert.throws(() => assertSafeExternalUrl("http://api.openai.com/v1"));
+  assert.throws(() => assertSafeExternalUrl("http://169.254.169.254/latest/meta-data"));
+  assert.throws(() => assertSafeExternalUrl("https://localhost:3000/v1"));
+  assert.throws(() => assertSafeExternalUrl("https://127.0.0.1/v1"));
+  assert.throws(() => assertSafeExternalUrl("https://10.0.0.1/v1"));
+  assert.throws(() => assertSafeExternalUrl("https://192.168.1.1/v1"));
+  assert.throws(() => assertSafeExternalUrl("https://[::1]/v1"));
+});
+
+test("safeRedirectPath allows internal paths and blocks open redirects", () => {
+  assert.equal(safeRedirectPath("/dashboard/proyek"), "/dashboard/proyek");
+  assert.equal(safeRedirectPath("//evil.com"), "/dashboard");
+  assert.equal(safeRedirectPath("/\\evil.com"), "/dashboard");
+  assert.equal(safeRedirectPath("https://evil.com/phish"), "/dashboard");
+  assert.equal(safeRedirectPath(null), "/dashboard");
+});

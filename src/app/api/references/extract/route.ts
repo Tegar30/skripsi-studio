@@ -1,6 +1,23 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import * as mammoth from "mammoth";
 import { PDFParse } from "pdf-parse";
+import { getRouteAuth } from "@/lib/supabase";
+
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+function isPdfBuffer(buf: Buffer): boolean {
+  return buf.length >= 5 && buf.subarray(0, 5).toString("ascii") === "%PDF-";
+}
+
+function isZipBuffer(buf: Buffer): boolean {
+  return (
+    buf.length >= 4 &&
+    buf[0] === 0x50 &&
+    buf[1] === 0x4b &&
+    buf[2] === 0x03 &&
+    buf[3] === 0x04
+  );
+}
 
 function guessMetadata(text: string, fileName: string) {
   const head = text.slice(0, 12_000);
@@ -46,8 +63,13 @@ function guessMetadata(text: string, fileName: string) {
   };
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
+    const { user } = await getRouteAuth(request);
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
 
@@ -58,14 +80,32 @@ export async function POST(request: Request) {
       );
     }
 
+    if (file.size > MAX_UPLOAD_BYTES) {
+      return NextResponse.json(
+        { error: "Ukuran file melebihi batas maksimum 10 MB." },
+        { status: 413 }
+      );
+    }
+
     const buffer = Buffer.from(await file.arrayBuffer());
     const fileType = file.type;
     const fileName = file.name;
 
     if (fileType === "application/pdf" || fileName.toLowerCase().endsWith(".pdf")) {
+      if (!isPdfBuffer(buffer)) {
+        return NextResponse.json(
+          { error: "Isi file tidak sesuai format PDF yang valid." },
+          { status: 400 }
+        );
+      }
+
       const parser = new PDFParse({ data: new Uint8Array(buffer) });
-      const textResult = await parser.getText();
-      await parser.destroy();
+      let textResult;
+      try {
+        textResult = await parser.getText();
+      } finally {
+        await parser.destroy().catch(() => {});
+      }
 
       const extracted = textResult.text || "";
       const pageCount = textResult.total || 0;
@@ -92,6 +132,12 @@ export async function POST(request: Request) {
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
       fileName.toLowerCase().endsWith(".docx")
     ) {
+      if (!isZipBuffer(buffer)) {
+        return NextResponse.json(
+          { error: "Isi file tidak sesuai format DOCX yang valid." },
+          { status: 400 }
+        );
+      }
       const result = await mammoth.extractRawText({ buffer });
 
       if (!result.value.trim()) {

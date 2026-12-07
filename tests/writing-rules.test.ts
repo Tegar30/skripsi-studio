@@ -17,7 +17,8 @@ test("structured list exception only appears when enabled", () => {
   assert.ok(structured.includes("A., B., C."));
 });
 
-test("sanitize replaces em dash and en dash with comma", () => {
+test("sanitize replaces em dash and en dash with comma while preserving numeric ranges", () => {
   assert.equal(sanitizeParagraphOutput("data — hasil"), "data, hasil");
   assert.equal(sanitizeParagraphOutput("data – hasil"), "data, hasil");
+  assert.equal(sanitizeParagraphOutput("tahun 2020–2024 dan 10–20%"), "tahun 2020-2024 dan 10-20%");
 });

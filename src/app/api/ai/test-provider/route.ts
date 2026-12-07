@@ -1,27 +1,61 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getRouteAuth } from "@/lib/supabase";
-import { cleanText } from "@/lib/server-validation";
+import {
+  assertSafeExternalUrl,
+  cleanText,
+  isUuid,
+  parseJsonObject,
+} from "@/lib/server-validation";
+import { decryptApiKey } from "@/lib/crypto-key";
+import { normalizeGeminiModel } from "@/lib/ai-client";
 import type { ProviderType } from "@/lib/account";
 import { isProviderType } from "@/lib/account";
 
 export async function POST(request: NextRequest) {
   try {
-    const { user } = await getRouteAuth(request);
+    const { supabase, user } = await getRouteAuth(request);
     if (!user) {
       return NextResponse.json({ error: "Sesi login tidak ditemukan" }, { status: 401 });
     }
 
-    const body = await request.json();
-    const providerType = body?.providerType;
-    const baseUrl = cleanText(body?.baseUrl, 500);
-    const apiKey = cleanText(body?.apiKey, 500);
-    const model = cleanText(body?.model, 200);
+    const body = await parseJsonObject(request);
+    if (!body) {
+      return NextResponse.json({ error: "Body JSON tidak valid" }, { status: 400 });
+    }
+
+    const providerId = body.providerId;
+    const providerType = body.providerType;
+    let baseUrl = cleanText(body.baseUrl, 500);
+    let apiKey = cleanText(body.apiKey, 500);
+    const model = cleanText(body.model, 200);
 
     if (!isProviderType(providerType)) {
       return NextResponse.json(
         { error: "Jenis penyedia wajib valid (gemini atau openai_compatible)" },
         { status: 400 }
       );
+    }
+
+    if (!apiKey && isUuid(providerId)) {
+      const { data: saved } = await supabase
+        .from("user_api_providers")
+        .select("api_key, base_url")
+        .eq("id", providerId)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (saved?.api_key) {
+        try {
+          apiKey = decryptApiKey(saved.api_key).trim();
+        } catch {
+          return NextResponse.json(
+            { error: "Kunci API tersimpan tidak dapat didekripsi. Silakan simpan ulang kunci API." },
+            { status: 400 }
+          );
+        }
+      }
+      if (!baseUrl && saved?.base_url) {
+        baseUrl = saved.base_url;
+      }
     }
 
     if (!apiKey) {
@@ -42,23 +76,23 @@ export async function POST(request: NextRequest) {
     const type = providerType as ProviderType;
 
     if (type === "gemini") {
+      const normalizedModel = normalizeGeminiModel(model);
       const { GoogleGenAI } = await import("@google/genai");
       const client = new GoogleGenAI({ apiKey });
       const response = await client.models.generateContent({
-        model,
+        model: normalizedModel,
         contents: testPrompt,
       });
       const text = response.text || "";
       return NextResponse.json({
         ok: true,
-        model,
-        usedModel: model,
+        model: normalizedModel,
+        usedModel: normalizedModel,
         provider: type,
         response: text.slice(0, 200),
       });
     }
 
-    // openai_compatible
     if (!baseUrl) {
       return NextResponse.json(
         { error: "Base URL wajib diisi untuk penyedia OpenAI-compatible." },
@@ -66,11 +100,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const cleanBase = baseUrl.replace(/\/+$/, "");
-    const url = `${cleanBase}/chat/completions`;
+    let safeBase: string;
+    try {
+      safeBase = assertSafeExternalUrl(baseUrl);
+    } catch (e) {
+      return NextResponse.json({ error: (e as Error).message }, { status: 400 });
+    }
 
+    const url = `${safeBase}/chat/completions`;
     const response = await fetch(url, {
       method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(15_000),
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
@@ -84,9 +125,8 @@ export async function POST(request: NextRequest) {
     });
 
     if (!response.ok) {
-      const errText = await response.text().catch(() => response.statusText);
       return NextResponse.json(
-        { error: `HTTP ${response.status}: ${errText.slice(0, 300)}` },
+        { error: `Gagal terhubung ke penyedia AI (HTTP ${response.status}). Periksa Base URL, kunci API, dan nama model.` },
         { status: 502 }
       );
     }
@@ -104,8 +144,10 @@ export async function POST(request: NextRequest) {
       response: text.slice(0, 200),
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Gagal menguji koneksi";
     console.error("Test provider error:", error);
-    return NextResponse.json({ error: message }, { status: 502 });
+    return NextResponse.json(
+      { error: "Gagal menguji koneksi penyedia AI." },
+      { status: 502 }
+    );
   }
 }

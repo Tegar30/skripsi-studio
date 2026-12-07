@@ -14,6 +14,11 @@ import {
 } from "@/lib/account";
 
 type TabKey = "profil" | "api" | "preferensi" | "keamanan";
+type UiProvider = Omit<ApiProvider, "api_key"> & {
+  api_key?: string;
+  api_key_masked?: string;
+  has_api_key?: boolean;
+};
 
 const TABS: { id: TabKey; label: string; icon: typeof User }[] = [
   { id: "profil", label: "Profil Akademik", icon: User },
@@ -34,10 +39,10 @@ export default function SettingsPage() {
   const supabase = createClient();
 
   const [profile, setProfile] = useState<AccountSettings>({
-    full_name: "", nim: "", university_name: "", faculty: "", major: "", citation_style: "APA 7",
+    full_name: "", nim: "", university_name: "", faculty: "", major: "", citation_style: "APA 7th",
   });
 
-  const [providers, setProviders] = useState<ApiProvider[]>([]);
+  const [providers, setProviders] = useState<UiProvider[]>([]);
   const [geminiKey, setGeminiKey] = useState("");
   const [showGeminiKey, setShowGeminiKey] = useState(false);
   const [savingGeminiKey, setSavingGeminiKey] = useState(false);
@@ -82,10 +87,11 @@ export default function SettingsPage() {
         }
         if (pRes.ok) {
           const pData = await pRes.json();
-          const list: ApiProvider[] = pData.providers || [];
+          const list: UiProvider[] = (pData.providers || []).map((p: UiProvider) => ({
+            ...p,
+            api_key: "",
+          }));
           setProviders(list);
-          const gem = list.find((p) => p.provider_type === "gemini");
-          if (gem?.api_key) setGeminiKey(gem.api_key);
         }
       } finally {
         if (!redirected) setLoading(false);
@@ -136,7 +142,14 @@ export default function SettingsPage() {
         if (res.status === 401) { redirectToLogin(); return; }
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || "Gagal menyimpan Gemini API Key.");
-        setProviders((prev) => prev.map((p) => (p.id === existing.id ? { ...p, api_key: trimmed, is_active: true } : p)));
+        setProviders((prev) =>
+          prev.map((p) =>
+            p.id === existing.id
+              ? { ...(data.provider ?? p), api_key: "", is_active: true, has_api_key: true }
+              : p
+          )
+        );
+        setGeminiKey("");
       } else {
         const preset = PROVIDER_PRESETS.find((p) => p.id === "google_gemini") ?? PROVIDER_PRESETS[0];
         const res = await authFetch("/api/account/providers", {
@@ -153,7 +166,8 @@ export default function SettingsPage() {
         if (res.status === 401) { redirectToLogin(); return; }
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Gagal menyimpan Gemini API Key.");
-        setProviders((prev) => [data.provider, ...prev]);
+        setProviders((prev) => [{ ...data.provider, api_key: "" }, ...prev]);
+        setGeminiKey("");
       }
       flash("success", "Gemini API Key berhasil disimpan.");
     } catch (e) {
@@ -192,8 +206,12 @@ export default function SettingsPage() {
     }
   };
 
-  const updateProvider = async (id: string, patch: Partial<ApiProvider>) => {
+  const patchLocalProvider = (id: string, patch: Partial<UiProvider>) => {
     setProviders((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+  };
+
+  const updateProvider = async (id: string, patch: Partial<UiProvider>) => {
+    patchLocalProvider(id, patch);
     try {
       const res = await authFetch("/api/account/providers", {
         method: "PATCH",
@@ -201,9 +219,15 @@ export default function SettingsPage() {
         body: JSON.stringify({ id, ...patch }),
       });
       if (res.status === 401) { redirectToLogin(); return; }
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
         flash("error", data.error || "Gagal memperbarui penyedia.");
+        return;
+      }
+      if (data.provider) {
+        setProviders((prev) =>
+          prev.map((p) => (p.id === id ? { ...data.provider, api_key: "" } : p))
+        );
       }
     } catch {
       flash("error", "Gagal memperbarui penyedia.");
@@ -241,16 +265,17 @@ export default function SettingsPage() {
     }
   };
 
-  const testProvider = async (p: ApiProvider) => {
+  const testProvider = async (p: UiProvider) => {
     setTesting(p.id);
     try {
       const res = await authFetch("/api/ai/test-provider", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          providerId: p.id,
           providerType: p.provider_type,
           baseUrl: p.base_url || undefined,
-          apiKey: p.api_key,
+          apiKey: p.api_key?.trim() || undefined,
           model: p.models.find((m) => m.enabled)?.id || p.models[0]?.id,
         }),
       });
@@ -490,13 +515,15 @@ export default function SettingsPage() {
                               autoComplete="off"
                               spellCheck={false}
                               className={`${inputCls} pr-11`}
-                              value={p.api_key}
+                              value={p.api_key ?? ""}
                               onChange={(e) => {
-                                const val = e.target.value;
-                                updateProvider(p.id, { api_key: val });
-                                if (p.provider_type === "gemini") setGeminiKey(val);
+                                patchLocalProvider(p.id, { api_key: e.target.value });
                               }}
-                              placeholder="Masukkan kunci API…"
+                              onBlur={(e) => {
+                                const val = e.target.value.trim();
+                                if (val) updateProvider(p.id, { api_key: val });
+                              }}
+                              placeholder={p.has_api_key ? "Isi untuk mengganti kunci tersimpan…" : "Masukkan kunci API…"}
                             />
                             <button
                               type="button"
@@ -508,7 +535,7 @@ export default function SettingsPage() {
                             </button>
                           </div>
                           <p className="mt-1 text-xs text-muted">
-                            {p.api_key ? `Tersimpan: ${p.api_key.slice(0, 4)}…${p.api_key.slice(-4)}` : "Belum ada kunci"}
+                            {p.has_api_key ? `Tersimpan: ${p.api_key_masked || "••••••••"}` : "Belum ada kunci"}
                           </p>
                         </div>
                         <div>
@@ -521,7 +548,8 @@ export default function SettingsPage() {
                             spellCheck={false}
                             className={inputCls}
                             value={p.base_url || ""}
-                            onChange={(e) => updateProvider(p.id, { base_url: e.target.value })}
+                            onChange={(e) => patchLocalProvider(p.id, { base_url: e.target.value })}
+                            onBlur={(e) => updateProvider(p.id, { base_url: e.target.value.trim() || null })}
                             placeholder={p.provider_type === "gemini" ? "Kosongkan untuk default Google" : "https://api.example.com/v1"}
                           />
                         </div>
@@ -536,6 +564,15 @@ export default function SettingsPage() {
                           className={`${inputCls} min-h-[88px] py-2.5 font-mono text-xs leading-6`}
                           value={p.models.map((m) => `${m.id}${m.enabled ? "" : " #off"}`).join("\n")}
                           onChange={(e) => {
+                            const lines = e.target.value.split("\n").map((l) => l.trim()).filter(Boolean);
+                            const models: ProviderModel[] = lines.map((line) => {
+                              const off = line.endsWith("#off");
+                              const id = off ? line.replace(/\s*#off$/, "").trim() : line;
+                              return { id, enabled: !off };
+                            });
+                            patchLocalProvider(p.id, { models });
+                          }}
+                          onBlur={(e) => {
                             const lines = e.target.value.split("\n").map((l) => l.trim()).filter(Boolean);
                             const models: ProviderModel[] = lines.map((line) => {
                               const off = line.endsWith("#off");

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getRouteAuth } from "@/lib/supabase";
-import { cleanText, isUuid, jsonError } from "@/lib/server-validation";
+import { cleanText, isUuid, jsonError, parseJsonObject } from "@/lib/server-validation";
 
 export async function GET(request: NextRequest) {
   try {
@@ -9,7 +9,8 @@ export async function GET(request: NextRequest) {
     const { data, error } = await supabase
       .from("writing_guidelines")
       .select("id, user_id, campus_name, is_public_template, typography, page_setup, numbering_rules, chapter_templates, metadata, created_at")
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .limit(100);
 
     if (error) throw error;
     return NextResponse.json({ guidelines: data ?? [] });
@@ -26,14 +27,10 @@ export async function POST(request: NextRequest) {
       return jsonError("Sesi login tidak ditemukan", 401);
     }
 
-    const body = (await request.json()) as {
-      extractedText?: string;
-      filename?: string;
-      campusName?: string;
-      extractedTextValue?: string;
-    };
+    const body = await parseJsonObject(request);
+    if (!body) return jsonError("Body JSON tidak valid", 400);
     const extractedText = cleanText(body.extractedTextValue ?? body.extractedText, 1_500_000);
-    const filename = body.filename;
+    const filename = typeof body.filename === "string" ? body.filename : undefined;
 
     if (!extractedText) {
       return jsonError("Teks kosong", 400);
@@ -68,6 +65,7 @@ export async function POST(request: NextRequest) {
         page_setup: { paper_size: "A4", margin_top: 4, margin_bottom: 3, margin_left: 4, margin_right: 3, first_line_indent: 1.25 },
         numbering_rules: {},
         chapter_templates: {},
+        extracted_text: extractedText,
         metadata: {
           title,
           year,
@@ -91,7 +89,8 @@ export async function PATCH(request: NextRequest) {
     const { supabase, user } = await getRouteAuth(request);
     if (!user) return jsonError("Sesi login tidak ditemukan", 401);
 
-    const body = (await request.json()) as Record<string, unknown>;
+    const body = await parseJsonObject(request);
+    if (!body) return jsonError("Body JSON tidak valid", 400);
     const id = cleanText(body.id, 100);
     if (!isUuid(id)) return jsonError("id pedoman tidak valid", 400);
 

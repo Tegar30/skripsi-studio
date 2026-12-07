@@ -284,7 +284,7 @@ function LoginForm() {
               className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md border border-line bg-canvas px-4 text-[0.9375rem] font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-50"
             >
               {guestLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
-              {guestLoading ? "Memproses…" : "Masuk sebagai Tamu / Admin"}
+              {guestLoading ? "Memproses…" : "Masuk sebagai Tamu"}
             </button>
           </form>
 

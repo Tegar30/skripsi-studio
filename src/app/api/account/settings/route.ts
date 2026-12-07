@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getRouteAuth } from "@/lib/supabase";
-import { cleanText } from "@/lib/server-validation";
+import { cleanText, jsonError, parseJsonObject } from "@/lib/server-validation";
 import type { AccountSettings } from "@/lib/account";
 import { parseAccountSettings } from "@/lib/account";
 
@@ -33,7 +33,15 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: "Sesi login tidak ditemukan" }, { status: 401 });
     }
 
-    const body = await request.json();
+    const body = await parseJsonObject(request);
+    if (!body) return jsonError("Body JSON tidak valid", 400);
+
+    if (
+      (body.layout_preferences !== undefined && JSON.stringify(body.layout_preferences).length > 64_000) ||
+      (body.writing_style_prompts !== undefined && JSON.stringify(body.writing_style_prompts).length > 64_000)
+    ) {
+      return jsonError("Ukuran preferensi melebihi batas (64 KB)", 400);
+    }
 
     // Load existing to allow partial updates (e.g. only citation_style)
     const { data: existing } = await supabase

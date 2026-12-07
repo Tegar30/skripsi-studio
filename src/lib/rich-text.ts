@@ -15,10 +15,10 @@ export type AcademicAlign = "left" | "center" | "right" | "justify";
 export const LIST_MARKERS = ["A.", "a.", "1.", "•", "-"] as const;
 
 const ALIGN_MARKER = /^\[AL:(left|center|right|justify)\]\s?/;
-const CAPTION_LINE = /^(Tabel|Gambar)\s+\S+/i;
+export const CAPTION_LINE = /^(Tabel|Gambar)\s+[IVX0-9]+[.\-]?[0-9]*/i;
 const TABLE_ROW = /^\|.*\|$/;
 
-function escapeHtml(text: string): string {
+export function escapeHtml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
@@ -131,7 +131,12 @@ function textAlignOf(el: HTMLElement): AcademicAlign | null {
 
 function tableToText(el: HTMLElement): string {
   const rows = Array.from(el.querySelectorAll("tr")).map((row) =>
-    Array.from(row.querySelectorAll("th,td")).map((cell) => inlineToText(cell).trim())
+    Array.from(row.querySelectorAll("th,td")).map((cell) =>
+      inlineToText(cell)
+        .replace(/\r?\n/g, " ")
+        .replace(/\|/g, "\\|")
+        .trim()
+    )
   );
   if (rows.length === 0) return "";
   const width = Math.max(...rows.map((row) => row.length));
@@ -168,11 +173,34 @@ function blockToText(el: HTMLElement): string {
   return align ? `[AL:${align}] ${inner}` : inner;
 }
 
+function collectBlocks(node: Node, out: string[]): void {
+  if (!isElement(node)) {
+    const text = inlineToText(node).trim();
+    if (text) out.push(text);
+    return;
+  }
+  const tag = node.tagName.toLowerCase();
+  if (tag === "div") {
+    const hasBlockChild = Array.from(node.childNodes).some(
+      (child) =>
+        isElement(child) &&
+        ["div", "p", "h1", "h2", "h3", "h4", "ul", "ol", "table"].includes(child.tagName.toLowerCase())
+    );
+    if (hasBlockChild) {
+      for (const child of Array.from(node.childNodes)) collectBlocks(child, out);
+      return;
+    }
+  }
+  const block = blockToText(node);
+  if (block) out.push(block);
+}
+
 /** DOM contentEditable -> teks akademik. */
 export function domToAcademicText(root: HTMLElement): string {
-  const blocks = Array.from(root.childNodes)
-    .map((node) => (isElement(node) ? blockToText(node) : inlineToText(node).trim()))
-    .filter(Boolean);
+  const blocks: string[] = [];
+  for (const node of Array.from(root.childNodes)) {
+    collectBlocks(node, blocks);
+  }
   return blocks.join("\n\n");
 }
 

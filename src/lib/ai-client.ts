@@ -2,33 +2,21 @@ import { GoogleGenAI } from "@google/genai";
 import { type SupabaseClient } from "@supabase/supabase-js";
 import { METHOD_PROFILES, normalizeMethodId, getMethodProfile, type MethodId } from "./academic/methods";
 import { ProviderModel, ProviderType, parseProviderModels } from "./account";
-export const AI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+import { decryptApiKey } from "./crypto-key";
+import { assertSafeExternalUrl } from "./server-validation";
+
 export const DEFAULT_GEMINI_MODELS = [
   "gemini-3.5-flash-lite",
   "gemini-3.5-flash",
   "gemini-3-flash",
 ];
 
-function normalizeGeminiModel(model: string): string {
+export function normalizeGeminiModel(model: string): string {
   const trimmed = model.trim();
   if (trimmed === "gemini-2.5-flash-lite" || trimmed === "models/gemini-2.5-flash-lite") {
     return "gemini-3.5-flash-lite";
   }
   return trimmed;
-}
-
-let fallbackClient: GoogleGenAI | null = null;
-
-export function isAiConfigured(): boolean {
-  return Boolean(process.env.GEMINI_API_KEY);
-}
-
-export function getAiClient(): GoogleGenAI {
-  if (!process.env.GEMINI_API_KEY) {
-    throw new Error("GEMINI_API_KEY belum dikonfigurasi");
-  }
-  fallbackClient ??= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-  return fallbackClient;
 }
 
 export interface GroundingSource {
@@ -80,6 +68,8 @@ export async function getUserProviders(
   }));
 }
 
+const AI_TIMEOUT_MS = 60_000;
+
 async function executeGeminiCall(
   apiKey: string,
   model: string,
@@ -88,23 +78,33 @@ async function executeGeminiCall(
   useGoogleSearch?: boolean
 ): Promise<{ text: string; groundingSources: GroundingSource[] }> {
   const client = new GoogleGenAI({ apiKey });
-  const contents = systemInstruction ? `${systemInstruction}\n\n${prompt}` : prompt;
+  const baseConfig = {
+    ...(systemInstruction ? { systemInstruction } : {}),
+    abortSignal: AbortSignal.timeout(AI_TIMEOUT_MS),
+  };
   let response;
   try {
     response = await client.models.generateContent({
       model,
-      contents,
-      config: useGoogleSearch ? { tools: [{ googleSearch: {} }] } : undefined,
+      contents: prompt,
+      config: useGoogleSearch
+        ? { ...baseConfig, tools: [{ googleSearch: {} }] }
+        : baseConfig,
     });
   } catch (err) {
     if (!useGoogleSearch) throw err;
     const msg = err instanceof Error ? err.message : String(err);
-    if (msg.includes("401") || msg.includes("403") || msg.includes("404") || msg.includes("NOT_FOUND")) {
+    const isToolUnsupported = /tool|grounding|google_?search|not supported|unsupported/i.test(msg);
+    if (!isToolUnsupported) {
       throw err;
     }
     response = await client.models.generateContent({
       model,
-      contents,
+      contents: prompt,
+      config: {
+        ...(systemInstruction ? { systemInstruction } : {}),
+        abortSignal: AbortSignal.timeout(AI_TIMEOUT_MS),
+      },
     });
   }
 
@@ -129,8 +129,8 @@ async function executeOpenAiCompatibleCall(
   prompt: string,
   systemInstruction?: string
 ): Promise<string> {
-  const cleanBase = baseUrl.replace(/\/+$/, "");
-  const url = `${cleanBase}/chat/completions`;
+  const safeBase = assertSafeExternalUrl(baseUrl).toString().replace(/\/+$/, "");
+  const url = `${safeBase}/chat/completions`;
   const messages = [];
 
   if (systemInstruction) {
@@ -148,6 +148,8 @@ async function executeOpenAiCompatibleCall(
   const response = await fetch(url, {
     method: "POST",
     headers,
+    redirect: "error",
+    signal: AbortSignal.timeout(AI_TIMEOUT_MS),
     body: JSON.stringify({
       model,
       messages,
@@ -201,7 +203,13 @@ export async function runAiGeneration(options: {
 
   if (userProviders.length > 0) {
     for (const p of userProviders) {
-      if (!p.api_key?.trim()) continue;
+      let plainKey = "";
+      try {
+        plainKey = decryptApiKey(p.api_key || "").trim();
+      } catch {
+        continue;
+      }
+      if (!plainKey) continue;
       const enabledModels = p.models.filter((m) => m.enabled).map((m) => m.id);
       if (enabledModels.length === 0) continue;
       for (const mId of enabledModels) {
@@ -209,7 +217,7 @@ export async function runAiGeneration(options: {
           label: p.label,
           type: p.provider_type,
           baseUrl: p.base_url,
-          apiKey: p.api_key.trim(),
+          apiKey: plainKey,
           model: mId,
         });
       }

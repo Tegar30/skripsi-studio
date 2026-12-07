@@ -158,6 +158,9 @@ export function retrieveReferences(input: RetrieveReferencesInput): ReferenceCon
   }
 
   candidates.sort((a, b) => {
+    const aHasMatch = a.score > 0 ? 1 : 0;
+    const bHasMatch = b.score > 0 ? 1 : 0;
+    if (aHasMatch !== bHasMatch) return bHasMatch - aHasMatch;
     if (a.verified !== b.verified) return a.verified ? -1 : 1;
     return b.score - a.score;
   });

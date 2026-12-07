@@ -33,7 +33,7 @@ const PROSE_NOTE =
   "Tulis sebagai paragraf prosa akademik yang mengalir, tanpa daftar bertingkat.";
 
 const LIST_NOTE =
-  "Bila topiknya enumeratif, susun rincian bertingkat yang konsisten (A., B., C.; 1., 2., 3.; a., b., c.; bullet • atau strip -) dengan butir berupa frasa atau kalimat utuh.";
+  "Bila topiknya enumeratif, prioritaskan daftar bernomor angka (1., 2., 3.) atau bullet • / strip - dengan butir berupa frasa atau kalimat utuh.";
 
 export const SECTION_BLUEPRINTS: Record<Exclude<SectionKind, "umum">, SectionBlueprint> = {
   latar_belakang: {
@@ -214,7 +214,6 @@ const DEFAULT_BY_CHAPTER: Record<number, Exclude<SectionKind, "umum">> = {
   3: "metodologi",
   4: "hasil_pembahasan",
   5: "kesimpulan_saran",
-  6: "gambaran_umum",
 };
 
 function normalizeTitle(title: string): string {

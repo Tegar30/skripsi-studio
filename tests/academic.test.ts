@@ -141,6 +141,63 @@ test("prompt builder memberi format daftar untuk suggest_subchapters", () => {
   assert.ok(bundle.systemInstruction.includes("jangan menulis paragraf panjang"));
 });
 
+test("validator resolves [REF-N] according to active citation style and exempts books from minYear", () => {
+  const refs = [
+    {
+      citeKey: "[REF-1]",
+      title: "Metode Penelitian",
+      authors: ["Sugiyono"],
+      year: 2015,
+      sourceType: "book",
+      snippet: "Metode kuantitatif dan kualitatif.",
+      verified: true,
+    },
+  ];
+
+  const apa = validateOutput({
+    text: "Menurut [REF-1], metode kuantitatif cocok untuk uji hipotesis.",
+    usedReferences: refs,
+    minYear: 2021,
+    citationStyle: "APA 7th",
+    chapterNumber: 2,
+  });
+  assert.ok(apa.cleanedText.includes("(Sugiyono, 2015)"));
+  assert.equal(apa.stats.minYearViolations, 0);
+
+  const ieee = validateOutput({
+    text: "Menurut [REF-1], metode kuantitatif cocok.",
+    usedReferences: refs,
+    minYear: 2021,
+    citationStyle: "IEEE",
+    chapterNumber: 2,
+  });
+  assert.ok(ieee.cleanedText.includes("[1]"));
+});
+
+test("retriever prioritizes matching chunk score > 0 over unrelated verified chunk", () => {
+  const results = retrieveReferences({
+    references: [
+      {
+        id: "r1",
+        is_verified: true,
+        extracted_text: "Pembahasan tentang astronomi dan bintang jauh.",
+        metadata: { title: "Astronomi", authors: ["A"], year: 2024, sourceType: "journal" },
+      },
+      {
+        id: "r2",
+        is_verified: false,
+        extracted_text: "Analisis regresi kualitas layanan terhadap kepuasan pelanggan.",
+        metadata: { title: "Kualitas Layanan", authors: ["B"], year: 2024, sourceType: "journal" },
+      },
+    ],
+    chapterTitle: "BAB I",
+    subchapterTitle: "Latar Belakang",
+    prompt: "kualitas layanan kepuasan pelanggan",
+    minYear: 2020,
+  });
+  assert.equal(results[0]?.id, "r2");
+});
+
 function rulesToResolved(rules: ReturnType<typeof getChapterRules>) {
   return rules.map((rule) => ({
     id: rule.id,

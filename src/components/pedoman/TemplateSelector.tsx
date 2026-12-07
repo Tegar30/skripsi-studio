@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Check, AlertCircle, Loader2, Pencil, Trash2, Save } from "lucide-react";
+import Link from "next/link";
+import { Check, AlertCircle, Loader2, Pencil, Trash2, Save, ArrowRight } from "lucide-react";
 import { authFetch } from "@/lib/supabase";
 import Modal from "@/components/ui/Modal";
 import type { WritingGuideline } from "@/lib/types";
@@ -147,6 +148,7 @@ export function TemplateSelector({ refreshKey = 0 }: { refreshKey?: number }) {
       {notice && (
         <div
           role="status"
+          aria-live="polite"
           className={`flex items-center gap-2 rounded-md border px-4 py-3 text-sm ${
             notice.type === "success"
               ? "border-green-200 bg-green-50 text-green-800"
@@ -162,7 +164,7 @@ export function TemplateSelector({ refreshKey = 0 }: { refreshKey?: number }) {
         <h2 className="text-lg font-semibold text-ink mb-4">Pilih Template Pedoman</h2>
         <p className="text-sm text-muted mb-4">Pilih pedoman yang sudah diekstrak untuk digunakan di proyek baru.</p>
 
-        <div className="space-y-3 max-h-80 overflow-y-auto p-2 border border-line rounded-md bg-paper">
+        <div className="space-y-3 max-h-80 overflow-y-auto overscroll-contain p-2 border border-line rounded-md bg-paper">
           {templates.length === 0 ? (
             <p className="text-sm text-muted p-4 text-center">Belum ada template yang tersimpan. Unggah file di halaman Pedoman utama.</p>
           ) : (
@@ -208,6 +210,16 @@ export function TemplateSelector({ refreshKey = 0 }: { refreshKey?: number }) {
             ))
           )}
         </div>
+        {selectedId ? (
+          <div className="mt-4 flex justify-end">
+            <Link
+              href={`/dashboard/proyek-baru?guidelineId=${encodeURIComponent(selectedId)}`}
+              className="inline-flex min-h-10 items-center gap-2 rounded-md bg-ink px-4 text-sm font-semibold text-white hover:bg-accent"
+            >
+              Gunakan di Proyek Baru <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </div>
+        ) : null}
       </div>
 
       <Modal isOpen={draft !== null} onClose={() => setDraft(null)} title="Edit Pedoman">

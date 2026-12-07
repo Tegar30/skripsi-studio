@@ -3,6 +3,7 @@ import { runAiGeneration, getMethodProfile } from "@/lib/ai-client";
 import { getRouteAuth } from "@/lib/supabase";
 import { cleanText, isUuid } from "@/lib/server-validation";
 import { getChapterRules } from "@/lib/academic/chapter-rules";
+import { resolveRules } from "@/lib/academic/rule-resolver";
 import { buildPrompt } from "@/lib/academic/prompt-builder";
 import { retrieveReferences, type ReferenceContext, type ReferenceRecord } from "@/lib/academic/reference-retriever";
 import { validateOutput } from "@/lib/academic/output-validator";
@@ -168,7 +169,6 @@ export async function POST(request: NextRequest) {
     // Pencarian sumber internet terverifikasi untuk semua penyedia AI.
     // Dijalankan otomatis saat korpus referensi proyek kosong dan pengaturan
     // internetSearch tidak dimatikan.
-    let externalContext = "";
     const refSettings = (project?.ref_settings ?? {}) as Record<string, unknown>;
     const internetSearchOn = refSettings.internetSearch !== false;
     const refLanguage = typeof refSettings.language === "string" ? refSettings.language : "Indonesia";
@@ -234,11 +234,6 @@ export async function POST(request: NextRequest) {
             verified: true,
           }));
           selectedRefs = [...selectedRefs, ...internetRefs];
-          externalContext =
-            "\n\n=== REFERENSI INTERNET TERVERIFIKASI ===\n" +
-            internetRefs
-              .map((r) => `${r.citeKey} ${r.authors.join(", ")} (${r.year}). ${r.title}`)
-              .join("\n");
         }
       }
     }
@@ -249,14 +244,30 @@ export async function POST(request: NextRequest) {
       (project?.initial_data_text && project.initial_data_text.trim()) ||
       project?.initial_data_file_url
     );
-    const previousContext = project ? extractPreviousChapterContext(project, chapterNumber) : "";
+    const previousContext = project
+      ? extractPreviousChapterContext(project, chapterNumber).slice(0, 3000)
+      : "";
+    const citationStyle = project?.citation_style || "APA 7th";
 
-    const chapterRules = rulesToResolved(getChapterRules({
+    const resolvedRuleSet = resolveRules({
+      project: project || ({} as Project),
+      guideline: project?.guideline,
+      method: methodProfile.id,
       chapterNumber,
       subchapterTitle,
-      method: methodProfile,
       hasData,
-    }));
+      hasReferences: selectedRefs.length > 0,
+      authorInstruction: instruction || promptText,
+    });
+    const chapterRules = [
+      ...resolvedRuleSet.rules,
+      ...rulesToResolved(getChapterRules({
+        chapterNumber,
+        subchapterTitle,
+        method: methodProfile,
+        hasData,
+      })),
+    ];
 
     // --- Mode revisi paragraf/seleksi ---
     if (action === "revise_selection" || action === "revise_instruction") {
@@ -272,14 +283,22 @@ export async function POST(request: NextRequest) {
           supabase,
           userId: user.id,
           systemInstruction: buildParagraphSystemInstruction(
-            `${prefsInstruction}\n\nKamu merevisi potongan teks akademik. Kembalikan HANYA teks pengganti, tanpa pengantar dan tanpa penutup.`,
+            `${prefsInstruction}\n\nKamu merevisi HANYA potongan teks yang dipilih pengguna. Kembalikan HANYA teks pengganti untuk bagian terpilih tersebut, tanpa menulis ulang paragraf lain, tanpa pengantar, dan tanpa penutup.`,
             true
           ),
-          prompt: `${formatSectionBlueprint(blueprint)}${rulesBlock}\n\n=== TEKS DI SEKITAR ===\n${surroundingText}\n\n=== TEKS TERPILIH ===\n${selectedText}\n\n=== INSTRUKSI REVISI ===\n${instruction}${contextBlock}${refBlock}${externalContext}`,
+          prompt: `${formatSectionBlueprint(blueprint)}${rulesBlock}\n\n=== TEKS DI SEKITAR (KONTEKS SAJA, JANGAN DITULIS ULANG) ===\n${surroundingText}\n\n=== TEKS TERPILIH (REVISI BAGIAN INI SAJA) ===\n${selectedText}\n\n=== INSTRUKSI REVISI ===\n${instruction}${contextBlock}${refBlock}`,
+        });
+        const validated = validateOutput({
+          text: result.text,
+          usedReferences: selectedRefs,
+          minYear,
+          citationStyle,
+          chapterNumber,
         });
         return NextResponse.json({
-          text: sanitizeParagraphOutput(result.text),
-          warnings: [],
+          text: sanitizeParagraphOutput(validated.cleanedText),
+          warnings: validated.warnings,
+          stats: validated.stats,
           activeProvider: result.activeProvider,
           usedModel: result.usedModel,
         });
@@ -294,20 +313,28 @@ export async function POST(request: NextRequest) {
           `${prefsInstruction}\n\nKamu merevisi naskah akademik yang sudah bernomor paragraf. Kembalikan naskah utuh dengan penanda [P1], [P2], dan seterusnya. Pertahankan semua penanda dan isi paragraf yang tidak diminta berubah.`,
           true
         ),
-        prompt: `${formatSectionBlueprint(blueprint)}${rulesBlock}\n\n=== NASKAH BERNOMOR ===\n${numbered}\n\n=== INSTRUKSI REVISI ===\n${instruction}${contextBlock}${refBlock}${externalContext}`,
+        prompt: `${formatSectionBlueprint(blueprint)}${rulesBlock}\n\n=== NASKAH BERNOMOR ===\n${numbered}\n\n=== INSTRUKSI REVISI ===\n${instruction}${contextBlock}${refBlock}`,
       });
 
       const revised = stripParagraphMarkers(result.text);
-      const warnings: string[] = [];
-      const secondCount = countParagraphs(revised);
+      const validated = validateOutput({
+        text: revised,
+        usedReferences: selectedRefs,
+        minYear,
+        citationStyle,
+        chapterNumber,
+      });
+      const warnings = [...validated.warnings];
+      const secondCount = countParagraphs(validated.cleanedText);
       if (secondCount !== firstCount) {
         warnings.push(
           `Jumlah paragraf berubah dari ${firstCount} menjadi ${secondCount}. Perubahan dipertahankan; gunakan "Batalkan Perubahan AI Terakhir" bila tidak diinginkan.`
         );
       }
       return NextResponse.json({
-        text: sanitizeParagraphOutput(revised),
+        text: sanitizeParagraphOutput(validated.cleanedText),
         warnings,
+        stats: validated.stats,
         activeProvider: result.activeProvider,
         usedModel: result.usedModel,
       });
@@ -339,8 +366,9 @@ export async function POST(request: NextRequest) {
       const blueprint = getSectionBlueprint(subchapterTitle, chapterNumber);
       const dataBlock = hasData
         ? `Data awal proyek: ${(project?.data_awal || project?.initial_data_text || "").slice(0, 4000) || "(terlampir sebagai berkas)"}`
-        : "Data lapangan belum tersedia. Untuk hasil analisis Bab IV/V gunakan penanda [MASUKKAN DATA HASIL OLAH DI SINI].";
-      const contextBlock = previousContext ? `\n\n=== KONTEKS BAB SEBELUMNYA ===\n${previousContext}` : "";
+        : chapterNumber <= 3
+          ? "Belum ada data lapangan pribadi. Gunakan referensi terverifikasi dan data sekunder; dilarang menyelipkan penanda [PERLU DATA LAPANGAN: ...] atau mengarang angka."
+          : "Belum ada data lapangan pribadi. Jangan mengarang angka atau temuan fiktif; sajikan kerangka analisis yang terstruktur.";
 
       const bundle = buildPrompt({
         project: project || ({} as Project),
@@ -354,7 +382,6 @@ export async function POST(request: NextRequest) {
           refSettingsBlock,
           dataBlock,
           previousContext ? `Konteks antarbab:\n${previousContext}` : "",
-          externalContext,
         ].filter(Boolean).join("\n\n"),
         action: "generate_content",
         method: methodProfile,
@@ -377,7 +404,7 @@ export async function POST(request: NextRequest) {
           true,
           { allowStructuredLists: blueprint.allowStructuredLists }
         ),
-        prompt: `${bundle.userPrompt}${contextBlock}`,
+        prompt: bundle.userPrompt,
         useGoogleSearch: useGrounding,
       });
 
@@ -419,6 +446,8 @@ export async function POST(request: NextRequest) {
         text: result.text,
         usedReferences: selectedRefs,
         minYear,
+        citationStyle,
+        chapterNumber,
       });
 
       return NextResponse.json({
@@ -436,7 +465,7 @@ export async function POST(request: NextRequest) {
       chapterNumber,
       chapterTitle,
       subchapterTitle,
-      prompt: promptText + externalContext,
+      prompt: promptText,
       action: "generate_content",
       method: methodProfile,
       hasData,
@@ -447,7 +476,10 @@ export async function POST(request: NextRequest) {
     const result = await runAiGeneration({
       supabase,
       userId: user.id,
-      systemInstruction: `${prefsInstruction}\n\n${bundle.systemInstruction}`,
+      systemInstruction: buildParagraphSystemInstruction(
+        `${prefsInstruction}\n\n${bundle.systemInstruction}`,
+        true
+      ),
       prompt: bundle.userPrompt,
     });
 
@@ -455,10 +487,12 @@ export async function POST(request: NextRequest) {
       text: result.text,
       usedReferences: selectedRefs,
       minYear,
+      citationStyle,
+      chapterNumber,
     });
 
     return NextResponse.json({
-      text: validated.cleanedText,
+      text: sanitizeParagraphOutput(validated.cleanedText),
       warnings: validated.warnings,
       stats: validated.stats,
       activeProvider: result.activeProvider,

@@ -1,5 +1,6 @@
 import { createBrowserClient, createServerClient } from "@supabase/ssr";
 import { type NextRequest, type NextResponse } from "next/server";
+import { safeRedirectPath } from "./server-validation";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -65,7 +66,7 @@ export async function signUp(
   redirectPath = "/dashboard"
 ) {
   const supabase = createBrowserClient(supabaseUrl, supabaseAnonKey);
-  const safePath = redirectPath.startsWith("/") && !redirectPath.startsWith("//") ? redirectPath : "/dashboard";
+  const safePath = safeRedirectPath(redirectPath, "/dashboard");
   const emailRedirectTo =
     typeof window !== "undefined"
       ? `${window.location.origin}/auth/callback?redirect=${encodeURIComponent(safePath)}`
@@ -101,7 +102,7 @@ export async function signUp(
 
 export async function signInWithGoogle(redirectPath = "/dashboard") {
   const supabase = createBrowserClient(supabaseUrl, supabaseAnonKey);
-  const safePath = redirectPath.startsWith("/") && !redirectPath.startsWith("//") ? redirectPath : "/dashboard";
+  const safePath = safeRedirectPath(redirectPath, "/dashboard");
   const redirectTo =
     typeof window !== "undefined"
       ? `${window.location.origin}/auth/callback?redirect=${encodeURIComponent(safePath)}`

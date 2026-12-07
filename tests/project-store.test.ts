@@ -1,0 +1,101 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  getDefaultChapters,
+  normalizeChapterTitle,
+  renumberChapterSubchapters,
+  extractSubchapterContent,
+  mergeChapterContent,
+  extractPreviousChapterContext,
+  toRomanNumeral,
+} from "@/lib/project-store";
+import type { Chapter, Project } from "@/lib/types";
+
+test("getDefaultChapters returns standard Bab I-V", () => {
+  const chapters = getDefaultChapters();
+  assert.equal(chapters.length, 5);
+  assert.ok(chapters.every((c) => c.chapter_number >= 1 && c.chapter_number <= 5));
+});
+
+test("normalizeChapterTitle strips repeated BAB prefixes", () => {
+  assert.equal(normalizeChapterTitle("BAB I: BAB 1 - PENDAHULUAN"), "PENDAHULUAN");
+  assert.equal(normalizeChapterTitle("Bab IV. Hasil dan Pembahasan"), "Hasil dan Pembahasan");
+});
+
+test("renumberChapterSubchapters renumbers nested hierarchy and produces idMap", () => {
+  const chapter: Chapter = {
+    id: "bab1",
+    chapter_number: 1,
+    title: "PENDAHULUAN",
+    content: "",
+    is_locked: false,
+    subchapters: [
+      { id: "old-a", title: "Latar Belakang", order: 1 },
+      { id: "old-b", title: "Konteks", parent_id: "old-a", level: 3, order: 1 },
+      { id: "old-c", title: "Rumusan Masalah", order: 2 },
+    ],
+  };
+
+  const { chapter: next, idMap } = renumberChapterSubchapters(chapter);
+  assert.deepEqual(
+    next.subchapters.map((s) => s.id),
+    ["1.1", "1.1.1", "1.2"]
+  );
+  assert.equal(next.subchapters[1].parent_id, "1.1");
+  assert.equal(idMap["old-a"], "1.1");
+  assert.equal(idMap["old-b"], "1.1.1");
+  assert.equal(idMap["old-c"], "1.2");
+});
+
+test("mergeChapterContent and extractSubchapterContent round-trip subchapter text", () => {
+  const chapter: Chapter = {
+    id: "bab1",
+    chapter_number: 1,
+    title: "PENDAHULUAN",
+    content: "",
+    is_locked: false,
+    subchapters: [
+      { id: "1.1", title: "Latar Belakang", order: 1 },
+      { id: "1.2", title: "Rumusan Masalah", order: 2 },
+    ],
+  };
+
+  const merged = mergeChapterContent(chapter, "1.1", "Paragraf latar belakang.", {
+    "1.2": "Bagaimana pengaruh X terhadap Y?",
+  });
+  const updated = { ...chapter, content: merged };
+
+  assert.equal(extractSubchapterContent(updated, "1.1"), "Paragraf latar belakang.");
+  assert.equal(extractSubchapterContent(updated, "1.2"), "Bagaimana pengaruh X terhadap Y?");
+});
+
+test("extractPreviousChapterContext pulls prior chapter sections only", () => {
+  const project = {
+    id: "p1",
+    title: "Uji",
+    chapters: [
+      {
+        id: "bab1",
+        chapter_number: 1,
+        title: "PENDAHULUAN",
+        is_locked: false,
+        subchapters: [{ id: "1.1", title: "Rumusan Masalah" }],
+        content: "## 1.1 Rumusan Masalah\nApakah ada pengaruh signifikan?",
+      },
+      {
+        id: "bab2",
+        chapter_number: 2,
+        title: "TINJAUAN PUSTAKA",
+        is_locked: false,
+        subchapters: [{ id: "2.1", title: "Teori" }],
+        content: "## 2.1 Teori\nIsi bab 2.",
+      },
+    ],
+  } as Project;
+
+  const ctx = extractPreviousChapterContext(project, 2);
+  assert.match(ctx, /Rumusan masalah/i);
+  assert.match(ctx, /pengaruh signifikan/i);
+  assert.doesNotMatch(ctx, /Isi bab 2/);
+  assert.equal(toRomanNumeral(6), "VI");
+});

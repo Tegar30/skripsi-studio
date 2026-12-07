@@ -33,6 +33,18 @@ export interface SourceSearchResult {
 
 const OPENALEX_API = "https://api.openalex.org/works";
 const CROSSREF_API = "https://api.crossref.org/works";
+const SOURCE_SEARCH_TIMEOUT_MS = 15_000;
+
+export function normalizeDoi(raw?: string | null): string | undefined {
+  if (!raw || typeof raw !== "string") return undefined;
+  const cleaned = raw
+    .trim()
+    .replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "")
+    .replace(/^doi:\s*/i, "")
+    .trim()
+    .toLowerCase();
+  return cleaned || undefined;
+}
 
 function reconstructAbstract(inverted?: Record<string, number[]>): string {
   if (!inverted) return "";
@@ -65,7 +77,10 @@ export async function searchOpenAlex(
     `&per-page=${limit}&sort=cited_by_count:desc`;
 
   try {
-    const response = await fetch(url, { headers: { Accept: "application/json" } });
+    const response = await fetch(url, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(SOURCE_SEARCH_TIMEOUT_MS),
+    });
     if (!response.ok) {
       console.warn("OpenAlex request failed:", response.status);
       return [];
@@ -73,17 +88,20 @@ export async function searchOpenAlex(
     const data = await response.json();
     const works: OpenAlexWork[] = data.results || [];
 
-    let results = works.map((work) => ({
-      title: work.display_name || work.title || "Tanpa judul",
-      authors: work.authorships?.map((a) => a.author?.display_name).filter(Boolean) || [],
-      year: work.publication_year || new Date().getFullYear(),
-      journal: work.primary_location?.source?.display_name,
-      doi: work.doi,
-      url: work.open_access?.url || (work.doi ? `https://doi.org/${work.doi}` : undefined),
-      sourceType: mapOpenAlexType(work.type),
-      snippet: reconstructAbstract(work.abstract_inverted_index) || work.display_name,
-      verified: true as const,
-    }));
+    let results = works.map((work) => {
+      const doi = normalizeDoi(work.doi);
+      return {
+        title: work.display_name || work.title || "Tanpa judul",
+        authors: work.authorships?.map((a) => a.author?.display_name).filter(Boolean) || [],
+        year: work.publication_year || new Date().getFullYear(),
+        journal: work.primary_location?.source?.display_name,
+        doi,
+        url: work.open_access?.url || (doi ? `https://doi.org/${doi}` : undefined),
+        sourceType: mapOpenAlexType(work.type),
+        snippet: reconstructAbstract(work.abstract_inverted_index) || work.display_name,
+        verified: true as const,
+      };
+    });
 
     if (sourceType === "Jurnal") results = results.filter((r) => r.sourceType === "journal");
     if (sourceType === "Buku") results = results.filter((r) => r.sourceType === "book");
@@ -110,6 +128,7 @@ export async function searchCrossref(
   try {
     const response = await fetch(`${CROSSREF_API}?${params.toString()}`, {
       headers: { Accept: "application/json", "User-Agent": "skripsi-studio/0.1 (mailto:research@example.com)" },
+      signal: AbortSignal.timeout(SOURCE_SEARCH_TIMEOUT_MS),
     });
     if (!response.ok) {
       console.warn("Crossref request failed:", response.status);
@@ -126,7 +145,7 @@ export async function searchCrossref(
       const issued = item.issued as { "date-parts"?: number[][] } | undefined;
       const year = issued?.["date-parts"]?.[0]?.[0] || new Date().getFullYear();
       const container = item["container-title"] as string[] | undefined;
-      const doi = item.DOI as string | undefined;
+      const doi = normalizeDoi(item.DOI as string | undefined);
       const abstract = String(item.abstract || "").replace(/<[^>]+>/g, "").trim();
       return {
         title: (titleArr?.[0] || "Tanpa judul").slice(0, 500),
@@ -165,19 +184,12 @@ export async function searchAcademicSources(
   const seen = new Set<string>();
   const merged: SourceSearchResult[] = [];
   for (const result of [...openAlex, ...crossref]) {
-    const key = result.doi ? normalizeKey(result.doi) : normalizeKey(result.title);
+    const normalizedDoi = normalizeDoi(result.doi);
+    const key = normalizedDoi ? normalizeKey(normalizedDoi) : normalizeKey(result.title);
     if (!key || seen.has(key)) continue;
     seen.add(key);
     merged.push(result);
     if (merged.length >= limit) break;
   }
   return merged;
-}
-
-/**
- * Determines whether to skip Google Search Grounding based on provider type.
- * Spec: skip grounding and use OpenAlex only if active provider is openai_compatible.
- */
-export function shouldUseOpenAlexOnly(providerType: string): boolean {
-  return providerType === "openai_compatible";
 }

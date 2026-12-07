@@ -12,7 +12,7 @@ declare
   proj_stage text;
 begin
   select stage into proj_stage from public.projects where id = new.project_id;
-  if proj_stage = 'proposal' and new.chapter_number in (4, 5) then
+  if proj_stage = 'proposal' and new.chapter_number >= 4 then
     new.is_locked := true;
   elsif proj_stage = 'pra_proposal' and new.chapter_number > 1 then
     new.is_locked := true;
@@ -102,15 +102,29 @@ create trigger trg_set_chapter_lock
   before insert on public.chapters
   for each row execute function public.set_chapter_lock_by_stage();
 
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  email text,
+  full_name text,
+  avatar_url text,
+  updated_at timestamptz not null default now()
+);
+
 create table if not exists public.project_references (
   id uuid primary key default gen_random_uuid(),
   project_id uuid not null references public.projects(id) on delete cascade,
   file_url text not null,
+  url text,
+  source_type text,
   extracted_text text,
   metadata jsonb not null default '{}'::jsonb,
   is_verified boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+alter table public.project_references
+  add column if not exists url text,
+  add column if not exists source_type text;
 
 create table if not exists public.user_account_settings (
   user_id uuid primary key references auth.users(id) on delete cascade,
@@ -173,6 +187,15 @@ end $$;
 create index if not exists idx_user_api_providers_user_priority
   on public.user_api_providers using btree (user_id, priority);
 
+create index if not exists idx_projects_user_updated
+  on public.projects using btree (user_id, updated_at desc);
+
+create index if not exists idx_project_references_project
+  on public.project_references using btree (project_id, created_at desc);
+
+create index if not exists idx_writing_guidelines_user_public
+  on public.writing_guidelines using btree (user_id, is_public_template);
+
 -- ============================================================
 -- 3. ROW LEVEL SECURITY (RLS) & POLICIES
 -- ============================================================
@@ -194,7 +217,9 @@ create policy guidelines_insert on public.writing_guidelines
 
 drop policy if exists guidelines_update on public.writing_guidelines;
 create policy guidelines_update on public.writing_guidelines
-  for update using (auth.uid() = user_id);
+  for update
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id and is_public_template = false);
 
 drop policy if exists guidelines_delete on public.writing_guidelines;
 create policy guidelines_delete on public.writing_guidelines

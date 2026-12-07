@@ -451,8 +451,11 @@ function NewProjectForm() {
     if (f.size > 10 * 1024 * 1024) return flash("File data awal maksimal 10 MB.");
     try {
       setBusy("dataAwal");
-      await extractFile(f); // validasi format & isi lewat API
+      const extracted = await extractFile(f); // validasi format & isi lewat API
       setInitialDataFile({ name: f.name, size: f.size });
+      setInitialDataText((prev) =>
+        prev.trim() ? `${prev.trim()}\n\n${extracted.extractedText}` : extracted.extractedText
+      );
     } catch (e) { flash((e as Error).message); } finally { setBusy(null); }
   };
 
@@ -1069,7 +1072,7 @@ function NewProjectForm() {
             <p>{major ? `PROGRAM STUDI ${major}` : "PROGRAM STUDI"}</p>
             <p>{faculty ? `FAKULTAS ${faculty}` : "FAKULTAS"}</p>
             <p>{universityName || "NAMA UNIVERSITAS"}</p>
-            <p>2026/2027</p>
+            <p>{new Date().getFullYear()}/{new Date().getFullYear() + 1}</p>
           </div>
         </div>
       </Modal>

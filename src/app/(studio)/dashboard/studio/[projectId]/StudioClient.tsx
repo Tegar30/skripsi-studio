@@ -7,9 +7,8 @@ import {
   ArrowLeft, Download, Save, Sparkles, Menu, X,
   Plus, FileText, BookOpen, Settings, Loader2, Check, Clock,
   Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, AlignJustify,
-  List, ListOrdered, Upload, Trash2, Undo2, Lock, Search,
+  List, ListOrdered, Upload, Trash2, Undo2, Redo2, Lock, Search,
 } from "lucide-react";
-import * as XLSX from "xlsx";
 import { loadProject, saveProject, loadChapterContent, saveChapterContent, getDefaultChapters, toRomanNumeral, mergeChapterContent, extractSubchapterContent, normalizeChapterTitle, renameChapterContentKeys, renumberChapterSubchapters } from "@/lib/project-store";
 import { exportProjectToDocx } from "@/lib/exportDocx";
 import { createClient, authFetch } from "@/lib/supabase";
@@ -58,6 +57,51 @@ type RefSettings = {
   refSources: string[];
   language: string;
 };
+
+function safeHttpUrl(raw?: string | null): string | null {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseCsvRows(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"' && text[i + 1] === '"') {
+        cell += '"';
+        i += 1;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cell += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === "," || ch === ";") {
+      row.push(cell.trim());
+      cell = "";
+    } else if (ch === "\n") {
+      row.push(cell.trim());
+      if (row.some((v) => v !== "")) rows.push(row);
+      row = [];
+      cell = "";
+    } else if (ch !== "\r") {
+      cell += ch;
+    }
+  }
+  row.push(cell.trim());
+  if (row.some((v) => v !== "")) rows.push(row);
+  return rows;
+}
 
 const REF_ORIGINS = ["Campuran", "Dalam negeri", "Luar negeri", "Nasional", "Internasional"];
 const REF_SOURCES = ["Umum", "Terindeks Sinta", "Terindeks Scopus"];
@@ -137,6 +181,102 @@ function EditorContent() {
   const [toolbarFont, setToolbarFont] = useState("Times New Roman");
   const [toolbarSize, setToolbarSize] = useState("12");
   const [layoutDraft, setLayoutDraft] = useState<LayoutPreferences>(parseLayoutPreferences(null));
+  const [canEditorUndo, setCanEditorUndo] = useState(false);
+  const [canEditorRedo, setCanEditorRedo] = useState(false);
+  const editorHistoryRef = useRef<{ past: string[]; future: string[]; lastHtml: string }>({
+    past: [],
+    future: [],
+    lastHtml: "",
+  });
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const syncHistoryFlags = () => {
+    setCanEditorUndo(editorHistoryRef.current.past.length > 0);
+    setCanEditorRedo(editorHistoryRef.current.future.length > 0);
+  };
+
+  const resetEditorHistory = (html: string) => {
+    if (undoTimerRef.current) {
+      clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    editorHistoryRef.current = { past: [], future: [], lastHtml: html };
+    syncHistoryFlags();
+  };
+
+  const flushPendingHistory = () => {
+    if (undoTimerRef.current) {
+      clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+      const el = editorRef.current;
+      if (el) editorHistoryRef.current.lastHtml = el.innerHTML;
+    }
+  };
+
+  const pushSnapshotNow = () => {
+    flushPendingHistory();
+    const el = editorRef.current;
+    if (!el) return;
+    const html = el.innerHTML;
+    const h = editorHistoryRef.current;
+    if (h.past[h.past.length - 1] !== html) {
+      h.past = [...h.past.slice(-49), html];
+    }
+    h.future = [];
+    h.lastHtml = html;
+    syncHistoryFlags();
+  };
+
+  const handleEditorInputHistory = () => {
+    const el = editorRef.current;
+    if (!el) return;
+    if (!undoTimerRef.current) {
+      const h = editorHistoryRef.current;
+      if (h.past[h.past.length - 1] !== h.lastHtml) {
+        h.past = [...h.past.slice(-49), h.lastHtml];
+      }
+      h.future = [];
+      syncHistoryFlags();
+    } else {
+      clearTimeout(undoTimerRef.current);
+    }
+    undoTimerRef.current = setTimeout(() => {
+      undoTimerRef.current = null;
+      if (editorRef.current) {
+        editorHistoryRef.current.lastHtml = editorRef.current.innerHTML;
+      }
+    }, 400);
+  };
+
+  const handleEditorUndo = () => {
+    if (sectionLocked) return;
+    flushPendingHistory();
+    const el = editorRef.current;
+    const h = editorHistoryRef.current;
+    if (!el || h.past.length === 0) return;
+    const prev = h.past.pop()!;
+    h.future.push(el.innerHTML);
+    el.innerHTML = prev;
+    h.lastHtml = prev;
+    syncHistoryFlags();
+    markDirty();
+    el.focus();
+  };
+
+  const handleEditorRedo = () => {
+    if (sectionLocked) return;
+    flushPendingHistory();
+    const el = editorRef.current;
+    const h = editorHistoryRef.current;
+    if (!el || h.future.length === 0) return;
+    const next = h.future.pop()!;
+    h.past.push(el.innerHTML);
+    el.innerHTML = next;
+    h.lastHtml = next;
+    syncHistoryFlags();
+    markDirty();
+    el.focus();
+  };
 
   const refreshReferences = async () => {
     try {
@@ -153,7 +293,10 @@ function EditorContent() {
 
   const setEditorContent = (text: string) => {
     const el = editorRef.current;
-    if (el) el.innerHTML = academicTextToHtml(text);
+    if (el) {
+      el.innerHTML = academicTextToHtml(text);
+      resetEditorHistory(el.innerHTML);
+    }
   };
 
   useEffect(() => {
@@ -218,8 +361,10 @@ function EditorContent() {
   }, [syncSelection]);
 
   const exec = (command: string, value?: string) => {
+    pushSnapshotNow();
     editorRef.current?.focus();
     document.execCommand(command, false, value);
+    if (editorRef.current) editorHistoryRef.current.lastHtml = editorRef.current.innerHTML;
     markDirty();
     syncSelection();
   };
@@ -228,6 +373,7 @@ function EditorContent() {
   const applyFontSize = (pt: number) => {
     const el = editorRef.current;
     if (!el) return;
+    pushSnapshotNow();
     el.focus();
     document.execCommand("fontSize", false, "7");
     el.querySelectorAll('font[size="7"]').forEach((node) => {
@@ -236,61 +382,109 @@ function EditorContent() {
       span.innerHTML = node.innerHTML;
       node.replaceWith(span);
     });
+    editorHistoryRef.current.lastHtml = el.innerHTML;
     markDirty();
     syncSelection();
   };
 
   const insertMarker = (marker: string) => {
+    if (sectionLocked) return;
+    pushSnapshotNow();
     editorRef.current?.focus();
     document.execCommand("insertText", false, `${marker} `);
+    if (editorRef.current) editorHistoryRef.current.lastHtml = editorRef.current.innerHTML;
     markDirty();
   };
 
-  const handleSave = async () => {
-    const text = readEditorText();
-    setContent(text);
-    await saveChapterContent(projectId, activeChapterId, text);
-    if (project && activeChapter) {
-      const localContents: Record<string, string> = {};
-      await Promise.all(
-        activeChapter.subchapters.map(async (sub) => {
-          localContents[sub.id] = await loadChapterContent(projectId, sub.id);
-        })
-      );
+  const savingRef = useRef(false);
+  const switchSeqRef = useRef(0);
+  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-      const updatedChapters = chapters.map((ch) => {
-        if (ch.id === activeChapter.id) {
-          return { ...ch, content: mergeChapterContent(ch, activeChapterId, text, localContents) };
-        }
-        return ch;
-      });
-      setChapters(updatedChapters);
-      await saveProject({ ...project, chapters: updatedChapters });
+  useEffect(() => {
+    if (saved) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [saved]);
+
+  useEffect(() => {
+    if (saved || sectionLocked || !project) return;
+    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+    autoSaveTimerRef.current = setTimeout(() => {
+      void handleSave();
+    }, 3000);
+    return () => {
+      if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saved, content, activeChapterId]);
+
+  const handleSave = async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    try {
+      const text = readEditorText();
+      setContent(text);
+      await saveChapterContent(projectId, activeChapterId, text);
+      if (project && activeChapter) {
+        const localContents: Record<string, string> = {};
+        await Promise.all(
+          activeChapter.subchapters.map(async (sub) => {
+            localContents[sub.id] = await loadChapterContent(projectId, sub.id);
+          })
+        );
+
+        const updatedChapters = chapters.map((ch) => {
+          if (ch.id === activeChapter.id) {
+            return { ...ch, content: mergeChapterContent(ch, activeChapterId, text, localContents) };
+          }
+          return ch;
+        });
+        setChapters(updatedChapters);
+        await saveProject({ ...project, chapters: updatedChapters });
+      }
+      setSaved(true);
+      setSaveTime(new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }));
+    } finally {
+      savingRef.current = false;
     }
-    setSaved(true);
-    setSaveTime(new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }));
   };
 
   const handleExport = async () => {
     if (!project) return;
     setExporting(true);
     try {
+      const liveText = readEditorText();
+      await saveChapterContent(projectId, activeChapterId, liveText);
       const merged = await Promise.all(chapters.map(async (ch) => {
         const localContents: Record<string, string> = {};
         await Promise.all(ch.subchapters.map(async (sub) => {
-          localContents[sub.id] = await loadChapterContent(projectId, sub.id);
+          localContents[sub.id] = sub.id === activeChapterId ? liveText : await loadChapterContent(projectId, sub.id);
         }));
-        return { ...ch, content: mergeChapterContent(ch, "", "", localContents) };
+        return { ...ch, content: mergeChapterContent(ch, activeChapterId, liveText, localContents) };
       }));
-      await exportProjectToDocx(project, merged);
+      const docRefs = references.map((r) => ({
+        authors: r.metadata?.authors,
+        year: r.metadata?.year,
+        title: r.metadata?.title,
+        journal: r.metadata?.journal,
+        doi: r.metadata?.doi,
+        url: r.metadata?.url || (r.file_url?.startsWith("http") ? r.file_url : undefined),
+      }));
+      await exportProjectToDocx(project, merged, undefined, docRefs);
     } finally { setExporting(false); }
   };
 
   const handleChapterClick = async (subId: string) => {
+    const seq = ++switchSeqRef.current;
     if (content || editorRef.current) await saveChapterContent(projectId, activeChapterId, readEditorText());
     setActiveChapterId(subId);
     setLeftOpen(false);
     let c = await loadChapterContent(projectId, subId);
+    if (seq !== switchSeqRef.current) return;
     if (!c) {
       const chapter = chapters.find((ch) => ch.subchapters.some((s) => s.id === subId));
       c = chapter ? extractSubchapterContent(chapter, subId) : "";
@@ -342,18 +536,27 @@ function EditorContent() {
   });
 
   const captureSnapshot = () => {
+    pushSnapshotNow();
     const el = editorRef.current;
     if (el) setAiSnapshot(el.innerHTML);
   };
 
   const handleAutoWrite = async () => {
     if (sectionLocked) return;
+    const targetSubId = activeChapterId;
     const text = await callAi({ ...baseAiPayload(), action: "auto_write" });
     if (!text) return;
+    if (loadedChapterRef.current !== targetSubId) {
+      const prev = await loadChapterContent(projectId, targetSubId);
+      await saveChapterContent(projectId, targetSubId, prev ? `${prev}\n\n${text}` : text);
+      await refreshReferences();
+      return;
+    }
     captureSnapshot();
     const el = editorRef.current;
     if (el) {
       el.insertAdjacentHTML("beforeend", academicTextToHtml(text));
+      editorHistoryRef.current.lastHtml = el.innerHTML;
       markDirty();
     }
     await refreshReferences();
@@ -464,6 +667,7 @@ function EditorContent() {
     if (!aiInstruction.trim() || sectionLocked) return;
     const el = editorRef.current;
     if (!el) return;
+    const targetSubId = activeChapterId;
 
     if (selectedText) {
       const surrounding = htmlToAcademicText(el.innerHTML);
@@ -474,7 +678,7 @@ function EditorContent() {
         selectedText,
         surroundingText: surrounding,
       });
-      if (!text) return;
+      if (!text || loadedChapterRef.current !== targetSubId) return;
       captureSnapshot();
       el.focus();
       const sel = window.getSelection();
@@ -483,6 +687,7 @@ function EditorContent() {
         sel.addRange(rangeRef.current);
       }
       document.execCommand("insertText", false, text);
+      editorHistoryRef.current.lastHtml = el.innerHTML;
       markDirty();
       setSelectedText("");
       return;
@@ -499,9 +704,10 @@ function EditorContent() {
       instruction: aiInstruction,
       currentContent: current,
     });
-    if (!text) return;
+    if (!text || loadedChapterRef.current !== targetSubId) return;
     captureSnapshot();
     el.innerHTML = academicTextToHtml(text);
+    editorHistoryRef.current.lastHtml = el.innerHTML;
     markDirty();
   };
 
@@ -509,36 +715,34 @@ function EditorContent() {
     const el = editorRef.current;
     if (el && aiSnapshot !== null) {
       el.innerHTML = aiSnapshot;
+      editorHistoryRef.current.lastHtml = el.innerHTML;
       markDirty();
       setAiSnapshot(null);
     }
   };
 
   const handleExcelImport = (file: File) => {
+    if (sectionLocked) return;
     const reader = new FileReader();
     reader.onload = () => {
       const result = reader.result;
-      if (!(result instanceof ArrayBuffer)) return;
-      const workbook = XLSX.read(new Uint8Array(result), { type: "array" });
-      const sheetName = workbook.SheetNames[0];
-      if (!sheetName) return;
-      const rows = XLSX.utils.sheet_to_json<Array<string | number | boolean>>(
-        workbook.Sheets[sheetName],
-        { header: 1, blankrows: false, defval: "" }
-      );
+      if (typeof result !== "string") return;
+      const rows = parseCsvRows(result);
       const html = rowsToTableHtml(rows);
       if (!html) return;
+      pushSnapshotNow();
       editorRef.current?.focus();
       document.execCommand("insertHTML", false, html);
+      if (editorRef.current) editorHistoryRef.current.lastHtml = editorRef.current.innerHTML;
       markDirty();
     };
-    reader.readAsArrayBuffer(file);
+    reader.readAsText(file, "utf-8");
   };
 
   const handleAddChapter = async () => {
     const maxNumber = chapters.reduce((max, ch) => Math.max(max, ch.chapter_number), 0);
-    if (maxNumber >= 6) {
-      setAiError("Maksimal 6 bab. Ubah judul bab yang ada atau nonaktifkan sub-bab.");
+    if (maxNumber >= 10) {
+      setAiError("Maksimal 10 bab. Ubah judul bab yang ada atau nonaktifkan sub-bab.");
       return;
     }
     const nextNumber = maxNumber + 1;
@@ -785,6 +989,27 @@ function EditorContent() {
         <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
           {/* Toolbar */}
           <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-0.5 overflow-x-auto border-b border-line bg-paper px-3 py-1">
+            <button
+              type="button"
+              onClick={handleEditorUndo}
+              disabled={!canEditorUndo || sectionLocked}
+              title="Urungkan (Ctrl+Z)"
+              aria-label="Urungkan"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink disabled:opacity-35"
+            >
+              <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={handleEditorRedo}
+              disabled={!canEditorRedo || sectionLocked}
+              title="Ulangi (Ctrl+Y)"
+              aria-label="Ulangi"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink disabled:opacity-35"
+            >
+              <Redo2 className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <div className="mx-1.5 h-4 w-px shrink-0 bg-line" />
             <div className="w-40 shrink-0">
               <Select
                 compact
@@ -832,16 +1057,19 @@ function EditorContent() {
               </div>
             </div>
             <button
+              type="button"
+              disabled={sectionLocked}
               onClick={() => document.getElementById("excel-import")?.click()}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink"
-              aria-label="Import Excel/CSV"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink disabled:opacity-40"
+              aria-label="Import tabel CSV"
+              title="Import tabel CSV"
             >
               <FileText className="h-3.5 w-3.5" />
             </button>
             <input
               id="excel-import"
               type="file"
-              accept=".xlsx,.xls,.csv"
+              accept=".csv,text/csv"
               className="sr-only"
               onChange={(e) => {
                 const file = e.target.files?.[0];
@@ -873,7 +1101,28 @@ function EditorContent() {
                 ref={editorRef}
                 contentEditable={!sectionLocked}
                 suppressContentEditableWarning
-                onInput={() => { markDirty(); syncSelection(); }}
+                onPaste={(e) => {
+                  if (sectionLocked) return;
+                  e.preventDefault();
+                  const plain = e.clipboardData.getData("text/plain");
+                  if (plain) {
+                    pushSnapshotNow();
+                    document.execCommand("insertText", false, plain);
+                    if (editorRef.current) editorHistoryRef.current.lastHtml = editorRef.current.innerHTML;
+                    markDirty();
+                  }
+                }}
+                onInput={() => { handleEditorInputHistory(); markDirty(); syncSelection(); }}
+                onKeyDown={(e) => {
+                  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+                    e.preventDefault();
+                    if (e.shiftKey) handleEditorRedo();
+                    else handleEditorUndo();
+                  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+                    e.preventDefault();
+                    handleEditorRedo();
+                  }
+                }}
                 onKeyUp={syncSelection}
                 onMouseUp={syncSelection}
                 className="min-h-[55vh] w-full max-w-[68ch] bg-transparent font-serif text-[17px] leading-[1.85] text-ink outline-none [&_h2]:mb-4 [&_h2]:text-center [&_h2]:text-base [&_h2]:font-bold [&_h3]:mb-3 [&_h3]:text-sm [&_h3]:font-bold [&_h4]:mb-2 [&_h4]:text-sm [&_h4]:font-semibold [&_p]:my-2 [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:bg-accent-soft [&_th]:px-2 [&_th]:py-1 [&_th]:text-left"
@@ -1100,7 +1349,8 @@ function EditorContent() {
               {references.length > 0 ? (
                 <ul className="space-y-1.5">
                   {references.map((ref) => {
-                    const link = ref.metadata?.doi ? `https://doi.org/${ref.metadata.doi.replace(/^https?:\/\/doi\.org\//i, "")}` : (ref.metadata?.url || (ref.file_url?.startsWith("http") ? ref.file_url : null));
+                    const rawLink = ref.metadata?.doi ? `https://doi.org/${ref.metadata.doi.replace(/^https?:\/\/doi\.org\//i, "")}` : (ref.metadata?.url || (ref.file_url?.startsWith("http") ? ref.file_url : null));
+                    const link = safeHttpUrl(rawLink);
                     return (
                     <li key={ref.id} className="flex items-start gap-2 rounded-md bg-canvas px-2.5 py-2">
                       <div className="min-w-0 flex-1">

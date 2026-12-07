@@ -48,8 +48,10 @@ export function buildPrompt(input: BuildPromptInput): PromptBundle {
     `Istilah dilarang: ${input.method.forbiddenTerms.join(", ")}`,
     "=== STATUS DATA ===",
     input.hasData
-      ? "Data awal tersedia. Gunakan hanya data yang benar-benar diberikan."
-      : "Data awal kosong. Bab IV dan Bab V wajib memakai penanda [PERLU DATA LAPANGAN: keterangan data yang dibutuhkan].",
+      ? "Data awal tersedia. Gunakan hanya data yang benar-benar diberikan tanpa mengarang angka tambahan."
+      : input.chapterNumber <= 3
+        ? "Belum ada data lapangan pribadi. DILARANG menyelipkan penanda [PERLU DATA LAPANGAN: ...] atau membuat klaim perbandingan fiktif; gunakan data/fakta dari referensi terverifikasi atau bahas secara konseptual."
+        : "Belum ada data lapangan pribadi. Dilarang mengarang temuan atau angka statistik fiktif; fokus pada kerangka analisis sesuai metode tanpa menyelipkan klaim buatan.",
     "=== ATURAN KELUARAN ===",
     isSuggest
       ? "Untuk aksi saran sub-bab, jangan menulis paragraf panjang. Berikan daftar judul yang ringkas."
@@ -65,7 +67,7 @@ export function buildPrompt(input: BuildPromptInput): PromptBundle {
     "=== REFERENSI ===",
     referenceBlock || "[BUTUH REFERENSI: topik]",
     "=== INSTRUKSI PENULIS ===",
-    input.prompt.slice(0, 8000),
+    input.prompt.slice(0, 24000),
     isSuggest
       ? "Berikan 5 judul sub-bab yang relevan. Jawab hanya daftar, satu judul per baris, tanpa penomoran dan tanpa pengantar."
       : "Hasilkan teks untuk sub-bab di atas. Jangan menambahkan pengantar meta atau penjelasan tentang proses penulisan.",

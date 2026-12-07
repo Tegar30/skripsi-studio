@@ -43,7 +43,7 @@ Gunakan kalimat aktif dengan subjek jelas seperti peneliti, responden, data, ata
  * Paragraf analitis tetap prosa; rincian boleh bertingkat bila topiknya memang enumeratif.
  */
 export const STRUCTURED_LIST_EXCEPTION = `
-PENGECUALIAN DAFTAR BERTINGKAT: Jika dan hanya jika sub-bab bersifat deskriptif, klasifikasi, atau rincian (misalnya "Jenis Tanah", "Klasifikasi Iklim", "Komponen Biaya"), susun rincian memakai hierarki bertingkat yang konsisten: tingkat pertama huruf kapital (A., B., C.), tingkat kedua angka (1., 2., 3.), tingkat ketiga huruf kecil (a., b., c.), atau bullet • dan strip - bila rincian tidak berhierarki. Setiap butir tetap berupa frasa atau kalimat utuh, bukan potongan menggantung. Untuk sub-bab analitis, argumentatif, atau pembahasan, tetap tulis sebagai paragraf prosa tanpa daftar. Jangan mencampur daftar bertingkat dan prosa analitis dalam satu sub-bab.`.trim();
+PENGECUALIAN DAFTAR BERTINGKAT: Jika dan hanya jika sub-bab bersifat deskriptif, klasifikasi, atau rincian (misalnya "Jenis Tanah", "Klasifikasi Iklim", "Komponen Biaya"), susun rincian dengan memprioritaskan penomoran angka (1., 2., 3.) untuk daftar berurutan, atau bullet • dan strip - untuk rincian tidak berhierarki (hindari memakai huruf A., B., C. kecuali memang diminta sub-tingkat). Setiap butir tetap berupa frasa atau kalimat utuh, bukan potongan menggantung. Untuk sub-bab analitis, argumentatif, atau pembahasan, tetap tulis sebagai paragraf prosa tanpa daftar. Jangan mencampur daftar bertingkat dan prosa analitis dalam satu sub-bab.`.trim();
 
 /**
  * buildParagraphSystemInstruction - Menggabungkan base instruction dengan aturan paragraf
@@ -80,25 +80,10 @@ export function buildParagraphSystemInstruction(
  * @returns Teks yang sudah dibersihkan
  */
 export function sanitizeParagraphOutput(text: string): string {
-  let result = text.replace(/\s*[\u2014\u2013]\s*/g, ", ");
+  // Pertahankan rentang angka (misal 2020–2024 atau 10–20%) sebagai tanda hubung biasa "-".
+  let result = text.replace(/(\d)\s*\u2013\s*(\d)/g, "$1-$2");
+  result = result.replace(/\s*[\u2014\u2013]\s*/g, ", ");
   // Hapus pembuka basa-basi AI umum di awal paragraf
   result = result.replace(/^(Berikut adalah|Ini adalah|Ini paragraf|Paragraf ini|Sebagai bahasa|Berikut perihal|Tulisan ini|Dengan ini):\s*/i, "");
   return result.trim();
-}
-
-/**
- * applyParagraphRules - Fungsi helper untuk mengapply aturan paragraf ke output AI
- * 
- * @param text - Output teks AI
- * @param isParagraphMode - Aktifkan aturan paragraf (hanya di generate/route.ts)
- * @returns Teks setelah di-santitize dan diterapkan aturan
- */
-export function applyParagraphRules(text: string, isParagraphMode: boolean): string {
-  const sanitized = sanitizeParagraphOutput(text);
-  if (!isParagraphMode) {
-    return sanitized;
-  }
-  // Aturan paragraf hanya aktif saat mode paragraf ter-aktifasi
-  // Aturan diimplementasikan melalui buildParagraphSystemInstruction di prompt level
-  return sanitized;
 }
