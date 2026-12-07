@@ -1,5 +1,8 @@
 import type { LayoutPreferences, WritingStylePrompts } from "./preferences";
-import { parseLayoutPreferences, parseWritingStylePrompts } from "./preferences";
+import {
+  parseLayoutPreferences,
+  parseWritingStylePrompts,
+} from "./preferences";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 const NUMBERING_LABELS: Record<LayoutPreferences["numbering_style"], string> = {
@@ -18,19 +21,30 @@ const CATEGORY_TITLES: Record<keyof WritingStylePrompts, string> = {
   supervisor: "Aturan Khusus Dosen Pembimbing (Prioritas Tambahan)",
 };
 
-export function buildSystemInstruction(layout: LayoutPreferences, prompts: WritingStylePrompts): string {
+export function buildSystemInstruction(
+  layout: LayoutPreferences,
+  prompts: WritingStylePrompts
+): string {
   const lines: string[] = [
     "## Preferensi Tata Letak & Gaya",
     `Font utama: ${layout.font_body} ${layout.size_body}pt; spasi ${layout.line_spacing}`,
     `Penomoran tabel/gambar: ${layout.numbering_style}`,
     `Keterangan penomoran: ${NUMBERING_LABELS[layout.numbering_style]}`,
     `Posisi judul tabel: ${layout.table_caption_position === "above" ? "di atas" : "di bawah"} tabel; gambar: ${layout.image_caption_position === "above" ? "di atas" : "di bawah"} gambar; awalan sumber: ${layout.source_prefix}`,
+    `Aturan wajib sumber: Setiap tabel dan gambar wajib disertai 1 baris keterangan sumber tepat di bawahnya diawali "${layout.source_prefix}" (misal "${layout.source_prefix} Olahan Peneliti" atau "${layout.source_prefix} Nama Penulis, Tahun").`,
     `Perataan teks: ${layout.text_align}; inden baris pertama: ${layout.first_line_indent}cm`,
     `Gaya sitasi: ${layout.citation_style}`,
   ];
 
-  const orderedKeys: (keyof WritingStylePrompts)[] = ["cat1", "cat2", "cat4", "supervisor"];
-  const activeKeys = orderedKeys.filter((k) => prompts[k]?.enabled && prompts[k]?.text.trim());
+  const orderedKeys: (keyof WritingStylePrompts)[] = [
+    "cat1",
+    "cat2",
+    "cat4",
+    "supervisor",
+  ];
+  const activeKeys = orderedKeys.filter(
+    (k) => prompts[k]?.enabled && prompts[k]?.text.trim()
+  );
   if (activeKeys.length > 0) {
     lines.push("", "## Instruksi Gaya Penulisan (aktif)");
     for (const key of activeKeys) {

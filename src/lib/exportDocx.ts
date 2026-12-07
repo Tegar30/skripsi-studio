@@ -230,6 +230,30 @@ function buildTable(rows: string[][], font: string, sizeHalfPt: number): Table {
   });
 }
 
+export function formatAutoSourceLine(
+  sourcePrefix: "Sumber:" | "Source:",
+  year = new Date().getFullYear()
+): string {
+  return sourcePrefix === "Source:"
+    ? `Source: Author's Analysis (${year})`
+    : `Sumber: Olahan Peneliti (${year})`;
+}
+
+export function hasFollowingSourceLine(
+  lines: string[],
+  startIndex: number
+): boolean {
+  let checked = 0;
+  for (let j = startIndex + 1; j < lines.length && checked < 2; j += 1) {
+    const candidate = lines[j].trim();
+    if (!candidate) continue;
+    checked += 1;
+    if (/^(?:Sumber|Source)\s*:/i.test(candidate)) return true;
+    if (!CAPTION_LINE.test(candidate)) return false;
+  }
+  return false;
+}
+
 function buildChapterParagraphs(
   content: string,
   font: string,
@@ -241,7 +265,8 @@ function buildChapterParagraphs(
   firstLineTwip: number,
   boldHeading: boolean,
   bodyAlign: DocxAlign,
-  tableSizeHalfPt: number
+  tableSizeHalfPt: number,
+  sourcePrefix: "Sumber:" | "Source:" = "Sumber:"
 ): (Paragraph | Table)[] {
   const lines = (content ?? "").split(/\r?\n/);
   const paragraphs: (Paragraph | Table)[] = [];
@@ -318,6 +343,22 @@ function buildChapterParagraphs(
           })
         );
       }
+      if (!hasFollowingSourceLine(lines, i)) {
+        paragraphs.push(
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { after: paragraphAfter, line: lineSpacing },
+            children: [
+              new TextRun({
+                text: formatAutoSourceLine(sourcePrefix),
+                italics: true,
+                font,
+                size: captionSizeHalfPt,
+              }),
+            ],
+          })
+        );
+      }
       continue;
     }
 
@@ -330,7 +371,25 @@ function buildChapterParagraphs(
         i += 1;
       }
       i -= 1;
-      if (rows.length) paragraphs.push(buildTable(rows, font, tableSizeHalfPt));
+      if (rows.length) {
+        paragraphs.push(buildTable(rows, font, tableSizeHalfPt));
+        if (!hasFollowingSourceLine(lines, i)) {
+          paragraphs.push(
+            new Paragraph({
+              alignment: AlignmentType.CENTER,
+              spacing: { after: paragraphAfter, line: lineSpacing },
+              children: [
+                new TextRun({
+                  text: formatAutoSourceLine(sourcePrefix),
+                  italics: true,
+                  font,
+                  size: captionSizeHalfPt,
+                }),
+              ],
+            })
+          );
+        }
+      }
       continue;
     }
 
@@ -1123,7 +1182,8 @@ export async function buildDocxDocument(
         firstLineTwip,
         boldHeading,
         bodyAlign,
-        tableSizeHalfPt
+        tableSizeHalfPt,
+        layout?.source_prefix ?? "Sumber:"
       );
 
       const pageNumParagraph = (alignment: DocxAlign) =>

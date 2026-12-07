@@ -6,6 +6,8 @@ import {
   buildAutoAbstractLines,
   buildDocxDocument,
   extractSyncedCaptions,
+  formatAutoSourceLine,
+  hasFollowingSourceLine,
 } from "@/lib/exportDocx";
 import { CAPTION_LINE, academicTextToHtml } from "@/lib/rich-text";
 import type { Project } from "@/lib/types";
@@ -167,4 +169,38 @@ test("areAllChaptersComplete and buildAutoAbstractLines work for completed 5-cha
   const doc = await buildDocxDocument(project);
   const buffer = await Packer.toBuffer(doc);
   assert.ok(buffer.byteLength > 2000);
+});
+
+test("formatAutoSourceLine and hasFollowingSourceLine handle Sumber:/Source: below tables/figures", () => {
+  assert.equal(
+    formatAutoSourceLine("Sumber:", 2026),
+    "Sumber: Olahan Peneliti (2026)"
+  );
+  assert.equal(
+    formatAutoSourceLine("Source:", 2026),
+    "Source: Author's Analysis (2026)"
+  );
+
+  assert.equal(
+    hasFollowingSourceLine(
+      ["| A | B |", "| 1 | 2 |", "Paragraf berikutnya."],
+      1
+    ),
+    false
+  );
+  assert.equal(
+    hasFollowingSourceLine(
+      [
+        "[IMG:w=75]data:image/png;base64,AAA[/IMG]",
+        "Gambar 4.1 Alur",
+        "Sumber: Olahan Peneliti (2026)",
+      ],
+      0
+    ),
+    true
+  );
+  assert.equal(
+    hasFollowingSourceLine(["| A | B |", "Source: BPS (2025)"], 0),
+    true
+  );
 });
