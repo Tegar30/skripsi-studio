@@ -15,6 +15,8 @@ export type AcademicAlign = "left" | "center" | "right" | "justify";
 export const LIST_MARKERS = ["A.", "a.", "1.", "•", "-"] as const;
 
 const ALIGN_MARKER = /^\[AL:(left|center|right|justify)\]\s?/;
+const PARA_FORMAT_MARKER = /^\[PF:([^\]]+)\]\s?/;
+const IMG_MARKER = /^\[IMG:([^\]]*)\](.*?)\[\/IMG\]$/;
 export const CAPTION_LINE = /^(Tabel|Gambar)\s+[IVX0-9]+[.\-]?[0-9]*/i;
 const TABLE_ROW = /^\|.*\|$/;
 
@@ -35,7 +37,22 @@ function styleAttrsToCss(raw: string): string {
   return css.join(";");
 }
 
-/** Ubah marker inline teks akademik menjadi tag HTML. */
+function paraFormatToCss(raw: string): string[] {
+  const css: string[] = [];
+  for (const part of raw.split(";")) {
+    const [k, v] = part.split("=");
+    if (!k || !v) continue;
+    const num = parseFloat(v);
+    if (!Number.isFinite(num)) continue;
+    if (k === "l" && num > 0) css.push(`margin-left:${num}cm`);
+    else if (k === "r" && num > 0) css.push(`margin-right:${num}cm`);
+    else if (k === "ti" && num !== 0) css.push(`text-indent:${num}cm`);
+    else if (k === "sb" && num > 0) css.push(`margin-top:${num}pt`);
+    else if (k === "sa" && num > 0) css.push(`margin-bottom:${num}pt`);
+    else if (k === "lh" && num > 0) css.push(`line-height:${num}`);
+  }
+  return css;
+}
 function inlineToHtml(text: string): string {
   return escapeHtml(text)
     .replace(/\[sup\](.*?)\[\/sup\]/g, "<sup>$1</sup>")
@@ -44,7 +61,9 @@ function inlineToHtml(text: string): string {
       const css = styleAttrsToCss(attrs);
       return css ? `<span style="${css}">${inner}</span>` : inner;
     })
+    .replace(/\[hl:(#[0-9a-fA-F]{6})\](.*?)\[\/hl\]/g, '<mark style="background-color:$1">$2</mark>')
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/~~([^~]+)~~/g, "<s>$1</s>")
     .replace(/\*([^*]+)\*/g, "<em>$1</em>")
     .replace(/__([^_]+)__/g, "<u>$1</u>");
 }
@@ -81,6 +100,30 @@ export function academicTextToHtml(text: string): string {
     const line = lines[i];
     if (!line.trim()) continue;
 
+    if (line.trim() === "[PAGEBREAK]") {
+      html.push('<hr data-page-break="true" />');
+      continue;
+    }
+
+    const imgMatch = line.trim().match(IMG_MARKER);
+    if (imgMatch) {
+      const metaRaw = imgMatch[1];
+      const src = imgMatch[2];
+      let w = "75%";
+      let al = "center";
+      let alt = "";
+      for (const part of metaRaw.split(";")) {
+        const [k, ...rest] = part.split("=");
+        const val = rest.join("=");
+        if (k === "w" && /^\d{1,3}%$/.test(val)) w = val;
+        else if (k === "al" && (val === "left" || val === "center" || val === "right")) al = val;
+        else if (k === "alt") alt = decodeURIComponent(val);
+      }
+      const margin = al === "left" ? "12px auto 12px 0" : al === "right" ? "12px 0 12px auto" : "12px auto";
+      html.push(`<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" style="max-width:100%;width:${w};display:block;margin:${margin};border-radius:4px;cursor:pointer;" />`);
+      continue;
+    }
+
     if (TABLE_ROW.test(line.trim())) {
       const block: string[] = [];
       while (i < lines.length && TABLE_ROW.test(lines[i].trim())) {
@@ -105,13 +148,33 @@ export function academicTextToHtml(text: string): string {
       continue;
     }
 
-    const alignMatch = line.match(ALIGN_MARKER);
-    const align = alignMatch?.[1] as AcademicAlign | undefined;
-    const rest = align ? line.replace(ALIGN_MARKER, "") : line;
-    const style = align ? ` style="text-align:${align}"` : "";
+    let rest = line;
+    let align: AcademicAlign | undefined;
+    let pfRaw: string | undefined;
+
+    for (let k = 0; k < 2; k += 1) {
+      const aMatch = rest.match(ALIGN_MARKER);
+      if (aMatch && !align) {
+        align = aMatch[1] as AcademicAlign;
+        rest = rest.replace(ALIGN_MARKER, "");
+        continue;
+      }
+      const pMatch = rest.match(PARA_FORMAT_MARKER);
+      if (pMatch && !pfRaw) {
+        pfRaw = pMatch[1];
+        rest = rest.replace(PARA_FORMAT_MARKER, "");
+        continue;
+      }
+      break;
+    }
+
+    const styles: string[] = [];
+    if (align) styles.push(`text-align:${align}`);
+    if (pfRaw) styles.push(...paraFormatToCss(pfRaw));
+    const style = styles.length ? ` style="${styles.join(";")}"` : "";
     const dataAlign = align ? ` data-align="${align}"` : "";
 
-    if (!align && CAPTION_LINE.test(line)) {
+    if (!align && !pfRaw && CAPTION_LINE.test(line)) {
       html.push(`<p data-align="center" style="text-align:center">${inlineToHtml(line)}</p>`);
       continue;
     }
@@ -142,7 +205,12 @@ function inlineToText(node: Node): string {
   if (tag === "br") return "\n";
   if (tag === "strong" || tag === "b") return `**${inner}**`;
   if (tag === "em" || tag === "i") return `*${inner}*`;
+  if (tag === "s" || tag === "del" || tag === "strike") return `~~${inner}~~`;
   if (tag === "u") return `__${inner}__`;
+  if (tag === "mark") {
+    const bg = node.style.backgroundColor ? rgbToHex(node.style.backgroundColor) : "#fef08a";
+    return `[hl:${bg || "#fef08a"}]${inner}[/hl]`;
+  }
   if (tag === "sup") return `[sup]${inner}[/sup]`;
   if (tag === "sub") return `[sub]${inner}[/sub]`;
   if (tag === "span" && inner) {
@@ -191,6 +259,17 @@ function tableToText(el: HTMLElement): string {
 
 function blockToText(el: HTMLElement): string {
   const tag = el.tagName.toLowerCase();
+  if (tag === "hr") return "[PAGEBREAK]";
+  if (tag === "img") {
+    const src = el.getAttribute("src") || "";
+    if (!src) return "";
+    const w = el.style.width || "75%";
+    const ml = el.style.marginLeft;
+    const mr = el.style.marginRight;
+    const al = ml === "0px" || ml === "0" ? "left" : mr === "0px" || mr === "0" ? "right" : "center";
+    const alt = encodeURIComponent(el.getAttribute("alt") || "");
+    return `[IMG:w=${w};al=${al};alt=${alt}]${src}[/IMG]`;
+  }
   if (tag === "table") return tableToText(el);
 
   if (tag === "ul" || tag === "ol") {
@@ -210,7 +289,24 @@ function blockToText(el: HTMLElement): string {
   if (tag === "h4") return `#### ${inner}`;
 
   const align = textAlignOf(el);
-  return align ? `[AL:${align}] ${inner}` : inner;
+  const pfParts: string[] = [];
+  const ml = parseFloat(el.style.marginLeft || "");
+  if (Number.isFinite(ml) && ml > 0) pfParts.push(`l=${ml}`);
+  const mr = parseFloat(el.style.marginRight || "");
+  if (Number.isFinite(mr) && mr > 0) pfParts.push(`r=${mr}`);
+  const ti = parseFloat(el.style.textIndent || "");
+  if (Number.isFinite(ti) && ti !== 0) pfParts.push(`ti=${ti}`);
+  const mt = parseFloat(el.style.marginTop || "");
+  if (Number.isFinite(mt) && mt > 0) pfParts.push(`sb=${mt}`);
+  const mb = parseFloat(el.style.marginBottom || "");
+  if (Number.isFinite(mb) && mb > 0) pfParts.push(`sa=${mb}`);
+  const lh = parseFloat(el.style.lineHeight || "");
+  if (Number.isFinite(lh) && lh > 0) pfParts.push(`lh=${lh}`);
+
+  const prefixes: string[] = [];
+  if (align) prefixes.push(`[AL:${align}]`);
+  if (pfParts.length > 0) prefixes.push(`[PF:${pfParts.join(";")}]`);
+  return prefixes.length > 0 ? `${prefixes.join(" ")} ${inner}` : inner;
 }
 
 function collectBlocks(node: Node, out: string[]): void {
@@ -224,7 +320,7 @@ function collectBlocks(node: Node, out: string[]): void {
     const hasBlockChild = Array.from(node.childNodes).some(
       (child) =>
         isElement(child) &&
-        ["div", "p", "h1", "h2", "h3", "h4", "ul", "ol", "table"].includes(child.tagName.toLowerCase())
+        ["div", "p", "h1", "h2", "h3", "h4", "ul", "ol", "table", "img", "hr"].includes(child.tagName.toLowerCase())
     );
     if (hasBlockChild) {
       for (const child of Array.from(node.childNodes)) collectBlocks(child, out);

@@ -80,9 +80,11 @@ interface RunStyle {
   bold?: boolean
   italics?: boolean
   underline?: boolean
+  strike?: boolean
   sup?: boolean
   sub?: boolean
   color?: string
+  highlightFill?: string
   sizeHalfPt?: number
   font?: string
 }
@@ -108,7 +110,7 @@ function parseInlineRuns(
 ): (TextRun | DocxMath)[] {
   const tokens = text
     .split(
-      /(\$\$[^$]+\$\$|\$[^$]+\$|\*\*[^*]+\*\*|\*[^*]+\*|__[^_]+__|\[sup\].*?\[\/sup\]|\[sub\].*?\[\/sub\]|\[st:[^\]]*\].*?\[\/st\])/g
+      /(\$\$[^$]+\$\$|\$[^$]+\$|\*\*[^*]+\*\*|~~[^~]+~~|\*[^*]+\*|__[^_]+__|\[sup\].*?\[\/sup\]|\[sub\].*?\[\/sub\]|\[hl:#[0-9a-fA-F]{6}\].*?\[\/hl\]|\[st:[^\]]*\].*?\[\/st\])/g
     )
     .filter(Boolean)
   const recurse = (inner: string, extra: Partial<RunStyle>) =>
@@ -120,10 +122,13 @@ function parseInlineRuns(
       return [new DocxMath({ children: [new MathRun(expr)] })]
     }
     if (token.startsWith("**") && token.endsWith("**")) return recurse(token.slice(2, -2), { bold: true })
+    if (token.startsWith("~~") && token.endsWith("~~")) return recurse(token.slice(2, -2), { strike: true })
     if (token.startsWith("__") && token.endsWith("__")) return recurse(token.slice(2, -2), { underline: true })
     if (token.startsWith("*") && token.endsWith("*") && token.length > 2) return recurse(token.slice(1, -1), { italics: true })
     if (token.startsWith("[sup]") && token.endsWith("[/sup]")) return recurse(token.slice(5, -6), { sup: true, sub: false })
     if (token.startsWith("[sub]") && token.endsWith("[/sub]")) return recurse(token.slice(5, -6), { sub: true, sup: false })
+    const hl = token.match(/^\[hl:(#[0-9a-fA-F]{6})\](.*)\[\/hl\]$/)
+    if (hl) return recurse(hl[2], { highlightFill: hl[1].slice(1) })
     const st = token.match(/^\[st:([^\]]*)\](.*)\[\/st\]$/)
     if (st) return recurse(st[2], parseStyleAttrs(st[1]))
     return [
@@ -134,15 +139,18 @@ function parseInlineRuns(
         bold: baseBold || style.bold,
         italics: style.italics,
         underline: style.underline ? {} : undefined,
+        strike: style.strike,
         superScript: style.sup,
         subScript: style.sub,
         color: style.color,
+        shading: style.highlightFill ? { fill: style.highlightFill } : undefined,
       }),
     ]
   })
 }
 
 const ALIGN_PREFIX = /^\[AL:(left|center|right|justify)\]\s?/
+const PARA_FORMAT_PREFIX = /^\[PF:([^\]]+)\]\s?/
 const TABLE_LINE = /^\|.*\|$/
 const LIST_LINE = /^([A-Z]\.|[a-z]\.|\d+\.|[•-])\s+/
 
@@ -204,6 +212,52 @@ function buildChapterParagraphs(
     const line = rawLine.trim()
     if (!line) continue
 
+    if (line === "[PAGEBREAK]") {
+      paragraphs.push(new Paragraph({ pageBreakBefore: true, children: [] }))
+      continue
+    }
+
+    const imgLine = line.match(/^\[IMG:([^\]]*)\](.*?)\[\/IMG\]$/)
+    if (imgLine) {
+      const meta = imgLine[1]
+      const src = imgLine[2]
+      let wPct = 75
+      let al: "left" | "center" | "right" = "center"
+      let alt = "Gambar"
+      for (const p of meta.split(";")) {
+        const [k, ...r] = p.split("=")
+        const v = r.join("=")
+        if (k === "w") wPct = Math.max(15, Math.min(100, parseInt(v, 10) || 75))
+        else if (k === "al" && (v === "left" || v === "center" || v === "right")) al = v
+        else if (k === "alt" && v) alt = decodeURIComponent(v)
+      }
+      const b64Match = src.match(/^data:image\/(png|jpeg|jpg);base64,(.+)$/i)
+      if (b64Match) {
+        const type = b64Match[1].toLowerCase() === "png" ? "png" : "jpg"
+        const bin = atob(b64Match[2])
+        const bytes = new Uint8Array(bin.length)
+        for (let b = 0; b < bin.length; b += 1) bytes[b] = bin.charCodeAt(b)
+        const targetW = Math.round(450 * (wPct / 100))
+        const targetH = Math.round(targetW * 0.65)
+        paragraphs.push(
+          new Paragraph({
+            alignment: al === "left" ? AlignmentType.LEFT : al === "right" ? AlignmentType.RIGHT : AlignmentType.CENTER,
+            spacing: { before: 120, after: 120 },
+            children: [new ImageRun({ data: bytes, transformation: { width: targetW, height: targetH }, type })],
+          })
+        )
+      } else {
+        paragraphs.push(
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { before: 120, after: 120 },
+            children: [new TextRun({ text: `[${alt}]`, italics: true, font, size: bodySizeHalfPt })],
+          })
+        )
+      }
+      continue
+    }
+
     if (TABLE_LINE.test(line)) {
       const rows: string[][] = []
       while (i < lines.length && TABLE_LINE.test(lines[i].trim())) {
@@ -216,9 +270,25 @@ function buildChapterParagraphs(
       continue
     }
 
-    const alignMatch = line.match(ALIGN_PREFIX)
-    const bodyAlignForLine = alignOf(alignMatch?.[1], bodyAlign)
-    const text = alignMatch ? line.replace(ALIGN_PREFIX, "") : line
+    let text = line
+    let alignStr: string | undefined
+    let pfRaw: string | undefined
+    for (let k = 0; k < 2; k += 1) {
+      const aMatch = text.match(ALIGN_PREFIX)
+      if (aMatch && !alignStr) {
+        alignStr = aMatch[1]
+        text = text.replace(ALIGN_PREFIX, "")
+        continue
+      }
+      const pMatch = text.match(PARA_FORMAT_PREFIX)
+      if (pMatch && !pfRaw) {
+        pfRaw = pMatch[1]
+        text = text.replace(PARA_FORMAT_PREFIX, "")
+        continue
+      }
+      break
+    }
+    const bodyAlignForLine = alignOf(alignStr, bodyAlign)
 
     if (text.startsWith("#### ")) {
       paragraphs.push(
@@ -277,11 +347,48 @@ function buildChapterParagraphs(
     }
 
     const isListLine = LIST_LINE.test(text)
+    const customIndent: { left?: number; right?: number; firstLine?: number; hanging?: number } = isListLine
+      ? { left: listIndentTwip }
+      : { firstLine: firstLineTwip }
+    let customBefore: number | undefined
+    let customAfter = paragraphAfter
+    let customLine = lineSpacing
+
+    if (pfRaw) {
+      let leftCm = 0
+      let rightCm = 0
+      let tiCm = 0
+      for (const part of pfRaw.split(";")) {
+        const [k, v] = part.split("=")
+        const num = parseFloat(v || "")
+        if (!Number.isFinite(num)) continue
+        if (k === "l") leftCm = num
+        else if (k === "r") rightCm = num
+        else if (k === "ti") tiCm = num
+        else if (k === "sb" && num >= 0) customBefore = Math.round(num * 20)
+        else if (k === "sa" && num >= 0) customAfter = Math.round(num * 20)
+        else if (k === "lh" && num > 0) customLine = spacingToLineValue(num)
+      }
+      if (leftCm > 0) customIndent.left = cmToTwip(leftCm)
+      if (rightCm > 0) customIndent.right = cmToTwip(rightCm)
+      if (tiCm > 0) {
+        delete customIndent.hanging
+        customIndent.firstLine = cmToTwip(tiCm)
+      } else if (tiCm < 0) {
+        delete customIndent.firstLine
+        customIndent.hanging = cmToTwip(Math.abs(tiCm))
+      }
+    }
+
     paragraphs.push(
       new Paragraph({
         alignment: bodyAlignForLine,
-        indent: isListLine ? { left: listIndentTwip } : { firstLine: firstLineTwip },
-        spacing: { after: paragraphAfter, line: lineSpacing },
+        indent: customIndent,
+        spacing: {
+          ...(customBefore !== undefined ? { before: customBefore } : {}),
+          after: customAfter,
+          line: customLine,
+        },
         children: parseInlineRuns(text, font, bodySizeHalfPt),
       })
     )

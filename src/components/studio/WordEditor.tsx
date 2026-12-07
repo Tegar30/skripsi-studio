@@ -1,8 +1,9 @@
 "use client";
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { Extension } from "@tiptap/core";
-import { useEditor, EditorContent } from "@tiptap/react";
+import { Extension, Mark, Node as TiptapNode } from "@tiptap/core";
+import { useEditor, EditorContent, NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
+import { academicTextToHtml, escapeHtml } from "@/lib/rich-text";
 import StarterKit from "@tiptap/starter-kit";
 import OrderedList from "@tiptap/extension-ordered-list";
 import BulletList from "@tiptap/extension-bullet-list";
@@ -20,6 +21,8 @@ import {
   Bold,
   Italic,
   Underline as UnderlineIcon,
+  Strikethrough,
+  Highlighter,
   AlignLeft,
   AlignCenter,
   AlignRight,
@@ -30,8 +33,8 @@ import {
   Sigma,
   Undo2,
   Redo2,
-  FileText,
   Plus,
+  Minus,
   Trash2,
   Subscript as SubIcon,
   Superscript as SupIcon,
@@ -42,9 +45,292 @@ import {
   IndentDecrease,
   Lock,
   SlidersHorizontal,
+  Image as ImageIcon,
+  BarChart3,
+  Search,
+  SeparatorHorizontal,
+  Captions,
 } from "lucide-react";
 import { WorkspaceRuler } from "./WorkspaceRuler";
 import { normalizeChapterTitle, toRomanNumeral } from "@/lib/project-store";
+
+function ResizableImageView({ node, selected, updateAttributes }: NodeViewProps) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [dragging, setDragging] = useState(false);
+
+  const widthStr = String(node.attrs.width || "75%");
+  const align = String(node.attrs.align || "center");
+  const justifyCls =
+    align === "left" ? "justify-start" : align === "right" ? "justify-end" : "justify-center";
+
+  const startResize = (e: React.PointerEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const handleEl = e.currentTarget;
+    const wrapper = wrapRef.current;
+    const parentEl = wrapper?.parentElement;
+    if (!wrapper || !parentEl) return;
+
+    try {
+      handleEl.setPointerCapture(e.pointerId);
+    } catch { /* abaikan */ }
+
+    const parentWidth = parentEl.getBoundingClientRect().width || 600;
+    const startX = e.clientX;
+    const startPx = wrapper.getBoundingClientRect().width;
+    setDragging(true);
+
+    const onMove = (ev: PointerEvent) => {
+      const delta = align === "right" ? startX - ev.clientX : ev.clientX - startX;
+      const nextPx = Math.max(60, Math.min(parentWidth, startPx + delta));
+      const pct = Math.max(15, Math.min(100, Math.round((nextPx / parentWidth) * 100)));
+      updateAttributes({ width: `${pct}%` });
+    };
+
+    const onUp = (ev: PointerEvent) => {
+      setDragging(false);
+      try {
+        if (handleEl.hasPointerCapture(ev.pointerId)) {
+          handleEl.releasePointerCapture(ev.pointerId);
+        }
+      } catch { /* abaikan */ }
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  };
+
+  return (
+    <NodeViewWrapper contentEditable={false} className={`my-3 flex w-full ${justifyCls}`}>
+      <div
+        ref={wrapRef}
+        className={`group relative inline-block select-none rounded transition-shadow ${
+          selected || dragging ? "ring-2 ring-accent ring-offset-2" : "hover:ring-1 hover:ring-accent/60"
+        }`}
+        style={{ width: widthStr, maxWidth: "100%" }}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- gambar/shape/grafik dinamis dari editor */}
+        <img
+          src={String(node.attrs.src || "")}
+          alt={String(node.attrs.alt || "")}
+          className="block h-auto w-full rounded"
+          draggable={false}
+        />
+        {dragging ? (
+          <span className="pointer-events-none absolute right-2 top-2 rounded bg-ink/85 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-white">
+            {widthStr}
+          </span>
+        ) : null}
+        {/* Handle drag sudut kanan-bawah */}
+        <button
+          type="button"
+          onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
+          onPointerDown={startResize}
+          aria-label="Geser untuk mengubah ukuran objek"
+          title="Geser untuk mengubah ukuran"
+          className={`absolute -bottom-2 -right-2 z-30 h-4 w-4 cursor-nwse-resize rounded-sm border-2 border-paper bg-accent shadow transition-opacity ${
+            selected || dragging ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+          }`}
+        />
+        {/* Handle drag sisi kanan */}
+        <button
+          type="button"
+          onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
+          onPointerDown={startResize}
+          aria-label="Geser sisi kanan untuk mengubah lebar"
+          title="Geser untuk mengubah lebar"
+          className={`absolute right-0 top-1/2 z-30 h-7 w-2.5 -translate-y-1/2 translate-x-1/2 cursor-ew-resize rounded-full border border-paper bg-accent shadow transition-opacity ${
+            selected || dragging ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+          }`}
+        />
+      </div>
+    </NodeViewWrapper>
+  );
+}
+
+const AcademicImage = TiptapNode.create({
+  name: "academicImage",
+  group: "block",
+  atom: true,
+  addAttributes() {
+    return {
+      src: { default: null },
+      alt: { default: "" },
+      width: { default: "75%" },
+      align: { default: "center" },
+    };
+  },
+  parseHTML() {
+    return [{ tag: "img[src]" }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    const w = HTMLAttributes.width || "75%";
+    const align = HTMLAttributes.align || "center";
+    const margin =
+      align === "left"
+        ? "12px auto 12px 0"
+        : align === "right"
+          ? "12px 0 12px auto"
+          : "12px auto";
+    return [
+      "img",
+      {
+        src: HTMLAttributes.src,
+        alt: HTMLAttributes.alt || "",
+        style: `max-width: 100%; width: ${w}; display: block; margin: ${margin}; border-radius: 4px; cursor: pointer;`,
+      },
+    ];
+  },
+  addNodeView() {
+    return ReactNodeViewRenderer(ResizableImageView);
+  },
+});
+
+function buildChartDataUrl(title: string, kind: "bar" | "line", rowsText: string): string {
+  const rows = rowsText
+    .split("\n")
+    .map((l) => l.split(",").map((p) => p.trim()))
+    .filter((parts) => parts.length >= 2 && Number.isFinite(parseFloat(parts[1])))
+    .map(([label, val]) => ({ label, value: parseFloat(val) }));
+  const data = rows.length > 0 ? rows : [{ label: "Data A", value: 10 }, { label: "Data B", value: 20 }];
+  const maxVal = Math.max(...data.map((d) => d.value), 1);
+  const w = 520;
+  const h = 280;
+  const padL = 50;
+  const padR = 24;
+  const padT = 44;
+  const padB = 46;
+  const plotW = w - padL - padR;
+  const plotH = h - padT - padB;
+
+  let seriesSvg = "";
+  if (kind === "bar") {
+    const slotW = plotW / data.length;
+    const barW = Math.min(48, slotW * 0.6);
+    seriesSvg = data
+      .map((d, i) => {
+        const bh = (d.value / maxVal) * plotH;
+        const x = padL + i * slotW + (slotW - barW) / 2;
+        const y = padT + plotH - bh;
+        return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" fill="#365d4c" rx="2" />
+          <text x="${(x + barW / 2).toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#203a32">${d.value}</text>
+          <text x="${(x + barW / 2).toFixed(1)}" y="${h - 22}" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#55655d">${escapeHtml(d.label.slice(0, 12))}</text>`;
+      })
+      .join("");
+  } else {
+    const stepX = data.length > 1 ? plotW / (data.length - 1) : 0;
+    const pts = data.map((d, i) => ({
+      x: data.length === 1 ? padL + plotW / 2 : padL + i * stepX,
+      y: padT + plotH - (d.value / maxVal) * plotH,
+      ...d,
+    }));
+    const poly = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+    seriesSvg = `<polyline fill="none" stroke="#365d4c" stroke-width="2.5" points="${poly}" />` +
+      pts
+        .map(
+          (p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4" fill="#365d4c" />
+            <text x="${p.x.toFixed(1)}" y="${(p.y - 9).toFixed(1)}" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#203a32">${p.value}</text>
+            <text x="${p.x.toFixed(1)}" y="${h - 22}" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#55655d">${escapeHtml(p.label.slice(0, 12))}</text>`
+        )
+        .join("");
+  }
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="background:#ffffff">
+    <text x="${w / 2}" y="24" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="700" fill="#203a32">${escapeHtml(title.trim() || "Grafik Data")}</text>
+    <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="#dce4dd" stroke-width="1.5" />
+    <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="#dce4dd" stroke-width="1.5" />
+    ${seriesSvg}
+  </svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+const TextHighlight = Mark.create({
+  name: "textHighlight",
+  addAttributes() {
+    return {
+      color: {
+        default: "#fef08a",
+        parseHTML: (el) => (el as HTMLElement).style.backgroundColor || null,
+        renderHTML: (attrs) => (attrs.color ? { style: `background-color: ${attrs.color}` } : {}),
+      },
+    };
+  },
+  parseHTML() {
+    return [{ tag: "mark" }, { style: "background-color" }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["mark", HTMLAttributes, 0];
+  },
+});
+
+const HIGHLIGHT_COLORS = [
+  { label: "Kuning", value: "#fef08a" },
+  { label: "Hijau", value: "#bbf7d0" },
+  { label: "Biru", value: "#bae6fd" },
+  { label: "Merah Muda", value: "#fbcfe8" },
+] as const;
+
+function tsvToHtmlTable(plain: string): string | null {
+  const lines = plain.replace(/\r\n/g, "\n").split("\n").filter((l) => l.trim().length > 0);
+  if (lines.length < 2 || !lines.every((l) => l.includes("\t"))) return null;
+  const rows = lines.map((l) => l.split("\t").map((c) => c.trim()));
+  const cols = Math.max(...rows.map((r) => r.length));
+  if (cols < 2) return null;
+  const [header, ...body] = rows;
+  const pad = (r: string[]) => {
+    const out = [...r];
+    while (out.length < cols) out.push("");
+    return out;
+  };
+  const headHtml = `<thead><tr>${pad(header).map((c) => `<th>${escapeHtml(c)}</th>`).join("")}</tr></thead>`;
+  const bodyHtml = body.map((r) => `<tr>${pad(r).map((c) => `<td>${escapeHtml(c)}</td>`).join("")}</tr>`).join("");
+  return `<table>${headHtml}<tbody>${bodyHtml}</tbody></table>`;
+}
+
+function isMarkdownTableText(plain: string): boolean {
+  const lines = plain.replace(/\r\n/g, "\n").split("\n").map((l) => l.trim()).filter(Boolean);
+  return lines.length >= 2 && lines.filter((l) => /^\|.*\|$/.test(l)).length >= 2;
+}
+
+function sanitizePastedHtmlTable(html: string): string | null {
+  if (typeof DOMParser === "undefined") return null;
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const table = doc.querySelector("table");
+  if (!table) return null;
+  const rows = Array.from(table.querySelectorAll("tr"));
+  if (rows.length === 0) return null;
+
+  const cleanRows = rows
+    .map((tr, rIdx) => {
+      const cells = Array.from(tr.querySelectorAll("th, td"));
+      if (cells.length === 0) return null;
+      const cellHtml = cells
+        .map((cell) => {
+          const isHeader = cell.tagName.toLowerCase() === "th" || rIdx === 0;
+          const tag = isHeader ? "th" : "td";
+          const colspan = cell.getAttribute("colspan");
+          const rowspan = cell.getAttribute("rowspan");
+          const attrs = [
+            colspan && Number(colspan) > 1 ? ` colspan="${Number(colspan)}"` : "",
+            rowspan && Number(rowspan) > 1 ? ` rowspan="${Number(rowspan)}"` : "",
+          ].join("");
+          const text = escapeHtml((cell.textContent || "").replace(/\s+/g, " ").trim());
+          return `<${tag}${attrs}>${text}</${tag}>`;
+        })
+        .join("");
+      return { isHeaderRow: rIdx === 0, html: `<tr>${cellHtml}</tr>` };
+    })
+    .filter((r): r is { isHeaderRow: boolean; html: string } => r !== null);
+
+  if (cleanRows.length === 0) return null;
+  const [first, ...rest] = cleanRows;
+  const bodyHtml = rest.map((r) => r.html).join("");
+  return `<table><thead>${first.html}</thead>${bodyHtml ? `<tbody>${bodyHtml}</tbody>` : ""}</table>`;
+}
 
 type SpecialIndent = "none" | "first-line" | "hanging";
 
@@ -297,7 +583,6 @@ interface WordEditorProps {
   onSelectSubchapter?: (subId: string) => void;
   onDirty: () => void;
   onSelectionChange: (selectedText: string) => void;
-  onImportCsvClick: () => void;
   header?: React.ReactNode;
 }
 
@@ -313,7 +598,7 @@ function getPaperDimensions(paperSize?: string): { label: string; widthPx: numbe
 }
 
 const toolBtn =
-  "flex h-8 min-w-8 shrink-0 items-center justify-center rounded px-2 text-muted hover:bg-accent-soft hover:text-ink disabled:opacity-40";
+  "flex h-7 min-w-7 shrink-0 items-center justify-center rounded px-1.5 text-muted hover:bg-accent-soft hover:text-ink disabled:opacity-40";
 const toolBtnActive = "bg-accent-soft text-ink font-semibold";
 
 export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(function WordEditor(
@@ -330,7 +615,6 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(function
     onSelectSubchapter,
     onDirty,
     onSelectionChange,
-    onImportCsvClick,
     header,
   },
   ref
@@ -339,6 +623,19 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(function
   const scrollRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const [pageInfo, setPageInfo] = useState({ current: 1, total: 1, words: 0 });
+  const [zoom, setZoom] = useState(100);
+  const [tablePicker, setTablePicker] = useState<{ x: number; y: number } | null>(null);
+  const [tableHover, setTableHover] = useState<{ r: number; c: number }>({ r: 3, c: 3 });
+  const [highlightMenu, setHighlightMenu] = useState<{ x: number; y: number } | null>(null);
+  const [chartOpen, setChartOpen] = useState(false);
+  const [chartTitle, setChartTitle] = useState("Distribusi Data Penelitian");
+  const [chartKind, setChartKind] = useState<"bar" | "line">("bar");
+  const [chartData, setChartData] = useState("2022, 42\n2023, 68\n2024, 85\n2025, 94");
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState("");
+  const [replaceQuery, setReplaceQuery] = useState("");
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const editorInstanceRef = useRef<ReturnType<typeof useEditor>>(null);
   const [indentMenu, setIndentMenu] = useState<{ x: number; y: number } | null>(null);
   const [indentLeftInput, setIndentLeftInput] = useState("0");
   const [indentRightInput, setIndentRightInput] = useState("0");
@@ -363,6 +660,8 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(function
       StyledOrderedList,
       StyledBulletList,
       ParagraphIndent,
+      TextHighlight,
+      AcademicImage,
       TextStyle,
       Color,
       FontFamily,
@@ -385,17 +684,44 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(function
     editorProps: {
       attributes: {
         class:
-          "min-h-[60vh] w-full bg-transparent font-serif text-[17px] leading-[1.85] text-ink outline-none [&_h2]:mb-4 [&_h2]:text-center [&_h2]:text-base [&_h2]:font-bold [&_h3]:mb-3 [&_h3]:text-sm [&_h3]:font-bold [&_h4]:mb-2 [&_h4]:text-sm [&_h4]:font-semibold [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-2 [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:bg-accent-soft [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_th]:font-semibold [&_ul]:list-disc [&_ul]:pl-6",
+          "min-h-[60vh] w-full bg-transparent font-serif text-[17px] leading-[1.85] text-ink outline-none [&_h2]:mb-4 [&_h2]:text-center [&_h2]:text-base [&_h2]:font-bold [&_h3]:mb-3 [&_h3]:text-sm [&_h3]:font-bold [&_h4]:mb-2 [&_h4]:text-sm [&_h4]:font-semibold [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-2 [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_td.selectedCell]:bg-accent-soft/70 [&_th]:border [&_th]:border-line [&_th]:bg-accent-soft [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_th]:font-semibold [&_th.selectedCell]:bg-accent-soft [&_ul]:list-disc [&_ul]:pl-6",
         role: "textbox",
         "aria-multiline": "true",
         "aria-label": "Konten sub-bab",
       },
       handlePaste: (_view, event) => {
         if (locked) return true;
+        const ed = editorInstanceRef.current;
+        if (!ed) return false;
+        const html = event.clipboardData?.getData("text/html") || "";
+        if (/<table[\s>]/i.test(html)) {
+          const cleanTable = sanitizePastedHtmlTable(html);
+          if (cleanTable) {
+            event.preventDefault();
+            ed.chain().focus().insertContent(cleanTable).run();
+            return true;
+          }
+          return false;
+        }
         const plain = event.clipboardData?.getData("text/plain");
         if (!plain) return false;
+        if (isMarkdownTableText(plain)) {
+          event.preventDefault();
+          ed.chain().focus().insertContent(academicTextToHtml(plain)).run();
+          return true;
+        }
+        const tsvHtml = tsvToHtmlTable(plain);
+        if (tsvHtml) {
+          event.preventDefault();
+          ed.chain().focus().insertContent(tsvHtml).run();
+          return true;
+        }
         event.preventDefault();
-        editor?.chain().focus().insertContent(plain).run();
+        if (plain.includes("\n")) {
+          ed.chain().focus().insertContent(academicTextToHtml(plain)).run();
+        } else {
+          ed.chain().focus().insertContent(plain).run();
+        }
         return true;
       },
     },
@@ -415,6 +741,7 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(function
   });
 
   useEffect(() => {
+    editorInstanceRef.current = editor;
     if (editor) {
       editor.setEditable(!locked);
     }
@@ -427,8 +754,16 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(function
     const totalHeight = Math.max(sheet.scrollHeight, paper.heightPx);
     const total = Math.max(1, Math.ceil(totalHeight / paper.heightPx));
     const current = Math.min(total, Math.max(1, Math.floor((scroller.scrollTop + paper.heightPx * 0.35) / paper.heightPx) + 1));
-    const text = editor?.getText() ?? "";
-    const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+    const activeText = editor?.getText() ?? "";
+    const countWords = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
+    let words = countWords(activeText);
+    if (fullScrollSections && fullScrollSections.length > 0) {
+      words = fullScrollSections.reduce((sum, sec) => {
+        if (sec.subId === activeSubId) return sum + countWords(activeText);
+        const plainSec = sec.html.replace(/<[^>]+>/g, " ");
+        return sum + countWords(plainSec);
+      }, 0);
+    }
     setPageInfo({ current, total, words });
   };
 
@@ -485,6 +820,10 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(function
   };
 
   const inTable = editor?.isActive("table") ?? false;
+  const inImage = editor?.isActive("academicImage") ?? false;
+  const imageAttrs = inImage ? editor?.getAttributes("academicImage") : null;
+  const currentImgWidth = parseInt(String(imageAttrs?.width || "75%"), 10) || 75;
+  const currentImgAlign = String(imageAttrs?.align || "center");
 
   const [caseMenu, setCaseMenu] = useState<{ x: number; y: number } | null>(null);
   const [listMenu, setListMenu] = useState<{ kind: "ordered" | "bullet"; x: number; y: number } | null>(null);
@@ -537,415 +876,793 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(function
   const currentSize = String(parseFloat((editor?.getAttributes("textStyle").fontSize as string | undefined) ?? "") || "");
   const currentColor = (editor?.getAttributes("textStyle").color as string | undefined) ?? "";
 
+  const stepFontSize = (delta: 1 | -1) => {
+    if (!editor || locked) return;
+    const cur = parseFloat(currentSize) || 12;
+    const idx = FONT_SIZE_OPTIONS.findIndex((pt) => pt >= cur);
+    const baseIdx = idx === -1 ? FONT_SIZE_OPTIONS.length - 1 : idx;
+    const nextIdx = Math.max(0, Math.min(FONT_SIZE_OPTIONS.length - 1, baseIdx + delta));
+    editor.chain().focus().setFontSize(`${FONT_SIZE_OPTIONS[nextIdx]}pt`).run();
+  };
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      {/* Word-style Ribbon Toolbar (wraps cleanly into 2 neat rows on laptop screens) */}
-      <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-line bg-paper px-3 py-1.5">
-        <button
-          type="button"
-          disabled={locked || !editor?.can().undo()}
-          onClick={() => editor?.chain().focus().undo().run()}
-          className={toolBtn}
-          aria-label="Urungkan (Undo)"
-          title="Urungkan (Ctrl+Z)"
-        >
-          <Undo2 className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          disabled={locked || !editor?.can().redo()}
-          onClick={() => editor?.chain().focus().redo().run()}
-          className={toolBtn}
-          aria-label="Ulangi (Redo)"
-          title="Ulangi (Ctrl+Y)"
-        >
-          <Redo2 className="h-3.5 w-3.5" />
-        </button>
-
-        <span className="mx-1 h-4 w-px shrink-0 bg-line" aria-hidden="true" />
-
-        <select
-          aria-label="Jenis font"
-          disabled={locked || !editor}
-          value={currentFont}
-          onChange={(e) => {
-            if (!editor) return;
-            if (e.target.value) editor.chain().focus().setFontFamily(e.target.value).run();
-            else editor.chain().focus().unsetFontFamily().run();
-          }}
-          className="h-8 w-36 shrink-0 rounded border border-line bg-canvas px-2 text-xs text-ink focus:border-accent focus:outline-none disabled:opacity-40"
-        >
-          <option value="">Font bawaan</option>
-          {FONT_BODY_OPTIONS.map((f) => (
-            <option key={f} value={f}>{f}</option>
-          ))}
-        </select>
-        <select
-          aria-label="Ukuran font"
-          disabled={locked || !editor}
-          value={currentSize}
-          onChange={(e) => {
-            if (!editor) return;
-            if (e.target.value) editor.chain().focus().setFontSize(`${e.target.value}pt`).run();
-            else editor.chain().focus().unsetFontSize().run();
-          }}
-          className="h-8 w-20 shrink-0 rounded border border-line bg-canvas px-2 text-xs text-ink focus:border-accent focus:outline-none disabled:opacity-40"
-        >
-          <option value="">Ukuran</option>
-          {FONT_SIZE_OPTIONS.map((pt) => (
-            <option key={pt} value={String(pt)}>{pt} pt</option>
-          ))}
-        </select>
-
-        <span className="mx-1 h-4 w-px shrink-0 bg-line" aria-hidden="true" />
-
-        <select
-          aria-label="Gaya paragraf"
-          disabled={locked || !editor}
-          value={
-            editor?.isActive("heading", { level: 2 })
-              ? "h2"
-              : editor?.isActive("heading", { level: 3 })
-                ? "h3"
-                : editor?.isActive("heading", { level: 4 })
-                  ? "h4"
-                  : "p"
-          }
-          onChange={(e) => {
-            if (!editor) return;
-            const v = e.target.value;
-            if (v === "p") editor.chain().focus().setParagraph().run();
-            else if (v === "h2") editor.chain().focus().toggleHeading({ level: 2 }).run();
-            else if (v === "h3") editor.chain().focus().toggleHeading({ level: 3 }).run();
-            else if (v === "h4") editor.chain().focus().toggleHeading({ level: 4 }).run();
-          }}
-          className="h-7 rounded border border-line bg-canvas px-2 text-xs text-ink focus:border-accent focus:outline-none disabled:opacity-40"
-        >
-          <option value="p">Paragraf</option>
-          <option value="h2">Sub-bab (H2)</option>
-          <option value="h3">Sub-sub-bab (H3)</option>
-          <option value="h4">Heading 4</option>
-        </select>
-
-        <span className="mx-1 h-4 w-px bg-line" aria-hidden="true" />
-
-        <button
-          type="button"
-          disabled={locked || !editor}
-          onClick={() => editor?.chain().focus().toggleBold().run()}
-          className={`${toolBtn} ${editor?.isActive("bold") ? toolBtnActive : ""}`}
-          aria-label="Tebal (Bold)"
-          title="Tebal (Ctrl+B)"
-        >
-          <Bold className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          disabled={locked || !editor}
-          onClick={() => editor?.chain().focus().toggleItalic().run()}
-          className={`${toolBtn} ${editor?.isActive("italic") ? toolBtnActive : ""}`}
-          aria-label="Miring (Italic)"
-          title="Miring (Ctrl+I)"
-        >
-          <Italic className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          disabled={locked || !editor}
-          onClick={() => editor?.chain().focus().toggleUnderline().run()}
-          className={`${toolBtn} ${editor?.isActive("underline") ? toolBtnActive : ""}`}
-          aria-label="Garis Bawah (Underline)"
-          title="Garis Bawah (Ctrl+U)"
-        >
-          <UnderlineIcon className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          disabled={locked || !editor}
-          onClick={() => editor?.chain().focus().toggleSubscript().run()}
-          className={`${toolBtn} ${editor?.isActive("subscript") ? toolBtnActive : ""}`}
-          aria-label="Subscript (x₂)"
-          title="Subscript (x₂)"
-        >
-          <SubIcon className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          disabled={locked || !editor}
-          onClick={() => editor?.chain().focus().toggleSuperscript().run()}
-          className={`${toolBtn} ${editor?.isActive("superscript") ? toolBtnActive : ""}`}
-          aria-label="Superscript (x²)"
-          title="Superscript (x²)"
-        >
-          <SupIcon className="h-3.5 w-3.5" />
-        </button>
-        <label
-          className={`${toolBtn} relative cursor-pointer ${locked ? "pointer-events-none opacity-40" : ""}`}
-          title="Warna font"
-        >
-          <span className="flex flex-col items-center text-xs font-bold leading-none text-ink">
-            A
-            <span className="mt-0.5 h-1 w-4 rounded-sm" style={{ backgroundColor: currentColor || "#000000" }} />
-          </span>
-          <input
-            type="color"
-            aria-label="Warna font"
-            value={/^#[0-9a-fA-F]{6}$/.test(currentColor) ? currentColor : "#000000"}
-            onChange={(e) => editor?.chain().focus().setColor(e.target.value).run()}
-            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-          />
-        </label>
-        <button
-          type="button"
-          disabled={locked || !editor}
-          onClick={(e) => {
-            const r = e.currentTarget.getBoundingClientRect();
-            setCaseMenu((prev) => (prev ? null : { x: r.left, y: r.bottom + 4 }));
-          }}
-          className={toolBtn}
-          aria-label="Ubah huruf besar/kecil"
-          aria-haspopup="menu"
-          aria-expanded={caseMenu !== null}
-          title="Ubah huruf besar/kecil (Change Case)"
-        >
-          <CaseSensitive className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          disabled={locked || !editor}
-          onClick={() => editor?.chain().focus().unsetAllMarks().run()}
-          className={toolBtn}
-          aria-label="Hapus format teks"
-          title="Hapus format teks (warna, font, ukuran, dll.)"
-        >
-          <RemoveFormatting className="h-3.5 w-3.5" />
-        </button>
-
-        <span className="mx-1 h-4 w-px bg-line" aria-hidden="true" />
-
-        <button
-          type="button"
-          disabled={locked || !editor}
-          onClick={() => editor?.chain().focus().setTextAlign("left").run()}
-          className={`${toolBtn} ${editor?.isActive({ textAlign: "left" }) ? toolBtnActive : ""}`}
-          aria-label="Rata Kiri"
-          title="Rata Kiri"
-        >
-          <AlignLeft className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          disabled={locked || !editor}
-          onClick={() => editor?.chain().focus().setTextAlign("center").run()}
-          className={`${toolBtn} ${editor?.isActive({ textAlign: "center" }) ? toolBtnActive : ""}`}
-          aria-label="Rata Tengah"
-          title="Rata Tengah"
-        >
-          <AlignCenter className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          disabled={locked || !editor}
-          onClick={() => editor?.chain().focus().setTextAlign("right").run()}
-          className={`${toolBtn} ${editor?.isActive({ textAlign: "right" }) ? toolBtnActive : ""}`}
-          aria-label="Rata Kanan"
-          title="Rata Kanan"
-        >
-          <AlignRight className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          disabled={locked || !editor}
-          onClick={() => editor?.chain().focus().setTextAlign("justify").run()}
-          className={`${toolBtn} ${editor?.isActive({ textAlign: "justify" }) ? toolBtnActive : ""}`}
-          aria-label="Rata Kiri-Kanan (Justify)"
-          title="Rata Kiri-Kanan"
-        >
-          <AlignJustify className="h-3.5 w-3.5" />
-        </button>
-
-        <span className="mx-1 h-4 w-px bg-line" aria-hidden="true" />
-
-        <div className="inline-flex shrink-0 items-center">
-          <button
-            type="button"
-            disabled={locked || !editor}
-            onClick={() => editor?.chain().focus().toggleOrderedList().run()}
-            className={`${toolBtn} rounded-r-none ${editor?.isActive("orderedList") ? toolBtnActive : ""}`}
-            aria-label="Daftar Angka (1, 2, 3)"
-            title="Daftar Angka (1, 2, 3)"
-          >
-            <ListOrdered className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            disabled={locked || !editor}
-            onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              setListMenu((prev) =>
-                prev?.kind === "ordered" ? null : { kind: "ordered", x: r.left, y: r.bottom + 4 }
-              );
-            }}
-            className="flex h-8 w-4 shrink-0 items-center justify-center rounded-r text-muted hover:bg-accent-soft hover:text-ink disabled:opacity-40"
-            aria-label="Pilih gaya penomoran"
-            title="Pilih gaya penomoran (1., a., A., i.)"
-          >
-            <ChevronDown className="h-3 w-3" />
-          </button>
+      {/* Word-style Compact 2-Row Ribbon Toolbar */}
+      <div className="flex shrink-0 flex-wrap items-stretch gap-x-2.5 gap-y-1.5 border-b border-line bg-paper px-3 pt-1.5 pb-1">
+        {/* Grup 1: Riwayat & Sisipkan */}
+        <div className="flex flex-col justify-between gap-1 border-r border-line pr-2.5">
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              disabled={locked || !editor?.can().undo()}
+              onClick={() => editor?.chain().focus().undo().run()}
+              className={toolBtn}
+              aria-label="Urungkan (Undo)"
+              title="Urungkan (Ctrl+Z)"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={locked || !editor?.can().redo()}
+              onClick={() => editor?.chain().focus().redo().run()}
+              className={toolBtn}
+              aria-label="Ulangi (Redo)"
+              title="Ulangi (Ctrl+Y)"
+            >
+              <Redo2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              disabled={locked || !editor}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setTableHover({ r: 3, c: 3 });
+                setTablePicker((prev) => (prev ? null : { x: r.left, y: r.bottom + 4 }));
+              }}
+              className={`${toolBtn} ${tablePicker ? toolBtnActive : ""}`}
+              aria-label="Sisipkan Tabel"
+              aria-haspopup="dialog"
+              aria-expanded={tablePicker !== null}
+              title="Sisipkan Tabel (Pilih ukuran grid)"
+            >
+              <TableIcon className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={locked || !editor}
+              onClick={() => imageInputRef.current?.click()}
+              className={toolBtn}
+              aria-label="Sisipkan Gambar"
+              title="Sisipkan Gambar (PNG/JPG/WebP)"
+            >
+              <ImageIcon className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={locked || !editor}
+              onClick={() => setChartOpen(true)}
+              className={toolBtn}
+              aria-label="Sisipkan Grafik (Chart)"
+              title="Sisipkan Grafik (Chart)"
+            >
+              <BarChart3 className="h-3.5 w-3.5" />
+            </button>
+            <input
+              ref={imageInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="sr-only"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file || !editor || locked) return;
+                const reader = new FileReader();
+                reader.onload = () => {
+                  const src = typeof reader.result === "string" ? reader.result : "";
+                  if (src) {
+                    editor.chain().focus().insertContent({ type: "academicImage", attrs: { src, alt: file.name, width: "75%" } }).run();
+                  }
+                };
+                reader.readAsDataURL(file);
+              }}
+            />
+            <button
+              type="button"
+              disabled={locked || !editor}
+              onClick={insertEquation}
+              className={toolBtn}
+              aria-label="Sisipkan Rumus Matematika"
+              title="Sisipkan Rumus Matematika (Word Equation)"
+            >
+              <Sigma className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={locked || !editor}
+              onClick={() => editor?.chain().focus().setHorizontalRule().run()}
+              className={toolBtn}
+              aria-label="Sisipkan Pemisah Halaman (Page Break)"
+              title="Sisipkan Pemisah Halaman (Page Break)"
+            >
+              <SeparatorHorizontal className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={!editor}
+              onClick={() => setFindOpen((v) => !v)}
+              className={`${toolBtn} ${findOpen ? toolBtnActive : ""}`}
+              aria-label="Cari dan Ganti Teks"
+              title="Cari & Ganti (Find & Replace)"
+            >
+              <Search className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <span className="text-center text-[10px] leading-none text-muted">Sisipkan</span>
         </div>
-        <div className="inline-flex shrink-0 items-center">
-          <button
-            type="button"
-            disabled={locked || !editor}
-            onClick={() => editor?.chain().focus().toggleBulletList().run()}
-            className={`${toolBtn} rounded-r-none ${editor?.isActive("bulletList") ? toolBtnActive : ""}`}
-            aria-label="Daftar Poin (Bullet)"
-            title="Daftar Poin (Bullet)"
-          >
-            <List className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            disabled={locked || !editor}
-            onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              setListMenu((prev) =>
-                prev?.kind === "bullet" ? null : { kind: "bullet", x: r.left, y: r.bottom + 4 }
-              );
-            }}
-            className="flex h-8 w-4 shrink-0 items-center justify-center rounded-r text-muted hover:bg-accent-soft hover:text-ink disabled:opacity-40"
-            aria-label="Pilih gaya bullet"
-            title="Pilih gaya bullet (•, ○, ▪)"
-          >
-            <ChevronDown className="h-3 w-3" />
-          </button>
+
+        {/* Grup 2: Font (2 baris ala MS Word) */}
+        <div className="flex flex-col justify-between gap-1 border-r border-line pr-2.5">
+          <div className="flex items-center gap-1">
+            <select
+              aria-label="Jenis font"
+              disabled={locked || !editor}
+              value={currentFont}
+              onChange={(e) => {
+                if (!editor) return;
+                if (e.target.value) editor.chain().focus().setFontFamily(e.target.value).run();
+                else editor.chain().focus().unsetFontFamily().run();
+              }}
+              className="h-7 w-32 shrink-0 rounded border border-line bg-canvas px-1.5 text-xs text-ink focus:border-accent focus:outline-none disabled:opacity-40"
+            >
+              <option value="">Font bawaan</option>
+              {FONT_BODY_OPTIONS.map((f) => (
+                <option key={f} value={f}>{f}</option>
+              ))}
+            </select>
+            <select
+              aria-label="Ukuran font"
+              disabled={locked || !editor}
+              value={currentSize}
+              onChange={(e) => {
+                if (!editor) return;
+                if (e.target.value) editor.chain().focus().setFontSize(`${e.target.value}pt`).run();
+                else editor.chain().focus().unsetFontSize().run();
+              }}
+              className="h-7 w-16 shrink-0 rounded border border-line bg-canvas px-1.5 text-xs text-ink focus:border-accent focus:outline-none disabled:opacity-40"
+            >
+              <option value="">Pt</option>
+              {FONT_SIZE_OPTIONS.map((pt) => (
+                <option key={pt} value={String(pt)}>{pt}</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={locked || !editor}
+              onClick={() => stepFontSize(1)}
+              className={toolBtn}
+              aria-label="Perbesar ukuran font"
+              title="Perbesar Ukuran Font"
+            >
+              <span className="text-xs font-semibold leading-none">A<sup className="text-[9px]">^</sup></span>
+            </button>
+            <button
+              type="button"
+              disabled={locked || !editor}
+              onClick={() => stepFontSize(-1)}
+              className={toolBtn}
+              aria-label="Perkecil ukuran font"
+              title="Perkecil Ukuran Font"
+            >
+              <span className="text-xs font-semibold leading-none">A<sup className="text-[9px]">v</sup></span>
+            </button>
+            <button
+              type="button"
+              disabled={locked || !editor}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setCaseMenu((prev) => (prev ? null : { x: r.left, y: r.bottom + 4 }));
+              }}
+              className={toolBtn}
+              aria-label="Ubah huruf besar/kecil"
+              aria-haspopup="menu"
+              aria-expanded={caseMenu !== null}
+              title="Ubah huruf besar/kecil (Change Case)"
+            >
+              <CaseSensitive className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              disabled={locked || !editor}
+              onClick={() => editor?.chain().focus().unsetAllMarks().run()}
+              className={toolBtn}
+              aria-label="Hapus format teks"
+              title="Hapus format teks (Clear Formatting)"
+            >
+              <RemoveFormatting className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              disabled={locked || !editor}
+              onClick={() => editor?.chain().focus().toggleBold().run()}
+              className={`${toolBtn} ${editor?.isActive("bold") ? toolBtnActive : ""}`}
+              aria-label="Tebal (Bold)"
+              title="Tebal (Ctrl+B)"
+            >
+              <Bold className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={locked || !editor}
+              onClick={() => editor?.chain().focus().toggleItalic().run()}
+              className={`${toolBtn} ${editor?.isActive("italic") ? toolBtnActive : ""}`}
+              aria-label="Miring (Italic)"
+              title="Miring (Ctrl+I)"
+            >
+              <Italic className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={locked || !editor}
+              onClick={() => editor?.chain().focus().toggleUnderline().run()}
+              className={`${toolBtn} ${editor?.isActive("underline") ? toolBtnActive : ""}`}
+              aria-label="Garis Bawah (Underline)"
+              title="Garis Bawah (Ctrl+U)"
+            >
+              <UnderlineIcon className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={locked || !editor}
+              onClick={() => editor?.chain().focus().toggleStrike().run()}
+              className={`${toolBtn} ${editor?.isActive("strike") ? toolBtnActive : ""}`}
+              aria-label="Coret (Strikethrough)"
+              title="Coret (Strikethrough)"
+            >
+              <Strikethrough className="h-3.5 w-3.5" />
+            </button>
+            <span className="mx-0.5 h-4 w-px bg-line" aria-hidden="true" />
+            <button
+              type="button"
+              disabled={locked || !editor}
+              onClick={() => editor?.chain().focus().toggleSubscript().run()}
+              className={`${toolBtn} ${editor?.isActive("subscript") ? toolBtnActive : ""}`}
+              aria-label="Subscript (x₂)"
+              title="Subscript (x₂)"
+            >
+              <SubIcon className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={locked || !editor}
+              onClick={() => editor?.chain().focus().toggleSuperscript().run()}
+              className={`${toolBtn} ${editor?.isActive("superscript") ? toolBtnActive : ""}`}
+              aria-label="Superscript (x²)"
+              title="Superscript (x²)"
+            >
+              <SupIcon className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={locked || !editor}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setHighlightMenu((prev) => (prev ? null : { x: r.left, y: r.bottom + 4 }));
+              }}
+              className={`${toolBtn} ${editor?.isActive("textHighlight") ? toolBtnActive : ""}`}
+              aria-label="Stabilo Teks (Highlight)"
+              title="Stabilo Teks (Text Highlight)"
+            >
+              <Highlighter className="h-3.5 w-3.5" />
+            </button>
+            <label
+              className={`${toolBtn} relative cursor-pointer ${locked ? "pointer-events-none opacity-40" : ""}`}
+              title="Warna font"
+            >
+              <span className="flex flex-col items-center text-xs font-bold leading-none text-ink">
+                A
+                <span className="mt-0.5 h-1 w-3.5 rounded-sm" style={{ backgroundColor: currentColor || "#000000" }} />
+              </span>
+              <input
+                type="color"
+                aria-label="Warna font"
+                value={/^#[0-9a-fA-F]{6}$/.test(currentColor) ? currentColor : "#000000"}
+                onChange={(e) => editor?.chain().focus().setColor(e.target.value).run()}
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              />
+            </label>
+          </div>
+          <span className="text-center text-[10px] leading-none text-muted">Font</span>
         </div>
-        <button
-          type="button"
-          disabled={locked || !editor?.can().sinkListItem("listItem")}
-          onClick={() => editor?.chain().focus().sinkListItem("listItem").run()}
-          className={toolBtn}
-          aria-label="Tambah indentasi daftar (Tab)"
-          title="Tambah indentasi daftar (Sub-poin)"
-        >
-          <IndentIncrease className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          disabled={locked || !editor?.can().liftListItem("listItem")}
-          onClick={() => editor?.chain().focus().liftListItem("listItem").run()}
-          className={toolBtn}
-          aria-label="Kurangi indentasi daftar (Shift+Tab)"
-          title="Kurangi indentasi daftar"
-        >
-          <IndentDecrease className="h-3.5 w-3.5" />
-        </button>
 
-        <button
-          type="button"
-          disabled={locked || !editor}
-          onClick={(e) => {
-            const r = e.currentTarget.getBoundingClientRect();
-            const attrs = editor?.isActive("heading")
-              ? editor.getAttributes("heading")
-              : (editor?.getAttributes("paragraph") ?? {});
-            const currentAlign = editor?.isActive({ textAlign: "center" })
-              ? "center"
-              : editor?.isActive({ textAlign: "right" })
-                ? "right"
-                : editor?.isActive({ textAlign: "justify" })
-                  ? "justify"
-                  : "left";
-            setAlignInput(currentAlign);
-            setIndentLeftInput(String(Number(attrs.indentLeft) || 0));
-            setIndentRightInput(String(Number(attrs.indentRight) || 0));
-            setSpecialInput((attrs.specialIndent as SpecialIndent) || "none");
-            setSpecialByInput(String(Number(attrs.specialBy) || 1.27));
-            setSpaceBeforeInput(String(Number(attrs.spaceBefore) || 0));
-            setSpaceAfterInput(String(Number(attrs.spaceAfter) || 0));
-            const ls = Number(attrs.lineSpacing) || 1.5;
-            if (ls === 1 || ls === 1.15 || ls === 1.5 || ls === 2) {
-              setLineSpacingMode(String(ls));
-            } else {
-              setLineSpacingMode("multiple");
-            }
-            setLineSpacingAt(String(ls));
-            setIndentMenu((prev) => (prev ? null : { x: r.left, y: r.bottom + 4 }));
-          }}
-          className={`inline-flex h-8 shrink-0 items-center gap-1 rounded px-2 text-xs font-medium text-muted hover:bg-accent-soft hover:text-ink disabled:opacity-40 ${indentMenu ? toolBtnActive : ""}`}
-          aria-label="Pengaturan Paragraf: Indents & Spacing"
-          title="Paragraf (Indents & Spacing)"
-        >
-          <SlidersHorizontal className="h-3.5 w-3.5" />
-          <span className="hidden md:inline">Paragraf</span>
-        </button>
-
-        <span className="mx-1 h-4 w-px bg-line" aria-hidden="true" />
-
-        <button
-          type="button"
-          disabled={locked || !editor}
-          onClick={() => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}
-          className={toolBtn}
-          aria-label="Sisipkan Tabel 3x3"
-          title="Sisipkan Tabel"
-        >
-          <TableIcon className="h-3.5 w-3.5" />
-        </button>
-        {inTable ? (
-          <>
+        {/* Grup 3: Paragraf (2 baris ala MS Word) */}
+        <div className="flex flex-col justify-between gap-1">
+          <div className="flex items-center gap-0.5">
+            <div className="inline-flex shrink-0 items-center">
+              <button
+                type="button"
+                disabled={locked || !editor}
+                onClick={() => editor?.chain().focus().toggleBulletList().run()}
+                className={`${toolBtn} rounded-r-none ${editor?.isActive("bulletList") ? toolBtnActive : ""}`}
+                aria-label="Daftar Poin (Bullet)"
+                title="Daftar Poin (Bullet)"
+              >
+                <List className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={locked || !editor}
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setListMenu((prev) =>
+                    prev?.kind === "bullet" ? null : { kind: "bullet", x: r.left, y: r.bottom + 4 }
+                  );
+                }}
+                className="flex h-7 w-3.5 shrink-0 items-center justify-center rounded-r text-muted hover:bg-accent-soft hover:text-ink disabled:opacity-40"
+                aria-label="Pilih gaya bullet"
+                title="Pilih gaya bullet (•, ○, ▪)"
+              >
+                <ChevronDown className="h-3 w-3" />
+              </button>
+            </div>
+            <div className="inline-flex shrink-0 items-center">
+              <button
+                type="button"
+                disabled={locked || !editor}
+                onClick={() => editor?.chain().focus().toggleOrderedList().run()}
+                className={`${toolBtn} rounded-r-none ${editor?.isActive("orderedList") ? toolBtnActive : ""}`}
+                aria-label="Daftar Angka (1, 2, 3)"
+                title="Daftar Angka (1, 2, 3)"
+              >
+                <ListOrdered className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={locked || !editor}
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setListMenu((prev) =>
+                    prev?.kind === "ordered" ? null : { kind: "ordered", x: r.left, y: r.bottom + 4 }
+                  );
+                }}
+                className="flex h-7 w-3.5 shrink-0 items-center justify-center rounded-r text-muted hover:bg-accent-soft hover:text-ink disabled:opacity-40"
+                aria-label="Pilih gaya penomoran"
+                title="Pilih gaya penomoran (1., a., A., i.)"
+              >
+                <ChevronDown className="h-3 w-3" />
+              </button>
+            </div>
             <button
               type="button"
-              disabled={locked}
-              onClick={() => editor?.chain().focus().addRowAfter().run()}
-              className="inline-flex h-7 items-center gap-0.5 rounded px-1.5 text-[11px] text-ink hover:bg-accent-soft"
-              title="Tambah baris di bawah"
+              disabled={locked || !editor?.can().sinkListItem("listItem")}
+              onClick={() => editor?.chain().focus().sinkListItem("listItem").run()}
+              className={toolBtn}
+              aria-label="Tambah indentasi daftar (Tab)"
+              title="Tambah indentasi daftar (Sub-poin)"
             >
-              <Plus className="h-3 w-3" /> Baris
+              <IndentIncrease className="h-3.5 w-3.5" />
             </button>
             <button
               type="button"
-              disabled={locked}
-              onClick={() => editor?.chain().focus().addColumnAfter().run()}
-              className="inline-flex h-7 items-center gap-0.5 rounded px-1.5 text-[11px] text-ink hover:bg-accent-soft"
-              title="Tambah kolom di kanan"
+              disabled={locked || !editor?.can().liftListItem("listItem")}
+              onClick={() => editor?.chain().focus().liftListItem("listItem").run()}
+              className={toolBtn}
+              aria-label="Kurangi indentasi daftar (Shift+Tab)"
+              title="Kurangi indentasi daftar"
             >
-              <Plus className="h-3 w-3" /> Kolom
+              <IndentDecrease className="h-3.5 w-3.5" />
             </button>
             <button
               type="button"
-              disabled={locked}
-              onClick={() => editor?.chain().focus().deleteTable().run()}
-              className="inline-flex h-7 items-center gap-0.5 rounded px-1.5 text-[11px] text-red-700 hover:bg-red-50"
-              title="Hapus tabel"
+              disabled={locked || !editor}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                const attrs = editor?.isActive("heading")
+                  ? editor.getAttributes("heading")
+                  : (editor?.getAttributes("paragraph") ?? {});
+                const currentAlign = editor?.isActive({ textAlign: "center" })
+                  ? "center"
+                  : editor?.isActive({ textAlign: "right" })
+                    ? "right"
+                    : editor?.isActive({ textAlign: "justify" })
+                      ? "justify"
+                      : "left";
+                setAlignInput(currentAlign);
+                setIndentLeftInput(String(Number(attrs.indentLeft) || 0));
+                setIndentRightInput(String(Number(attrs.indentRight) || 0));
+                setSpecialInput((attrs.specialIndent as SpecialIndent) || "none");
+                setSpecialByInput(String(Number(attrs.specialBy) || 1.27));
+                setSpaceBeforeInput(String(Number(attrs.spaceBefore) || 0));
+                setSpaceAfterInput(String(Number(attrs.spaceAfter) || 0));
+                const ls = Number(attrs.lineSpacing) || 1.5;
+                if (ls === 1 || ls === 1.15 || ls === 1.5 || ls === 2) {
+                  setLineSpacingMode(String(ls));
+                } else {
+                  setLineSpacingMode("multiple");
+                }
+                setLineSpacingAt(String(ls));
+                setIndentMenu((prev) => (prev ? null : { x: r.left, y: r.bottom + 4 }));
+              }}
+              className={`inline-flex h-7 shrink-0 items-center gap-1 rounded px-2 text-xs font-medium text-muted hover:bg-accent-soft hover:text-ink disabled:opacity-40 ${indentMenu ? toolBtnActive : ""}`}
+              aria-label="Pengaturan Paragraf: Indents & Spacing"
+              title="Paragraf (Indents & Spacing)"
             >
-              <Trash2 className="h-3 w-3" />
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>Paragraf</span>
             </button>
-          </>
-        ) : null}
-
-        <button
-          type="button"
-          disabled={locked || !editor}
-          onClick={insertEquation}
-          className={toolBtn}
-          aria-label="Sisipkan Rumus Matematika"
-          title="Sisipkan Rumus Matematika (Word Equation)"
-        >
-          <Sigma className="h-3.5 w-3.5" />
-        </button>
-
-        <button
-          type="button"
-          disabled={locked}
-          onClick={onImportCsvClick}
-          className={toolBtn}
-          aria-label="Import tabel CSV"
-          title="Import tabel CSV"
-        >
-          <FileText className="h-3.5 w-3.5" />
-        </button>
+          </div>
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              disabled={locked || !editor}
+              onClick={() => editor?.chain().focus().setTextAlign("left").run()}
+              className={`${toolBtn} ${editor?.isActive({ textAlign: "left" }) ? toolBtnActive : ""}`}
+              aria-label="Rata Kiri"
+              title="Rata Kiri"
+            >
+              <AlignLeft className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={locked || !editor}
+              onClick={() => editor?.chain().focus().setTextAlign("center").run()}
+              className={`${toolBtn} ${editor?.isActive({ textAlign: "center" }) ? toolBtnActive : ""}`}
+              aria-label="Rata Tengah"
+              title="Rata Tengah"
+            >
+              <AlignCenter className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={locked || !editor}
+              onClick={() => editor?.chain().focus().setTextAlign("right").run()}
+              className={`${toolBtn} ${editor?.isActive({ textAlign: "right" }) ? toolBtnActive : ""}`}
+              aria-label="Rata Kanan"
+              title="Rata Kanan"
+            >
+              <AlignRight className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={locked || !editor}
+              onClick={() => editor?.chain().focus().setTextAlign("justify").run()}
+              className={`${toolBtn} ${editor?.isActive({ textAlign: "justify" }) ? toolBtnActive : ""}`}
+              aria-label="Rata Kiri-Kanan (Justify)"
+              title="Rata Kiri-Kanan"
+            >
+              <AlignJustify className="h-3.5 w-3.5" />
+            </button>
+            <select
+              aria-label="Gaya paragraf"
+              disabled={locked || !editor}
+              value={
+                editor?.isActive("heading", { level: 2 })
+                  ? "h2"
+                  : editor?.isActive("heading", { level: 3 })
+                    ? "h3"
+                    : editor?.isActive("heading", { level: 4 })
+                      ? "h4"
+                      : "p"
+              }
+              onChange={(e) => {
+                if (!editor) return;
+                const v = e.target.value;
+                if (v === "p") editor.chain().focus().setParagraph().run();
+                else if (v === "h2") editor.chain().focus().toggleHeading({ level: 2 }).run();
+                else if (v === "h3") editor.chain().focus().toggleHeading({ level: 3 }).run();
+                else if (v === "h4") editor.chain().focus().toggleHeading({ level: 4 }).run();
+              }}
+              className="ml-1 h-7 rounded border border-line bg-canvas px-1.5 text-xs text-ink focus:border-accent focus:outline-none disabled:opacity-40"
+            >
+              <option value="p">Paragraf</option>
+              <option value="h2">Sub-bab (H2)</option>
+              <option value="h3">Sub-sub-bab (H3)</option>
+              <option value="h4">Heading 4</option>
+            </select>
+          </div>
+          <span className="text-center text-[10px] leading-none text-muted">Paragraf</span>
+        </div>
       </div>
+
+      {/* Bar Kontekstual Alat Gambar / Shape / Grafik (muncul saat objek diklik) */}
+      {inImage ? (
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-line bg-accent-soft/50 px-3 py-1 text-xs">
+          <span className="mr-1 font-bold text-accent">Alat Objek:</span>
+          <button
+            type="button"
+            disabled={locked}
+            onClick={() => editor?.chain().focus().updateAttributes("academicImage", { width: `${Math.max(15, currentImgWidth - 5)}%` }).run()}
+            className="rounded bg-paper px-1.5 py-0.5 font-medium text-ink hover:bg-accent-soft"
+            title="Perkecil 5%"
+          >
+            -
+          </button>
+          <span className="min-w-9 text-center font-semibold tabular-nums text-ink">{currentImgWidth}%</span>
+          <button
+            type="button"
+            disabled={locked}
+            onClick={() => editor?.chain().focus().updateAttributes("academicImage", { width: `${Math.min(100, currentImgWidth + 5)}%` }).run()}
+            className="rounded bg-paper px-1.5 py-0.5 font-medium text-ink hover:bg-accent-soft"
+            title="Perbesar 5%"
+          >
+            +
+          </button>
+          {([25, 50, 75, 100] as const).map((pct) => (
+            <button
+              key={pct}
+              type="button"
+              disabled={locked}
+              onClick={() => editor?.chain().focus().updateAttributes("academicImage", { width: `${pct}%` }).run()}
+              className={`rounded px-2 py-0.5 font-medium ${currentImgWidth === pct ? "bg-ink text-white" : "bg-paper text-ink hover:bg-accent-soft"}`}
+            >
+              {pct}%
+            </button>
+          ))}
+          <span className="mx-1 h-3.5 w-px bg-line" aria-hidden="true" />
+          {([
+            { id: "left", label: "Kiri" },
+            { id: "center", label: "Tengah" },
+            { id: "right", label: "Kanan" },
+          ] as const).map((pos) => (
+            <button
+              key={pos.id}
+              type="button"
+              disabled={locked}
+              onClick={() => editor?.chain().focus().updateAttributes("academicImage", { align: pos.id }).run()}
+              className={`rounded px-2 py-0.5 font-medium ${currentImgAlign === pos.id ? "bg-ink text-white" : "bg-paper text-ink hover:bg-accent-soft"}`}
+            >
+              {pos.label}
+            </button>
+          ))}
+          <button
+            type="button"
+            disabled={locked}
+            onClick={() => {
+              const pos = editor?.state.selection.to ?? 0;
+              editor?.chain().focus().insertContentAt(pos, `<p data-align="center" style="text-align:center"><strong>Gambar 1.1</strong> Keterangan gambar di sini</p>`).run();
+            }}
+            className="inline-flex items-center gap-1 rounded bg-paper px-2 py-0.5 font-medium text-ink hover:bg-accent-soft"
+            title="Sisipkan keterangan gambar di bawah objek"
+          >
+            <Captions className="h-3 w-3" /> + Keterangan
+          </button>
+          <button
+            type="button"
+            disabled={locked}
+            onClick={() => editor?.chain().focus().deleteSelection().run()}
+            className="ml-auto inline-flex items-center gap-1 rounded bg-red-50 px-2 py-0.5 font-medium text-red-700 hover:bg-red-100"
+          >
+            <Trash2 className="h-3 w-3" /> Hapus Objek
+          </button>
+        </div>
+      ) : null}
+
+      {/* Bar Kontekstual Alat Tabel (muncul otomatis saat kursor di dalam tabel) */}
+      {inTable ? (
+        <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-line bg-accent-soft/50 px-3 py-1 text-xs">
+          <span className="mr-1 font-bold text-accent">Alat Tabel:</span>
+          <button type="button" disabled={locked} onClick={() => editor?.chain().focus().addRowAfter().run()} className="rounded bg-paper px-2 py-0.5 font-medium text-ink hover:bg-accent-soft">+ Baris</button>
+          <button type="button" disabled={locked} onClick={() => editor?.chain().focus().deleteRow().run()} className="rounded bg-paper px-2 py-0.5 font-medium text-ink hover:bg-accent-soft">- Baris</button>
+          <button type="button" disabled={locked} onClick={() => editor?.chain().focus().addColumnAfter().run()} className="rounded bg-paper px-2 py-0.5 font-medium text-ink hover:bg-accent-soft">+ Kolom</button>
+          <button type="button" disabled={locked} onClick={() => editor?.chain().focus().deleteColumn().run()} className="rounded bg-paper px-2 py-0.5 font-medium text-ink hover:bg-accent-soft">- Kolom</button>
+          <span className="mx-1 h-3.5 w-px bg-line" aria-hidden="true" />
+          <button type="button" disabled={locked || !editor?.can().mergeCells()} onClick={() => editor?.chain().focus().mergeCells().run()} className="rounded bg-paper px-2 py-0.5 font-medium text-ink hover:bg-accent-soft disabled:opacity-40">Gabung Sel</button>
+          <button type="button" disabled={locked || !editor?.can().splitCell()} onClick={() => editor?.chain().focus().splitCell().run()} className="rounded bg-paper px-2 py-0.5 font-medium text-ink hover:bg-accent-soft disabled:opacity-40">Pisah Sel</button>
+          <button
+            type="button"
+            disabled={locked}
+            onClick={() => {
+              const tablePos = editor?.state.selection.$anchor.before(1) ?? 0;
+              editor?.chain().focus().insertContentAt(tablePos, `<p data-align="center" style="text-align:center"><strong>Tabel 1.1</strong> Keterangan tabel di sini</p>`).run();
+            }}
+            className="inline-flex items-center gap-1 rounded bg-paper px-2 py-0.5 font-medium text-ink hover:bg-accent-soft"
+            title="Sisipkan keterangan tabel di atas tabel"
+          >
+            <Captions className="h-3 w-3" /> + Keterangan
+          </button>
+          <button type="button" disabled={locked} onClick={() => editor?.chain().focus().deleteTable().run()} className="ml-auto inline-flex items-center gap-1 rounded bg-red-50 px-2 py-0.5 font-medium text-red-700 hover:bg-red-100">
+            <Trash2 className="h-3 w-3" /> Hapus Tabel
+          </button>
+        </div>
+      ) : null}
+
+      {/* Bar Cari & Ganti (Find & Replace) */}
+      {findOpen ? (
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-canvas px-3 py-1.5 text-xs">
+          <span className="font-bold text-ink">Cari &amp; Ganti:</span>
+          <input
+            type="text"
+            value={findQuery}
+            onChange={(e) => setFindQuery(e.target.value)}
+            placeholder="Kata yang dicari…"
+            className="h-7 w-40 rounded border border-line bg-paper px-2 text-xs text-ink focus:border-accent focus:outline-none"
+          />
+          <input
+            type="text"
+            value={replaceQuery}
+            onChange={(e) => setReplaceQuery(e.target.value)}
+            placeholder="Ganti dengan…"
+            className="h-7 w-40 rounded border border-line bg-paper px-2 text-xs text-ink focus:border-accent focus:outline-none"
+          />
+          <button
+            type="button"
+            disabled={locked || !findQuery}
+            onClick={() => {
+              if (!editor || !findQuery) return;
+              const { doc, schema } = editor.state;
+              const tr = editor.state.tr;
+              const edits: Array<{ from: number; to: number }> = [];
+              doc.descendants((node, pos) => {
+                if (node.isText && node.text) {
+                  let idx = node.text.indexOf(findQuery);
+                  while (idx !== -1) {
+                    edits.push({ from: pos + idx, to: pos + idx + findQuery.length });
+                    idx = node.text.indexOf(findQuery, idx + findQuery.length);
+                  }
+                }
+              });
+              for (const e of [...edits].reverse()) {
+                tr.replaceWith(e.from, e.to, replaceQuery ? schema.text(replaceQuery) : schema.text(""));
+              }
+              if (edits.length > 0) {
+                editor.view.dispatch(tr);
+                editor.commands.focus();
+              }
+            }}
+            className="h-7 rounded bg-ink px-3 font-semibold text-white hover:bg-accent disabled:opacity-40"
+          >
+            Ganti Semua
+          </button>
+          <button
+            type="button"
+            onClick={() => setFindOpen(false)}
+            className="ml-auto rounded px-2 py-1 text-muted hover:text-ink"
+          >
+            Tutup
+          </button>
+        </div>
+      ) : null}
+
+      {chartOpen ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4">
+          <div className="w-full max-w-md rounded-xl border border-line bg-paper p-5 shadow-pop">
+            <h3 className="text-sm font-bold text-ink">Sisipkan Grafik (Chart)</h3>
+            <p className="mt-1 text-xs text-muted">Masukkan judul dan data per baris dengan format Label, Nilai.</p>
+            <div className="mt-3 space-y-3">
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="block space-y-1 text-xs font-medium text-ink">
+                  <span>Judul Grafik</span>
+                  <input
+                    type="text"
+                    value={chartTitle}
+                    onChange={(e) => setChartTitle(e.target.value)}
+                    className="h-8 w-full rounded border border-line bg-canvas px-2 text-xs text-ink focus:border-accent focus:outline-none"
+                  />
+                </label>
+                <label className="block space-y-1 text-xs font-medium text-ink">
+                  <span>Jenis Grafik</span>
+                  <select
+                    value={chartKind}
+                    onChange={(e) => setChartKind(e.target.value as "bar" | "line")}
+                    className="h-8 w-full rounded border border-line bg-canvas px-2 text-xs text-ink focus:border-accent focus:outline-none"
+                  >
+                    <option value="bar">Batang (Bar)</option>
+                    <option value="line">Garis (Line)</option>
+                  </select>
+                </label>
+              </div>
+              <label className="block space-y-1 text-xs font-medium text-ink">
+                <span>Data (Label, Nilai)</span>
+                <textarea
+                  rows={4}
+                  value={chartData}
+                  onChange={(e) => setChartData(e.target.value)}
+                  className="w-full rounded border border-line bg-canvas p-2 font-mono text-xs text-ink focus:border-accent focus:outline-none"
+                />
+              </label>
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setChartOpen(false)}
+                className="rounded border border-line px-3 py-1.5 text-xs font-medium text-muted hover:text-ink"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const src = buildChartDataUrl(chartTitle, chartKind, chartData);
+                  editor?.chain().focus().insertContent({ type: "academicImage", attrs: { src, alt: chartTitle, width: "80%" } }).run();
+                  setChartOpen(false);
+                }}
+                className="rounded bg-ink px-4 py-1.5 text-xs font-semibold text-white hover:bg-accent"
+              >
+                Sisipkan Grafik
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {tablePicker ? (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setTablePicker(null)} aria-hidden="true" />
+          <div
+            role="dialog"
+            aria-label="Sisipkan Tabel"
+            className="fixed z-50 rounded-lg border border-line bg-paper p-3 shadow-pop"
+            style={{ left: tablePicker.x, top: tablePicker.y }}
+          >
+            <p className="mb-2 text-xs font-semibold text-ink">
+              Sisipkan Tabel {tableHover.r} × {tableHover.c}
+            </p>
+            <div className="grid grid-cols-6 gap-1">
+              {Array.from({ length: 36 }, (_, idx) => {
+                const r = Math.floor(idx / 6) + 1;
+                const c = (idx % 6) + 1;
+                const active = r <= tableHover.r && c <= tableHover.c;
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    onMouseEnter={() => setTableHover({ r, c })}
+                    onClick={() => {
+                      editor?.chain().focus().insertTable({ rows: r, cols: c, withHeaderRow: true }).run();
+                      setTablePicker(null);
+                    }}
+                    className={`h-4 w-4 rounded-xs border transition-colors ${
+                      active ? "border-accent bg-accent-soft" : "border-line bg-canvas"
+                    }`}
+                    aria-label={`Sisipkan tabel ${r} baris kali ${c} kolom`}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        </>
+      ) : null}
+
+      {highlightMenu ? (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setHighlightMenu(null)} aria-hidden="true" />
+          <div
+            role="menu"
+            aria-label="Warna Stabilo"
+            className="fixed z-50 flex items-center gap-1.5 rounded-lg border border-line bg-paper p-2 shadow-pop"
+            style={{ left: highlightMenu.x, top: highlightMenu.y }}
+          >
+            {HIGHLIGHT_COLORS.map((c) => (
+              <button
+                key={c.value}
+                type="button"
+                onClick={() => {
+                  editor?.chain().focus().setMark("textHighlight", { color: c.value }).run();
+                  setHighlightMenu(null);
+                }}
+                className="h-6 w-6 rounded border border-line transition-transform hover:scale-110"
+                style={{ backgroundColor: c.value }}
+                title={`Stabilo ${c.label}`}
+                aria-label={`Stabilo ${c.label}`}
+              />
+            ))}
+            <button
+              type="button"
+              onClick={() => {
+                editor?.chain().focus().unsetMark("textHighlight").run();
+                setHighlightMenu(null);
+              }}
+              className="rounded border border-line px-2 py-1 text-[11px] font-medium text-muted hover:text-ink"
+            >
+              Hapus
+            </button>
+          </div>
+        </>
+      ) : null}
 
       {caseMenu ? (
         <>
@@ -1297,6 +2014,7 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(function
             paddingRight: `${Math.round(margins.right * 37.8)}px`,
             paddingBottom: `${Math.round(margins.bottom * 37.8)}px`,
             paddingLeft: `${Math.round(margins.left * 37.8)}px`,
+            zoom: zoom !== 100 ? `${zoom}%` : undefined,
           }}
         >
           {/* Garis Batas Halaman & Nomor Halaman Visual */}
@@ -1406,7 +2124,38 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(function
           <span aria-hidden="true">·</span>
           <span>{pageInfo.words} kata</span>
         </div>
-        <span>Kertas: {paper.label}</span>
+        <div className="flex items-center gap-3">
+          <span>Kertas: {paper.label}</span>
+          <span aria-hidden="true">·</span>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.max(75, z - 10))}
+              className="rounded p-0.5 hover:bg-accent-soft hover:text-ink"
+              aria-label="Perkecil zoom"
+              title="Perkecil"
+            >
+              <Minus className="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoom(100)}
+              className="min-w-9 text-center font-medium tabular-nums text-ink hover:text-accent"
+              title="Reset zoom ke 100%"
+            >
+              {zoom}%
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.min(150, z + 10))}
+              className="rounded p-0.5 hover:bg-accent-soft hover:text-ink"
+              aria-label="Perbesar zoom"
+              title="Perbesar"
+            >
+              <Plus className="h-3 w-3" />
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -23,9 +23,9 @@ const stages: Record<string, string> = {
 
 const QUICK_LINKS = [
   {
-    href: "/dashboard/proyek-baru",
-    title: "Buat Proyek Baru",
-    desc: "Atur judul, metode, struktur bab, dan identitas kampus.",
+    href: "/dashboard/proyek",
+    title: "Daftar Proyek",
+    desc: "Lihat, cari, atau kelola seluruh naskah skripsi Anda.",
     icon: FilePlus2,
   },
   {
