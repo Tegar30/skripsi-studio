@@ -22,9 +22,28 @@ export function escapeHtml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+/** Atribut gaya inline `[st:color=#rrggbb;size=14pt;font=Arial]` -> style CSS aman. */
+function styleAttrsToCss(raw: string): string {
+  const css: string[] = [];
+  for (const part of raw.split(";")) {
+    const [key, ...rest] = part.split("=");
+    const value = rest.join("=").trim();
+    if (key === "color" && /^#[0-9a-fA-F]{6}$/.test(value)) css.push(`color:${value}`);
+    else if (key === "size" && /^\d{1,2}(\.\d+)?pt$/.test(value)) css.push(`font-size:${value}`);
+    else if (key === "font" && /^[\w \-]{1,60}$/.test(value)) css.push(`font-family:${value}`);
+  }
+  return css.join(";");
+}
+
 /** Ubah marker inline teks akademik menjadi tag HTML. */
 function inlineToHtml(text: string): string {
   return escapeHtml(text)
+    .replace(/\[sup\](.*?)\[\/sup\]/g, "<sup>$1</sup>")
+    .replace(/\[sub\](.*?)\[\/sub\]/g, "<sub>$1</sub>")
+    .replace(/\[st:([^\]]*)\](.*?)\[\/st\]/g, (_m, attrs: string, inner: string) => {
+      const css = styleAttrsToCss(attrs);
+      return css ? `<span style="${css}">${inner}</span>` : inner;
+    })
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/\*([^*]+)\*/g, "<em>$1</em>")
     .replace(/__([^_]+)__/g, "<u>$1</u>");
@@ -107,6 +126,14 @@ function isElement(node: Node): node is HTMLElement {
   return node.nodeType === 1;
 }
 
+function rgbToHex(value: string): string | null {
+  const v = value.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase();
+  const m = v.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (!m) return null;
+  return `#${[m[1], m[2], m[3]].map((n) => Number(n).toString(16).padStart(2, "0")).join("")}`;
+}
+
 function inlineToText(node: Node): string {
   if (node.nodeType === 3) return (node.textContent ?? "").replace(/\u00a0/g, " ");
   if (!isElement(node)) return "";
@@ -116,6 +143,19 @@ function inlineToText(node: Node): string {
   if (tag === "strong" || tag === "b") return `**${inner}**`;
   if (tag === "em" || tag === "i") return `*${inner}*`;
   if (tag === "u") return `__${inner}__`;
+  if (tag === "sup") return `[sup]${inner}[/sup]`;
+  if (tag === "sub") return `[sub]${inner}[/sub]`;
+  if (tag === "span" && inner) {
+    const attrs: string[] = [];
+    const color = node.style.color ? rgbToHex(node.style.color) : null;
+    if (color) attrs.push(`color=${color}`);
+    const size = node.style.fontSize;
+    if (size && /^\d{1,2}(\.\d+)?pt$/.test(size)) attrs.push(`size=${size}`);
+    else if (size && /^\d+(\.\d+)?px$/.test(size)) attrs.push(`size=${Math.round((parseFloat(size) * 0.75) * 2) / 2}pt`);
+    const family = node.style.fontFamily.replace(/["']/g, "").split(",")[0]?.trim();
+    if (family && /^[\w \-]{1,60}$/.test(family)) attrs.push(`font=${family}`);
+    if (attrs.length > 0) return `[st:${attrs.join(";")}]${inner}[/st]`;
+  }
   return inner;
 }
 

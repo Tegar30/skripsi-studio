@@ -76,6 +76,36 @@ function stripParagraphMarkers(text: string): string {
   return text.replace(/^\s*\[P\d+\]\s*/gm, "").trim();
 }
 
+/** Hapus baris judul sub-bab duplikat di awal output AI (misal "1.1 Latar Belakang" atau "## Latar Belakang"). */
+function stripLeadingSubchapterHeading(text: string, subchapterId: string, subchapterTitle: string): string {
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const norm = (s: string) =>
+    s
+      .replace(/^#{1,6}\s*/, "")
+      .replace(/^\*+|\*+$/g, "")
+      .replace(/^_+|_+$/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+
+  const targetTitle = norm(subchapterTitle);
+  const targetWithId = norm(`${subchapterId} ${subchapterTitle}`);
+  const targetWithDot = norm(`${subchapterId}. ${subchapterTitle}`);
+
+  while (lines.length > 0 && !lines[0].trim()) lines.shift();
+  if (lines.length > 0) {
+    const first = norm(lines[0]);
+    if (
+      (targetTitle && first === targetTitle) ||
+      (subchapterId && (first === targetWithId || first === targetWithDot))
+    ) {
+      lines.shift();
+      while (lines.length > 0 && !lines[0].trim()) lines.shift();
+    }
+  }
+  return lines.join("\n").trim();
+}
+
 function countParagraphs(text: string): number {
   return text.split(/\n\s*\n|\r?\n/).map((part) => part.trim()).filter(Boolean).length;
 }
@@ -451,7 +481,7 @@ export async function POST(request: NextRequest) {
       });
 
       return NextResponse.json({
-        text: sanitizeParagraphOutput(validated.cleanedText),
+        text: stripLeadingSubchapterHeading(sanitizeParagraphOutput(validated.cleanedText), subchapterId, subchapterTitle),
         warnings: validated.warnings,
         stats: validated.stats,
         activeProvider: result.activeProvider,

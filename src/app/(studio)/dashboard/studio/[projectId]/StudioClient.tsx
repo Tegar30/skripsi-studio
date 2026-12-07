@@ -180,6 +180,31 @@ function EditorContent() {
   const [refSettings, setRefSettings] = useState<RefSettings>(readRefSettings(undefined));
   const [showRefFilterEdit, setShowRefFilterEdit] = useState(false);
   const [formatOpen, setFormatOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<"subchapter" | "full">("subchapter");
+  const [fullDocSections, setFullDocSections] = useState<Array<{ chapterNumber: number; chapterTitle: string; subId: string; subTitle: string; html: string }>>([]);
+
+  const openFullScrollView = async () => {
+    const liveText = readEditorText();
+    await saveChapterContent(projectId, activeChapterId, liveText);
+    const items: Array<{ chapterNumber: number; chapterTitle: string; subId: string; subTitle: string; html: string }> = [];
+    const sorted = [...chapters].sort((a, b) => a.chapter_number - b.chapter_number);
+    for (const ch of sorted) {
+      for (const sub of ch.subchapters) {
+        if (sub.enabled === false) continue;
+        const local = sub.id === activeChapterId ? liveText : await loadChapterContent(projectId, sub.id);
+        const text = local || extractSubchapterContent(ch, sub.id);
+        items.push({
+          chapterNumber: ch.chapter_number,
+          chapterTitle: ch.title,
+          subId: sub.id,
+          subTitle: sub.title,
+          html: text ? academicTextToHtml(text) : "<p class=\"text-muted italic\">(Belum ada isi)</p>",
+        });
+      }
+    }
+    setFullDocSections(items);
+    setViewMode("full");
+  };
   const [toolbarFont, setToolbarFont] = useState("Times New Roman");
   const [toolbarSize, setToolbarSize] = useState("12");
   const [layoutDraft, setLayoutDraft] = useState<LayoutPreferences>(parseLayoutPreferences(null));
@@ -897,6 +922,22 @@ function EditorContent() {
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          <div className="hidden items-center rounded-md border border-line bg-canvas p-0.5 sm:inline-flex" role="group" aria-label="Mode tampilan editor">
+            <button
+              type="button"
+              onClick={() => setViewMode("subchapter")}
+              className={`rounded px-2.5 py-1 text-xs font-medium ${viewMode === "subchapter" ? "bg-paper text-ink shadow-xs" : "text-muted hover:text-ink"}`}
+            >
+              Per Sub-bab
+            </button>
+            <button
+              type="button"
+              onClick={() => void openFullScrollView()}
+              className={`rounded px-2.5 py-1 text-xs font-medium ${viewMode === "full" ? "bg-paper text-ink shadow-xs" : "text-muted hover:text-ink"}`}
+            >
+              Scroll Semua
+            </button>
+          </div>
           <span className={`hidden items-center gap-1.5 text-xs md:inline-flex ${saved ? "text-accent" : "text-amber-700"}`}>
             {saved ? <Check className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5" />}
             {saved ? (saveTime ? `Tersimpan ${saveTime}` : "Tersimpan") : "Belum disimpan"}
@@ -979,34 +1020,77 @@ function EditorContent() {
             }}
           />
 
-          {/* Writing area */}
-          <div className="flex-1 overflow-y-auto bg-canvas">
-            <div className="mx-auto min-h-full max-w-[760px] bg-paper px-8 py-10 shadow-[0_0_0_1px_var(--line)] sm:px-12 sm:py-12 lg:px-16">
-              {activeChapter ? (
-                <h2 className="mb-8 text-center text-base font-bold uppercase leading-relaxed tracking-wide text-ink sm:text-lg">
-                  BAB {toRomanNumeral(activeChapter.chapter_number)}<br />{normalizeChapterTitle(activeChapter.title).toUpperCase()}
-                </h2>
-              ) : null}
-              {activeSubchapter ? (
-                <h3 className="mb-4 text-sm font-bold text-ink sm:text-base">
-                  {activeSubchapter.id} {activeSubchapter.title}
-                </h3>
-              ) : null}
-              {sectionLocked ? (
-                <p className="mb-4 flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                  <Lock className="h-3.5 w-3.5" /> Bagian ini terkunci. Buka kunci lewat daftar isi untuk mengedit.
-                </p>
-              ) : null}
-              <WordEditor
-                ref={wordEditorRef}
-                locked={sectionLocked}
-                fontFamily={layoutDraft.font_body}
-                onDirty={markDirty}
-                onSelectionChange={setSelectedText}
-                onImportCsvClick={() => document.getElementById("excel-import")?.click()}
-              />
+          {viewMode === "full" ? (
+            <div className="flex-1 overflow-y-auto bg-canvas scroll-smooth" style={{ fontFamily: layoutDraft.font_body }}>
+              <div
+                className="mx-auto my-6 bg-paper px-10 py-12 shadow-[0_0_0_1px_var(--line),0_8px_24px_-12px_rgb(32_58_50/0.25)] sm:px-16 lg:px-20"
+                style={{
+                  maxWidth: layoutDraft.paper_size?.toLowerCase().includes("f4") ? "813px" : layoutDraft.paper_size?.toLowerCase().includes("letter") ? "816px" : "794px",
+                }}
+              >
+                {fullDocSections.map((sec, idx) => {
+                  const isNewChapter = idx === 0 || fullDocSections[idx - 1].chapterNumber !== sec.chapterNumber;
+                  return (
+                    <section key={sec.subId} className={isNewChapter && idx > 0 ? "mt-12 border-t-2 border-dashed border-line pt-10" : "mb-8"}>
+                      {isNewChapter ? (
+                        <h2 className="mb-8 text-center text-base font-bold uppercase leading-relaxed tracking-wide text-ink sm:text-lg">
+                          BAB {toRomanNumeral(sec.chapterNumber)}<br />{normalizeChapterTitle(sec.chapterTitle).toUpperCase()}
+                        </h2>
+                      ) : null}
+                      <div className="mb-3 flex items-center justify-between gap-2">
+                        <h3 className="text-sm font-bold text-ink sm:text-base">
+                          {sec.subId} {sec.subTitle}
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setViewMode("subchapter");
+                            void handleChapterClick(sec.subId);
+                          }}
+                          className="rounded border border-line bg-canvas px-2 py-0.5 text-[11px] font-medium text-accent hover:bg-accent-soft"
+                        >
+                          Edit bagian ini
+                        </button>
+                      </div>
+                      <div
+                        className="font-serif text-[17px] leading-[1.85] text-ink [&_p]:my-2 [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:bg-accent-soft [&_th]:px-2 [&_th]:py-1 [&_th]:text-left"
+                        dangerouslySetInnerHTML={{ __html: sec.html }}
+                      />
+                    </section>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          ) : (
+          <WordEditor
+            ref={wordEditorRef}
+            locked={sectionLocked}
+            fontFamily={layoutDraft.font_body}
+            paperSize={layoutDraft.paper_size}
+            onDirty={markDirty}
+            onSelectionChange={setSelectedText}
+            onImportCsvClick={() => document.getElementById("excel-import")?.click()}
+            header={
+              <>
+                {activeChapter ? (
+                  <h2 className="mb-8 text-center text-base font-bold uppercase leading-relaxed tracking-wide text-ink sm:text-lg">
+                    BAB {toRomanNumeral(activeChapter.chapter_number)}<br />{normalizeChapterTitle(activeChapter.title).toUpperCase()}
+                  </h2>
+                ) : null}
+                {activeSubchapter ? (
+                  <h3 className="mb-4 text-sm font-bold text-ink sm:text-base">
+                    {activeSubchapter.id} {activeSubchapter.title}
+                  </h3>
+                ) : null}
+                {sectionLocked ? (
+                  <p className="mb-4 flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                    <Lock className="h-3.5 w-3.5" /> Bagian ini terkunci. Buka kunci lewat daftar isi untuk mengedit.
+                  </p>
+                ) : null}
+              </>
+            }
+          />
+          )}
         </main>
 
         {/* Right sidebar - AI */}

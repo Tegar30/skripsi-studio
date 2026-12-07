@@ -76,50 +76,69 @@ async function fetchLogoBuffer(
   }
 }
 
+interface RunStyle {
+  bold?: boolean
+  italics?: boolean
+  underline?: boolean
+  sup?: boolean
+  sub?: boolean
+  color?: string
+  sizeHalfPt?: number
+  font?: string
+}
+
+function parseStyleAttrs(raw: string): Partial<RunStyle> {
+  const style: Partial<RunStyle> = {}
+  for (const part of raw.split(";")) {
+    const [key, ...rest] = part.split("=")
+    const value = rest.join("=").trim()
+    if (key === "color" && /^#[0-9a-fA-F]{6}$/.test(value)) style.color = value.slice(1)
+    else if (key === "size" && /^\d{1,2}(\.\d+)?pt$/.test(value)) style.sizeHalfPt = Math.round(parseFloat(value) * 2)
+    else if (key === "font" && /^[\w \-]{1,60}$/.test(value)) style.font = value
+  }
+  return style
+}
+
 function parseInlineRuns(
   text: string,
   font: string,
   sizeHalfPt: number,
-  baseBold = false
+  baseBold = false,
+  style: RunStyle = {}
 ): (TextRun | DocxMath)[] {
-  const tokens = text.split(/(\$\$[^$]+\$\$|\$[^$]+\$|\*\*[^*]+\*\*|\*[^*]+\*|__[^_]+__)/g).filter(Boolean)
-  return tokens.map((token) => {
+  const tokens = text
+    .split(
+      /(\$\$[^$]+\$\$|\$[^$]+\$|\*\*[^*]+\*\*|\*[^*]+\*|__[^_]+__|\[sup\].*?\[\/sup\]|\[sub\].*?\[\/sub\]|\[st:[^\]]*\].*?\[\/st\])/g
+    )
+    .filter(Boolean)
+  const recurse = (inner: string, extra: Partial<RunStyle>) =>
+    parseInlineRuns(inner, font, sizeHalfPt, baseBold, { ...style, ...extra })
+
+  return tokens.flatMap((token): (TextRun | DocxMath)[] => {
     if ((token.startsWith("$$") && token.endsWith("$$")) || (token.startsWith("$") && token.endsWith("$"))) {
       const expr = token.startsWith("$$") ? token.slice(2, -2).trim() : token.slice(1, -1).trim()
-      return new DocxMath({ children: [new MathRun(expr)] })
+      return [new DocxMath({ children: [new MathRun(expr)] })]
     }
-    if (token.startsWith("**") && token.endsWith("**")) {
-      return new TextRun({
-        text: token.slice(2, -2),
-        font,
-        size: sizeHalfPt,
-        bold: true,
-      })
-    }
-    if (token.startsWith("__") && token.endsWith("__")) {
-      return new TextRun({
-        text: token.slice(2, -2),
-        font,
-        size: sizeHalfPt,
-        bold: baseBold,
-        underline: {},
-      })
-    }
-    if (token.startsWith("*") && token.endsWith("*")) {
-      return new TextRun({
-        text: token.slice(1, -1),
-        font,
-        size: sizeHalfPt,
-        bold: baseBold,
-        italics: true,
-      })
-    }
-    return new TextRun({
-      text: token,
-      font,
-      size: sizeHalfPt,
-      bold: baseBold,
-    })
+    if (token.startsWith("**") && token.endsWith("**")) return recurse(token.slice(2, -2), { bold: true })
+    if (token.startsWith("__") && token.endsWith("__")) return recurse(token.slice(2, -2), { underline: true })
+    if (token.startsWith("*") && token.endsWith("*") && token.length > 2) return recurse(token.slice(1, -1), { italics: true })
+    if (token.startsWith("[sup]") && token.endsWith("[/sup]")) return recurse(token.slice(5, -6), { sup: true, sub: false })
+    if (token.startsWith("[sub]") && token.endsWith("[/sub]")) return recurse(token.slice(5, -6), { sub: true, sup: false })
+    const st = token.match(/^\[st:([^\]]*)\](.*)\[\/st\]$/)
+    if (st) return recurse(st[2], parseStyleAttrs(st[1]))
+    return [
+      new TextRun({
+        text: token,
+        font: style.font ?? font,
+        size: style.sizeHalfPt ?? sizeHalfPt,
+        bold: baseBold || style.bold,
+        italics: style.italics,
+        underline: style.underline ? {} : undefined,
+        superScript: style.sup,
+        subScript: style.sub,
+        color: style.color,
+      }),
+    ]
   })
 }
 

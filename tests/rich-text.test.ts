@@ -4,6 +4,19 @@ import assert from "node:assert/strict";
 import { academicTextToHtml, LIST_MARKERS } from "../src/lib/rich-text";
 import { parseLayoutPreferences, FONT_SIZE_OPTIONS } from "../src/lib/preferences";
 
+test("subscript, superscript, color, size and font markers convert to safe HTML", () => {
+  const html = academicTextToHtml(
+    "H[sub]2[/sub]O dan x[sup]2[/sup] [st:color=#ff0000;size=14pt;font=Arial]merah[/st] [st:color=red;font=a<b]x[/st]"
+  );
+  assert.ok(html.includes("<sub>2</sub>"));
+  assert.ok(html.includes("<sup>2</sup>"));
+  assert.ok(html.includes("color:#ff0000"));
+  assert.ok(html.includes("font-size:14pt"));
+  assert.ok(html.includes("font-family:Arial"));
+  assert.ok(!html.includes("[sub]") && !html.includes("[st:ff"));
+  assert.ok(!html.includes("color:red"));
+});
+
 test("academicTextToHtml keeps inline marks, alignment, table, lists", () => {
   const md = [
     "## BAB I",
