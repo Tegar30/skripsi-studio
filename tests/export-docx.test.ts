@@ -1,7 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Packer } from "docx";
-import { buildDocxDocument } from "@/lib/exportDocx";
+import {
+  areAllChaptersComplete,
+  buildAutoAbstractLines,
+  buildDocxDocument,
+  extractSyncedCaptions,
+} from "@/lib/exportDocx";
 import { CAPTION_LINE, academicTextToHtml } from "@/lib/rich-text";
 import type { Project } from "@/lib/types";
 
@@ -14,7 +19,8 @@ test("buildDocxDocument handles null/missing project fields without crashing", a
         chapter_number: 1,
         title: "Pendahuluan",
         subchapters: [],
-        content: "## 1.1 Latar Belakang\nParagraf awal.\n\nB. Poin kedua\n\n| Kolom A | Kolom B |\n| --- | --- |\n| Nilai 1 | Nilai 2 |",
+        content:
+          "## 1.1 Latar Belakang\nParagraf awal.\n\nB. Poin kedua\n\n| Kolom A | Kolom B |\n| --- | --- |\n| Nilai 1 | Nilai 2 |",
         is_locked: false,
       },
     ],
@@ -69,9 +75,96 @@ test("buildDocxDocument supports F4 / Folio paper size and chapter_arabic_arabic
 test("CAPTION_LINE matches formal table/figure captions but not prose sentences", () => {
   assert.ok(CAPTION_LINE.test("Tabel 1.1 Distribusi Responden"));
   assert.ok(CAPTION_LINE.test("Gambar 2.3 Kerangka Pemikiran"));
-  assert.ok(!CAPTION_LINE.test("Tabel tersebut menunjukkan peningkatan signifikan."));
+  assert.ok(
+    !CAPTION_LINE.test("Tabel tersebut menunjukkan peningkatan signifikan.")
+  );
   assert.ok(!CAPTION_LINE.test("Gambar di atas menjelaskan alur penelitian."));
 
-  const proseHtml = academicTextToHtml("Tabel tersebut menunjukkan peningkatan.");
-  assert.ok(!proseHtml.includes('text-align:center'));
+  const proseHtml = academicTextToHtml(
+    "Tabel tersebut menunjukkan peningkatan."
+  );
+  assert.ok(!proseHtml.includes("text-align:center"));
+});
+
+test("extractSyncedCaptions collects full table and figure captions without prose", () => {
+  const result = extractSyncedCaptions([
+    {
+      id: "4",
+      chapter_number: 4,
+      title: "Hasil",
+      subchapters: [],
+      is_locked: false,
+      content:
+        "<p>Tabel 4.1 Karakteristik Responden</p><p>Tabel tersebut menjelaskan data.</p><p>Gambar 4.1 Diagram Alur</p>",
+    },
+  ]);
+
+  assert.deepEqual(result.tables, ["Tabel 4.1 Karakteristik Responden"]);
+  assert.deepEqual(result.figures, ["Gambar 4.1 Diagram Alur"]);
+});
+
+test("areAllChaptersComplete and buildAutoAbstractLines work for completed 5-chapter manuscript", async () => {
+  const sampleText =
+    "<p>Penelitian ini menganalisis pengaruh literasi digital terhadap produktivitas belajar mahasiswa di perguruan tinggi secara komprehensif dan terstruktur.</p>".repeat(
+      2
+    );
+  const incomplete = [1, 2, 3, 4].map((n) => ({
+    id: String(n),
+    chapter_number: n,
+    title: `BAB ${n}`,
+    subchapters: [],
+    is_locked: false,
+    content: sampleText,
+  }));
+  assert.equal(areAllChaptersComplete(incomplete), false);
+
+  const complete = [
+    ...incomplete,
+    {
+      id: "5",
+      chapter_number: 5,
+      title: "BAB 5",
+      subchapters: [],
+      is_locked: false,
+      content: sampleText,
+    },
+  ];
+  assert.equal(areAllChaptersComplete(complete), true);
+
+  const project = {
+    id: "p-full",
+    user_id: "u1",
+    title: "Literasi Digital Mahasiswa",
+    research_type: "Skripsi S1",
+    method: "kuantitatif",
+    stage: "full",
+    student_name: "Tegar",
+    student_nim: "2021001",
+    university_name: "Universitas Nusantara",
+    major: "Teknik Informatika",
+    faculty: "Fakultas Teknik",
+    citation_style: "APA 7th",
+    ref_settings: {},
+    research_blueprint: {
+      rumusanMasalah: ["Bagaimana pengaruh literasi digital?"],
+      tujuanPenelitian: [
+        "menganalisis pengaruh literasi digital terhadap hasil belajar",
+      ],
+      metodePenelitian: "Survei kuantitatif",
+      variabel: {
+        independen: "Literasi Digital",
+        dependen: "Hasil Belajar",
+        intervening: "",
+      },
+    },
+    chapters: complete,
+  } as unknown as Project;
+
+  const abs = buildAutoAbstractLines(project, complete);
+  assert.ok(abs.body.includes("Literasi Digital Mahasiswa"));
+  assert.ok(abs.keywords.includes("Literasi Digital"));
+
+  const doc = await buildDocxDocument(project);
+  const buffer = await Packer.toBuffer(doc);
+  assert.ok(buffer.byteLength > 2000);
 });
