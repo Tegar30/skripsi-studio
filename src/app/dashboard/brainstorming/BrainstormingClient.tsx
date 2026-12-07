@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Loader2, Lightbulb, Pencil, Trash2, Save, ExternalLink, X } from "lucide-react";
+import { Check, Loader2, Lightbulb, Pencil, Trash2, Save, ExternalLink, X, Sparkles } from "lucide-react";
 import { authFetch } from "@/lib/supabase";
 import Select from "@/components/ui/Select";
 import { saveBrainstormHandoff } from "@/lib/brainstorm-handoff";
+import { AUTO_METHOD_VALUE, isAutoMethod } from "@/lib/brainstorm-combine";
 
 const inputCls = "min-h-12 w-full rounded-md border border-line bg-paper px-3.5 text-base text-ink placeholder:text-muted/70 hover:border-muted/50 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15";
 const labelCls = "mb-2 block text-sm font-semibold text-ink";
@@ -25,6 +26,8 @@ interface Recommendation {
   id: string;
   title: string;
   description: string;
+  method?: string;
+  isCombined?: boolean;
   sources: BrainstormSource[];
 }
 
@@ -47,6 +50,10 @@ export default function BrainstormingPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editDesc, setEditDesc] = useState("");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [combineCount, setCombineCount] = useState<1 | 3 | 5>(3);
+  const [combineFocus, setCombineFocus] = useState("");
+  const [combining, setCombining] = useState(false);
 
   // Muat hasil brainstorming tersimpan.
   useEffect(() => {
@@ -87,10 +94,15 @@ export default function BrainstormingPage() {
           id: `${Date.now()}-${idx}`,
           title: rec.title,
           description: rec.description,
+          method: rec.method,
+          isCombined: false,
           sources: Array.isArray(rec.sources) ? rec.sources : [],
         }));
-        persist(items);
-        if (!items.length) setError("Belum ada judul yang dihasilkan. Coba topik yang lebih spesifik.");
+        if (items.length) {
+          persist([...items, ...recs]);
+        } else {
+          setError("Belum ada judul yang dihasilkan. Coba topik yang lebih spesifik.");
+        }
       } else {
         setError(data.error || "Gagal membuat rekomendasi judul. Coba lagi.");
       }
@@ -102,17 +114,81 @@ export default function BrainstormingPage() {
     }
   };
 
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      if (prev.includes(id)) return prev.filter((item) => item !== id);
+      if (prev.length >= 5) return prev;
+      return [...prev, id];
+    });
+  };
+
+  const handleCombine = async () => {
+    const selected = recs.filter((r) => selectedIds.includes(r.id));
+    if (selected.length < 2 || combining) return;
+
+    setCombining(true);
+    setError("");
+    try {
+      const res = await authFetch("/api/brainstorming", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "combine",
+          selected: selected.map((r) => ({
+            title: r.title,
+            description: r.description,
+            method: r.method,
+            sources: r.sources,
+          })),
+          count: combineCount,
+          focusNote: combineFocus,
+          field,
+          location,
+          language,
+          workType,
+          method,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        const items: Recommendation[] = (data.recommendations || []).map((rec: Omit<Recommendation, "id">, idx: number) => ({
+          id: `${Date.now()}-comb-${idx}`,
+          title: rec.title,
+          description: rec.description,
+          method: rec.method,
+          isCombined: true,
+          sources: Array.isArray(rec.sources) ? rec.sources : [],
+        }));
+        if (items.length) {
+          persist([...items, ...recs]);
+          setSelectedIds([]);
+          setCombineFocus("");
+        } else {
+          setError("Gagal menggabungkan judul. Coba pilih kombinasi lain.");
+        }
+      } else {
+        setError(data.error || "Gagal menggabungkan rekomendasi judul.");
+      }
+    } catch (err) {
+      console.error(err);
+      setError("Tidak dapat terhubung ke layanan AI saat menggabungkan judul.");
+    } finally {
+      setCombining(false);
+    }
+  };
+
   const handleUseTitle = (rec: Recommendation) => {
+    const chosenMethod = rec.method || (isAutoMethod(method) ? "Kualitatif" : method);
     saveBrainstormHandoff({
       title: rec.title,
       description: rec.description,
       topic,
       field,
       location,
-      method,
+      method: chosenMethod,
       sources: rec.sources,
     });
-    router.push(`/dashboard/proyek-baru?title=${encodeURIComponent(rec.title)}&method=${encodeURIComponent(method)}`);
+    router.push(`/dashboard/proyek-baru?title=${encodeURIComponent(rec.title)}&method=${encodeURIComponent(chosenMethod)}`);
   };
 
   const startEdit = (rec: Recommendation) => {
@@ -128,6 +204,7 @@ export default function BrainstormingPage() {
   };
 
   const handleDelete = (id: string) => {
+    setSelectedIds((prev) => prev.filter((item) => item !== id));
     persist(recs.filter((rec) => rec.id !== id));
   };
 
@@ -212,6 +289,7 @@ export default function BrainstormingPage() {
                   value={method}
                   onChange={setMethod}
                   options={[
+                    { value: AUTO_METHOD_VALUE, label: "Belum Tahu (Biarkan AI Menentukan)" },
                     { value: "Kualitatif", label: "Kualitatif" },
                     { value: "Kuantitatif", label: "Kuantitatif" },
                     { value: "Mixed Method", label: "Mixed Method" },
@@ -265,25 +343,104 @@ export default function BrainstormingPage() {
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <h2 id="hasil-judul" className="text-2xl font-bold tracking-[-0.025em] text-ink">Pilihan Judul</h2>
-              <p className="mt-1 text-sm text-muted">Pilih judul yang paling sesuai untuk langsung dibawa ke formulir proyek baru.</p>
+              <p className="mt-1 text-sm text-muted">Pilih judul untuk dibawa ke proyek baru, atau centang 2–5 judul untuk digabung dengan AI.</p>
             </div>
             <span className="inline-flex w-fit items-center rounded-full border border-line bg-paper px-3 py-1 text-xs font-bold tabular-nums text-muted">
               {recs.length} rekomendasi
             </span>
           </div>
 
+          {selectedIds.length >= 2 && (
+            <div className="mt-4 space-y-3 rounded-lg border border-accent/40 bg-accent-soft/40 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-accent" />
+                  <span className="text-sm font-bold text-ink">
+                    {selectedIds.length}/5 judul dipilih untuk digabungkan
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold text-muted">Hasil:</span>
+                  {([1, 3, 5] as const).map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setCombineCount(n)}
+                      className={`rounded-md border px-2.5 py-1 text-xs font-bold ${
+                        combineCount === n
+                          ? "border-accent bg-ink text-white"
+                          : "border-line bg-paper text-ink hover:border-accent"
+                      }`}
+                    >
+                      {n} Judul
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIds([])}
+                    className="rounded-md border border-line bg-paper px-2.5 py-1 text-xs font-semibold text-muted hover:text-ink"
+                  >
+                    Batal Pilih
+                  </button>
+                </div>
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="text"
+                  value={combineFocus}
+                  onChange={(e) => setCombineFocus(e.target.value)}
+                  placeholder="Arahan gabungan (opsional), mis. ambil variabel judul 1 + lokasi judul 2..."
+                  className="min-h-10 flex-1 rounded-md border border-line bg-paper px-3 text-sm text-ink placeholder:text-muted/70 focus:border-accent focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={combining}
+                  onClick={() => void handleCombine()}
+                  className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md bg-ink px-4 text-sm font-bold text-white hover:bg-accent disabled:opacity-50"
+                >
+                  {combining ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                  {combining ? "Menggabungkan..." : "Gabungkan dengan AI"}
+                </button>
+              </div>
+            </div>
+          )}
+
           <ol className="mt-5 space-y-4">
             {recs.map((rec, idx) => {
               const isEditing = editingId === rec.id;
+              const isSelected = selectedIds.includes(rec.id);
+              const selectionFull = selectedIds.length >= 5 && !isSelected;
               return (
-                <li key={rec.id} className="rounded-lg border border-line bg-paper p-4 shadow-card sm:p-5">
+                <li
+                  key={rec.id}
+                  className={`rounded-lg border p-4 shadow-card transition-colors sm:p-5 ${
+                    isSelected ? "border-accent bg-accent-soft/20" : "border-line bg-paper"
+                  }`}
+                >
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 pb-3">
                     <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-line bg-canvas px-2 py-1 text-xs font-semibold text-ink hover:border-accent">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          disabled={selectionFull}
+                          onChange={() => toggleSelect(rec.id)}
+                          aria-label={`Pilih judul ${rec.title} untuk digabungkan`}
+                          className="accent-accent"
+                        />
+                        <span>Pilih</span>
+                      </label>
                       <span className="inline-flex items-center rounded-md bg-accent-soft px-2.5 py-1 text-xs font-bold tabular-nums text-accent">
                         #{String(idx + 1).padStart(2, "0")}
                       </span>
+                      {rec.isCombined && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                          <Sparkles className="h-3 w-3" />
+                          Hasil Gabungan
+                        </span>
+                      )}
                       <span className="rounded-md border border-line bg-canvas px-2.5 py-1 text-xs font-semibold text-muted">
-                        {method}
+                        {rec.method || (isAutoMethod(method) ? "Ditentukan AI" : method)}
                       </span>
                       <span className="rounded-md border border-line bg-canvas px-2.5 py-1 text-xs font-semibold tabular-nums text-muted">
                         {rec.sources.length} referensi
