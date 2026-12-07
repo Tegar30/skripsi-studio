@@ -64,6 +64,7 @@ create table if not exists public.projects (
   initial_data_text text,
   initial_data_file_url text,
   ref_settings jsonb not null default '{}'::jsonb,
+  research_blueprint jsonb,
   layout_preferences jsonb not null default '{}'::jsonb,
   writing_style_prompts jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
@@ -75,6 +76,7 @@ alter table public.projects
   add column if not exists writing_style_prompts jsonb not null default '{}'::jsonb,
   add column if not exists chapter_outline jsonb not null default '[]'::jsonb,
   add column if not exists initial_scope text not null default 'bab_1_3',
+  add column if not exists research_blueprint jsonb,
   add column if not exists updated_at timestamptz not null default now();
 
 create table if not exists public.chapters (

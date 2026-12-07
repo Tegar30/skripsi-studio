@@ -1,3 +1,5 @@
+import type { ResearchBlueprint } from "./research-blueprint";
+
 export type StageKey = "pra_proposal" | "proposal" | "full";
 
 export interface SubChapter {
@@ -80,7 +82,7 @@ export interface Project {
   ref_settings: Record<string, unknown>;
   sumber_referensi?: string[];
   pedoman_snapshot?: Record<string, unknown> | null;
-  research_blueprint?: Record<string, unknown> | null;
+  research_blueprint?: ResearchBlueprint | Record<string, unknown> | null;
   layout_preferences?: Record<string, unknown> | null;
   writing_style_prompts?: Record<string, unknown> | null;
   chapters?: Chapter[];

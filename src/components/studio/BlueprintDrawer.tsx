@@ -1,0 +1,498 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { BookOpen, CheckCircle2, AlertCircle, Loader2, Save, X } from "lucide-react";
+import {
+  evaluateBlueprintStatus,
+  getBlueprintMethodGroup,
+  normalizeResearchBlueprint,
+  type ResearchBlueprint,
+} from "@/lib/research-blueprint";
+
+interface BlueprintDrawerProps {
+  open: boolean;
+  onClose: () => void;
+  projectTitle: string;
+  method: string;
+  initialBlueprint: ResearchBlueprint | Record<string, unknown> | null | undefined;
+  saving: boolean;
+  onSave: (blueprint: ResearchBlueprint) => Promise<void> | void;
+}
+
+function linesToArray(value: string): string[] {
+  return value
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+}
+
+function arrayToLines(items: string[]): string {
+  return items.join("\n");
+}
+
+export default function BlueprintDrawer({
+  open,
+  onClose,
+  projectTitle,
+  method,
+  initialBlueprint,
+  saving,
+  onSave,
+}: BlueprintDrawerProps) {
+  const [draft, setDraft] = useState<ResearchBlueprint>(() =>
+    normalizeResearchBlueprint(initialBlueprint, method)
+  );
+  const [rumusanText, setRumusanText] = useState("");
+  const [tujuanText, setTujuanText] = useState("");
+  const [teoriText, setTeoriText] = useState("");
+  const [hipotesisText, setHipotesisText] = useState("");
+  const [temuanText, setTemuanText] = useState("");
+
+  useEffect(() => {
+    if (!open) return;
+    const normalized = normalizeResearchBlueprint(initialBlueprint, method);
+    setDraft(normalized);
+    setRumusanText(arrayToLines(normalized.rumusanMasalah));
+    setTujuanText(arrayToLines(normalized.tujuanPenelitian));
+    setTeoriText(arrayToLines(normalized.kerangkaTeori));
+    setHipotesisText(arrayToLines(normalized.hipotesis));
+    setTemuanText(arrayToLines(normalized.ringkasanTemuan));
+  }, [open, initialBlueprint, method]);
+
+  const liveBlueprint: ResearchBlueprint = useMemo(
+    () => ({
+      ...draft,
+      rumusanMasalah: linesToArray(rumusanText),
+      tujuanPenelitian: linesToArray(tujuanText),
+      kerangkaTeori: linesToArray(teoriText),
+      hipotesis: linesToArray(hipotesisText),
+      ringkasanTemuan: linesToArray(temuanText),
+    }),
+    [draft, rumusanText, tujuanText, teoriText, hipotesisText, temuanText]
+  );
+
+  const methodGroup = useMemo(
+    () => getBlueprintMethodGroup(draft.metodePenelitian || method),
+    [draft.metodePenelitian, method]
+  );
+
+  const status = useMemo(
+    () => evaluateBlueprintStatus(liveBlueprint, method),
+    [liveBlueprint, method]
+  );
+
+  if (!open) return null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = normalizeResearchBlueprint(liveBlueprint, method);
+    await onSave(cleaned);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[1px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="blueprint-drawer-title"
+    >
+      <div
+        className="fixed inset-0"
+        aria-hidden="true"
+        onClick={() => {
+          if (!saving) onClose();
+        }}
+      />
+
+      <aside className="relative z-10 flex h-full w-full max-w-xl flex-col border-l border-line bg-paper shadow-2xl">
+        {/* Header */}
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-5 py-4">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <BookOpen className="h-4 w-4 text-accent" />
+              <h2 id="blueprint-drawer-title" className="text-base font-bold text-ink">
+                Research Blueprint
+              </h2>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                  status.status === "lengkap"
+                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                    : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                }`}
+              >
+                {status.status === "lengkap" ? (
+                  <>
+                    <CheckCircle2 className="h-3 w-3" />
+                    Lengkap ({status.filledCount}/{status.totalRequired})
+                  </>
+                ) : (
+                  <>
+                    <AlertCircle className="h-3 w-3" />
+                    Belum Diisi ({status.filledCount}/{status.totalRequired})
+                  </>
+                )}
+              </span>
+            </div>
+            <p className="mt-0.5 truncate text-xs text-muted">
+              Source of Truth lintas bab untuk <span className="font-medium text-ink">{projectTitle || "Proyek"}</span>
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={saving}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-accent-soft hover:text-ink disabled:opacity-50"
+            aria-label="Tutup panel Research Blueprint"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Form Body */}
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5">
+            {/* Inti Universal */}
+            <section className="space-y-3">
+              <div className="border-b border-line pb-1.5">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
+                  Inti Penelitian (Universal)
+                </h3>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-ink">
+                  Topik / Judul Kerja <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={draft.topik}
+                  onChange={(e) => setDraft((d) => ({ ...d, topik: e.target.value }))}
+                  placeholder="Contoh: Pengaruh literasi digital terhadap adopsi AI pada UMKM"
+                  className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-ink">
+                  Latar Belakang Singkat & Fenomena Masalah
+                </label>
+                <textarea
+                  rows={3}
+                  value={draft.latarBelakangSingkat}
+                  onChange={(e) =>
+                    setDraft((d) => ({ ...d, latarBelakangSingkat: e.target.value }))
+                  }
+                  placeholder="Ringkasan kesenjangan fenomena, urgensi, dan celah penelitian..."
+                  className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-ink">
+                  Rumusan Masalah (satu per baris) <span className="text-red-500">*</span>
+                </label>
+                <textarea
+                  rows={3}
+                  value={rumusanText}
+                  onChange={(e) => setRumusanText(e.target.value)}
+                  placeholder={"Apakah X berpengaruh positif terhadap Y?\nBagaimana peran Z memediasi X terhadap Y?"}
+                  className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-ink">
+                  Tujuan Penelitian (satu per baris) <span className="text-red-500">*</span>
+                </label>
+                <textarea
+                  rows={3}
+                  value={tujuanText}
+                  onChange={(e) => setTujuanText(e.target.value)}
+                  placeholder={"Menganalisis pengaruh X terhadap Y.\nMengkaji peran mediasi Z."}
+                  className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                />
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-ink">
+                    Metode Penelitian <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.metodePenelitian}
+                    onChange={(e) =>
+                      setDraft((d) => ({ ...d, metodePenelitian: e.target.value }))
+                    }
+                    placeholder="Kuantitatif / Kualitatif / Mixed Method / R&D"
+                    className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-ink">
+                    Objek & Lokasi Penelitian
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.objekLokasi}
+                    onChange={(e) => setDraft((d) => ({ ...d, objekLokasi: e.target.value }))}
+                    placeholder="Contoh: UMKM Kuliner di Kota Bandung"
+                    className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-ink">
+                    Sumber Data & Populasi/Sampel
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.sumberData}
+                    onChange={(e) => setDraft((d) => ({ ...d, sumberData: e.target.value }))}
+                    placeholder="Data primer kuesioner (n=120) & BPS"
+                    className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-ink">
+                    Teknik Analisis Data <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.teknikAnalisis}
+                    onChange={(e) =>
+                      setDraft((d) => ({ ...d, teknikAnalisis: e.target.value }))
+                    }
+                    placeholder="Contoh: Regresi Linear Berganda / SEM-PLS / Tematik"
+                    className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-ink">
+                  Kerangka Teori Utama (satu per baris)
+                </label>
+                <textarea
+                  rows={2}
+                  value={teoriText}
+                  onChange={(e) => setTeoriText(e.target.value)}
+                  placeholder={"Technology Acceptance Model (Davis, 1989)\nResource-Based View (Barney, 1991)"}
+                  className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                />
+              </div>
+            </section>
+
+            {/* Adaptif per Metode */}
+            {(methodGroup === "quantitative" ||
+              methodGroup === "mixed" ||
+              methodGroup === "qualitative" ||
+              methodGroup === "rnd") && (
+              <section className="space-y-3">
+                <div className="border-b border-line pb-1.5">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
+                    Khusus Metode ({draft.metodePenelitian || method || "Adaptif"})
+                  </h3>
+                </div>
+
+                {(methodGroup === "quantitative" || methodGroup === "mixed") && (
+                  <>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-ink">
+                          Variabel Independen (X) <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={draft.variabel.independen}
+                          onChange={(e) =>
+                            setDraft((d) => ({
+                              ...d,
+                              variabel: { ...d.variabel, independen: e.target.value },
+                            }))
+                          }
+                          placeholder="Contoh: Literasi Digital (X1), Dukungan Pimpinan (X2)"
+                          className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-ink">
+                          Variabel Dependen (Y) <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={draft.variabel.dependen}
+                          onChange={(e) =>
+                            setDraft((d) => ({
+                              ...d,
+                              variabel: { ...d.variabel, dependen: e.target.value },
+                            }))
+                          }
+                          placeholder="Contoh: Adopsi AI (Y)"
+                          className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-ink">
+                        Variabel Intervening / Moderasi (Opsional)
+                      </label>
+                      <input
+                        type="text"
+                        value={draft.variabel.intervening}
+                        onChange={(e) =>
+                          setDraft((d) => ({
+                            ...d,
+                            variabel: { ...d.variabel, intervening: e.target.value },
+                          }))
+                        }
+                        placeholder="Contoh: Kesiapan Organisasi (Z)"
+                        className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-ink">
+                        Daftar Hipotesis (satu per baris)
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={hipotesisText}
+                        onChange={(e) => setHipotesisText(e.target.value)}
+                        placeholder={"H1: X1 berpengaruh positif dan signifikan terhadap Y.\nH2: X2 berpengaruh positif dan signifikan terhadap Y."}
+                        className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                      />
+                    </div>
+                  </>
+                )}
+
+                {(methodGroup === "qualitative" || methodGroup === "mixed") && (
+                  <>
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-ink">
+                        Fokus Penelitian <span className="text-red-500">*</span>
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={draft.fokusPenelitian}
+                        onChange={(e) =>
+                          setDraft((d) => ({ ...d, fokusPenelitian: e.target.value }))
+                        }
+                        placeholder="Batasan fokus fenomena yang didalami..."
+                        className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-ink">
+                        Informan / Partisipan Kunci
+                      </label>
+                      <input
+                        type="text"
+                        value={draft.informan}
+                        onChange={(e) => setDraft((d) => ({ ...d, informan: e.target.value }))}
+                        placeholder="Contoh: 5 pemilik UMKM, 2 pendamping dinas koperasi"
+                        className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                      />
+                    </div>
+                  </>
+                )}
+
+                {methodGroup === "rnd" && (
+                  <>
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-ink">
+                        Produk / Prototipe Target <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={draft.produkTarget}
+                        onChange={(e) =>
+                          setDraft((d) => ({ ...d, produkTarget: e.target.value }))
+                        }
+                        placeholder="Contoh: Modul pembelajaran interaktif berbasis AR"
+                        className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-ink">
+                        Model Pengembangan
+                      </label>
+                      <input
+                        type="text"
+                        value={draft.modelPengembangan}
+                        onChange={(e) =>
+                          setDraft((d) => ({ ...d, modelPengembangan: e.target.value }))
+                        }
+                        placeholder="Contoh: ADDIE / Borg & Gall / 4D"
+                        className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                      />
+                    </div>
+                  </>
+                )}
+              </section>
+            )}
+
+            {/* Tahap Hasil (Bab 4-5) */}
+            <section className="space-y-3">
+              <div className="border-b border-line pb-1.5">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
+                  Ringkasan Temuan (Bab 4–5 · Opsional)
+                </h3>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-ink">
+                  Temuan Utama (satu per baris)
+                </label>
+                <textarea
+                  rows={3}
+                  value={temuanText}
+                  onChange={(e) => setTemuanText(e.target.value)}
+                  placeholder="Isi setelah olah data selesai agar Bab 4 dan Bab 5 selalu merujuk hasil yang sama..."
+                  className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                />
+              </div>
+            </section>
+          </div>
+
+          {/* Footer */}
+          <div className="flex shrink-0 items-center justify-between gap-3 border-t border-line bg-paper px-5 py-3.5">
+            <p className="text-xs text-muted">
+              AI tidak akan mengubah Blueprint tanpa persetujuan Anda.
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={saving}
+                className="inline-flex min-h-9 items-center rounded-md border border-line bg-paper px-3.5 text-sm font-medium text-ink hover:border-accent hover:text-accent disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-md bg-ink px-4 text-sm font-semibold text-white hover:bg-accent disabled:opacity-50"
+              >
+                {saving ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Save className="h-4 w-4" />
+                )}
+                Simpan Blueprint
+              </button>
+            </div>
+          </div>
+        </form>
+      </aside>
+    </div>
+  );
+}

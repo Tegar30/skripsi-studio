@@ -153,6 +153,7 @@ function NewProjectForm() {
   const [language, setLanguage] = useState("Indonesia");
   const [internetSearch, setInternetSearch] = useState(true);
   const [chapters, setChapters] = useState<Chapter[]>(freshChapters);
+  const [useCampusGuideline, setUseCampusGuideline] = useState(false);
   const [customChapter, setCustomChapter] = useState(false);
   const [guidelineText, setGuidelineText] = useState("");
   const [pedomanSnapshot, setPedomanSnapshot] = useState<Record<string, unknown> | null>(null);
@@ -224,6 +225,7 @@ function NewProjectForm() {
     const { campus, pedoman } = detail;
     const varian = pedoman.varian[variantIndex] ?? pedoman.varian[0];
     setSelectedCatalogId(pedoman.id);
+    setUseCampusGuideline(true);
 
     if (campus.slug !== "universal" && campus.nama) {
       setUniversityName((prev) => prev || campus.nama);
@@ -388,15 +390,20 @@ function NewProjectForm() {
         }
         if (typeof rs.language === "string") setLanguage(rs.language);
         if (typeof rs.internetSearch === "boolean") setInternetSearch(rs.internetSearch);
-        if (proj.pedoman_snapshot) setPedomanSnapshot(proj.pedoman_snapshot);
-        if (proj.research_blueprint) setResearchBlueprint(proj.research_blueprint);
+        if (proj.pedoman_snapshot) {
+          setPedomanSnapshot(proj.pedoman_snapshot);
+          setUseCampusGuideline(true);
+        }
+        if (proj.research_blueprint) setResearchBlueprint(proj.research_blueprint as Record<string, unknown>);
         setLayoutPreferences(proj.layout_preferences ?? null);
         setWritingStylePrompts(proj.writing_style_prompts ?? null);
         const loaded = proj.chapters && proj.chapters.length > 0
           ? proj.chapters.map((ch) => ({ ...ch, title: normalizeChapterTitle(ch.title) }))
           : freshChapters();
         setChapters(loaded);
-        setCustomChapter(loaded.length !== 5 || loaded.some((ch) => ch.subchapters.length > 0 && ch.subchapters.some((s) => s.parent_id)));
+        const isCustomLoaded = loaded.length !== 5 || loaded.some((ch) => ch.subchapters.length > 0 && ch.subchapters.some((s) => s.parent_id));
+        setCustomChapter(isCustomLoaded);
+        if (isCustomLoaded) setUseCampusGuideline(true);
       } catch { /* biarkan form kosong */ } finally {
         if (!cancelled) setLoadingProject(false);
       }
@@ -495,6 +502,7 @@ function NewProjectForm() {
     if (chapters.length >= 7) return flash("Maksimal 7 bab.");
     const n = chapters.length + 1;
     setChapters([...chapters, { id: String(n), chapter_number: n, title: "BAB BARU", subchapters: [], content: "", is_locked: false }]);
+    setCustomChapter(true);
     setActiveChapter(n - 1);
   };
 
@@ -516,17 +524,21 @@ function NewProjectForm() {
     setBusy("save");
 
     const activeSources = refSources.length > 0 ? refSources : ["Umum"];
+    const effectiveChapters = chapters;
+    const effectiveCustomChapter = customChapter;
+    const effectivePedomanSnapshot = useCampusGuideline ? pedomanSnapshot : null;
+    const effectiveGuidelineText = useCampusGuideline ? guidelineText : "";
     const payload = {
       title, type, method, stage, studentName, studentNim, universityName, major, faculty,
       campusLogo, citationStyle, minYear, refOrigin, refSource: activeSources[0], refSources: activeSources, language, internetSearch,
-      chapters, customChapter, guidelineText, initialDataText, initialDataFile,
-      pedoman_snapshot: pedomanSnapshot,
+      chapters: effectiveChapters, customChapter: effectiveCustomChapter, guidelineText: effectiveGuidelineText, initialDataText, initialDataFile,
+      pedoman_snapshot: effectivePedomanSnapshot,
       research_blueprint: researchBlueprint,
       layout_preferences: layoutPreferences, writing_style_prompts: writingStylePrompts,
       refFiles: refFiles.map(({ name, size }) => ({ name, size })),
       updated_at: new Date().toISOString(),
     };
-    const canonicalChapters = toCanonicalChapters(chapters);
+    const canonicalChapters = toCanonicalChapters(effectiveChapters);
     let projectId = editId ?? crypto.randomUUID();
     const projectPayload = {
       title,
@@ -534,7 +546,7 @@ function NewProjectForm() {
       method,
       stage,
       tahap_pengerjaan: stage,
-      custom_outline: customChapter ? canonicalChapters : null,
+      custom_outline: effectiveCustomChapter ? canonicalChapters : null,
       student_name: studentName,
       student_nim: studentNim,
       university_name: universityName,
@@ -546,7 +558,7 @@ function NewProjectForm() {
       data_awal: initialDataText,
       ref_settings: { minYear, refOrigin, refSource: activeSources[0], refSources: activeSources, language, internetSearch },
       sumber_referensi: activeSources,
-      pedoman_snapshot: pedomanSnapshot,
+      pedoman_snapshot: effectivePedomanSnapshot,
       research_blueprint: researchBlueprint,
       layout_preferences: layoutPreferences,
       writing_style_prompts: writingStylePrompts,
@@ -557,7 +569,7 @@ function NewProjectForm() {
       const { data: auth } = await supabase.auth.getUser();
       if (auth.user) {
         let guidelineId: string | null = null;
-        if (!isEdit && guidelineText.trim()) {
+        if (!isEdit && effectiveGuidelineText.trim()) {
           const { data: guidelineRow } = await supabase
             .from("writing_guidelines")
             .insert({
@@ -567,7 +579,7 @@ function NewProjectForm() {
               typography: {},
               page_setup: {},
               numbering_rules: {},
-              chapter_templates: buildChapterTemplates(chapters),
+              chapter_templates: buildChapterTemplates(effectiveChapters),
             })
             .select("id")
             .single();
@@ -630,21 +642,13 @@ function NewProjectForm() {
       )}
 
       {/* Header */}
-      <header className="flex flex-col justify-between gap-3 border-b border-line pb-5 sm:flex-row sm:items-end">
-        <div>
-          <h1 className="text-balance text-3xl font-bold leading-tight tracking-[-0.03em] text-ink sm:text-4xl">
-            {isEdit ? "Edit Proyek" : "Buat Proyek Baru"}
-          </h1>
-          <p className="mt-1.5 text-base text-muted">
-            Isi data singkat di bawah. Klik tiap bagian untuk memilih detailnya.{isEdit ? " Perubahan diterapkan pada proyek yang sama." : ""}
-          </p>
-        </div>
-        <Link
-          href="/dashboard/pedoman"
-          className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-md border border-line bg-paper px-4 text-sm font-bold text-accent transition-colors hover:border-accent hover:bg-accent-soft"
-        >
-          Pakai Pedoman Kampus dari Katalog
-        </Link>
+      <header className="border-b border-line pb-5">
+        <h1 className="text-balance text-3xl font-bold leading-tight tracking-[-0.03em] text-ink sm:text-4xl">
+          {isEdit ? "Edit Proyek" : "Buat Proyek Baru"}
+        </h1>
+        <p className="mt-1.5 text-base text-muted">
+          Isi data singkat di bawah. Klik tiap bagian untuk memilih detailnya.{isEdit ? " Perubahan diterapkan pada proyek yang sama." : ""}
+        </p>
       </header>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -670,13 +674,10 @@ function NewProjectForm() {
             <Row label="Jenis Penelitian" value={type} action="Ubah" onClick={() => setModal("jenis")} />
             <Row label="Metode Penelitian" value={method} action="Pilih" onClick={() => setModal("metode")} />
             <Row label="Tahap Pengerjaan" value={STAGES.find((s) => s.id === stage)!.label} action="Ubah" onClick={() => setModal("tahap")} />
-          </div>
-
-          <div className={`${cardCls} px-4 py-1`}>
             <Row
-              label="Pedoman & Struktur Bab Kustom"
+              label="Format Penulisan"
               value={customChapter ? `Struktur Kustom (${chapters.length} Bab)` : "Struktur Standar 5 Bab"}
-              action="Atur Bab & Pedoman"
+              action="Atur Format"
               onClick={() => setModal("pedoman")}
             />
           </div>
@@ -899,37 +900,8 @@ function NewProjectForm() {
         </div>
       </Modal>
 
-      <Modal isOpen={modal === "pedoman"} onClose={close} title="Struktur Bab & Pedoman" actionLabel="Simpan">
+      <Modal isOpen={modal === "pedoman"} onClose={close} title="Format Penulisan" actionLabel="Simpan">
         <div className="space-y-6">
-          <div className="space-y-3 rounded-lg border border-line bg-canvas p-4">
-            <p className="text-sm font-semibold text-ink">Pilih dari Katalog Pedoman Kampus (atau Universal)</p>
-            <CampusCatalogBrowser
-              mode="picker"
-              selectedId={selectedCatalogId}
-              onSelectDetail={(detail, vIdx) => applyCatalogSelection(detail, vIdx)}
-            />
-          </div>
-
-          <label className="flex cursor-pointer flex-col items-center gap-2 rounded-md border border-dashed border-line bg-canvas p-4 transition-colors hover:border-accent">
-            {busy === "pedoman" ? <Loader2 className="h-5 w-5 animate-spin text-accent" /> : <Upload className="h-5 w-5 text-muted" aria-hidden="true" />}
-            <span className="text-center text-sm font-semibold text-ink">Unggah pedoman kampus (.pdf / .docx, maks 15 MB)</span>
-            <span className="text-center text-xs text-muted">{guidelineText ? "Pedoman berhasil diekstrak. Unggah lagi untuk mengganti." : "Struktur bab akan disarankan dari isi pedoman."}</span>
-            <input type="file" accept=".pdf,.docx" className="sr-only" onChange={(e) => onGuideline(e.target.files?.[0])} />
-          </label>
-
-          <div className="flex items-center justify-between gap-4">
-            <label htmlFor="toggle-custom" className="text-sm font-medium text-ink">Aktifkan struktur bab kustom</label>
-            <button
-              id="toggle-custom"
-              role="switch"
-              aria-checked={customChapter}
-              onClick={() => setCustomChapter(!customChapter)}
-              className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${customChapter ? "bg-accent" : "bg-line"}`}
-            >
-              <span className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow-sm transition-all ${customChapter ? "left-6" : "left-1"}`} />
-            </button>
-          </div>
-
           <div className="flex overflow-x-auto gap-2 pb-1">
             {chapters.map((ch, idx) => (
               <button
@@ -949,7 +921,10 @@ function NewProjectForm() {
             <p className="text-xs font-medium leading-5 text-muted">Struktur 4 tingkat. Klik judul dua kali untuk mengubah, gembok untuk mengunci.</p>
             <ChapterTree
               chapters={chapters}
-              onChange={setChapters}
+              onChange={(next) => {
+                setChapters(next);
+                setCustomChapter(true);
+              }}
               projectTitle={title}
               method={method}
               guidelineText={guidelineText}

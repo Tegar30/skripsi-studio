@@ -15,6 +15,8 @@ import { createClient, authFetch } from "@/lib/supabase";
 import type { Project, Chapter } from "@/lib/types";
 import { ChapterTree } from "@/components/structure/ChapterTree";
 import { WordEditor, type WordEditorHandle, type FullScrollSection } from "@/components/studio/WordEditor";
+import BlueprintDrawer from "@/components/studio/BlueprintDrawer";
+import { evaluateBlueprintStatus, type ResearchBlueprint } from "@/lib/research-blueprint";
 import { academicTextToHtml, htmlToAcademicText, LIST_MARKERS } from "@/lib/rich-text";
 import {
   FONT_BODY_OPTIONS,
@@ -181,6 +183,8 @@ function EditorContent() {
   const [refSettings, setRefSettings] = useState<RefSettings>(readRefSettings(undefined));
   const [showRefFilterEdit, setShowRefFilterEdit] = useState(false);
   const [formatOpen, setFormatOpen] = useState(false);
+  const [blueprintOpen, setBlueprintOpen] = useState(false);
+  const [blueprintSaving, setBlueprintSaving] = useState(false);
   const [fullDocSections, setFullDocSections] = useState<FullScrollSection[]>([]);
 
   const syncFullDocSections = async (chapterList: Chapter[], currentSubId: string, currentLiveText?: string) => {
@@ -204,6 +208,19 @@ function EditorContent() {
       }
     }
     setFullDocSections(items);
+  };
+
+  const updateFullDocSection = (subId: string, text: string) => {
+    setFullDocSections((prev) =>
+      prev.map((sec) =>
+        sec.subId === subId
+          ? {
+              ...sec,
+              html: text ? academicTextToHtml(text) : "<p class=\"text-muted italic\">(Belum ada isi)</p>",
+            }
+          : sec
+      )
+    );
   };
   const [toolbarFont, setToolbarFont] = useState("Times New Roman");
   const [toolbarSize, setToolbarSize] = useState("12");
@@ -346,6 +363,13 @@ function EditorContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
 
+  // Sinkronkan fullDocSections saat struktur bab/sub-bab berubah dari Daftar Isi.
+  useEffect(() => {
+    if (loading) return;
+    void syncFullDocSections(chapters, activeChapterId, readEditorText());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chapters]);
+
   // Tulis teks akademik ke editor hanya saat sub-bab berganti, bukan tiap ketikan.
   useEffect(() => {
     if (loading) return;
@@ -470,7 +494,13 @@ function EditorContent() {
           return ch;
         });
         setChapters(updatedChapters);
-        await saveProject({ ...project, chapters: updatedChapters });
+        const updatedProject: Project = { ...project, chapters: updatedChapters, layout_preferences: layoutDraft as unknown as Record<string, unknown> };
+        setProject(updatedProject);
+        await saveProject(updatedProject);
+      } else if (project) {
+        const updatedProject: Project = { ...project, layout_preferences: layoutDraft as unknown as Record<string, unknown> };
+        setProject(updatedProject);
+        await saveProject(updatedProject);
       }
       setSaved(true);
       setSaveTime(new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }));
@@ -478,6 +508,29 @@ function EditorContent() {
       savingRef.current = false;
     }
   };
+
+  const handleSaveBlueprint = async (nextBlueprint: ResearchBlueprint) => {
+    if (!project) return;
+    setBlueprintSaving(true);
+    try {
+      const updatedProject: Project = {
+        ...project,
+        research_blueprint: nextBlueprint,
+      };
+      setProject(updatedProject);
+      await saveProject(updatedProject);
+      setSaved(true);
+      setSaveTime(new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }));
+      setBlueprintOpen(false);
+    } finally {
+      setBlueprintSaving(false);
+    }
+  };
+
+  const blueprintStatus = evaluateBlueprintStatus(
+    project?.research_blueprint,
+    project?.method
+  );
 
   const handleExport = async () => {
     if (!project) return;
@@ -500,7 +553,7 @@ function EditorContent() {
         doi: r.metadata?.doi,
         url: r.metadata?.url || (r.file_url?.startsWith("http") ? r.file_url : undefined),
       }));
-      await exportProjectToDocx(project, merged, undefined, docRefs);
+      await exportProjectToDocx({ ...project, layout_preferences: layoutDraft as unknown as Record<string, unknown> }, merged, undefined, docRefs);
     } finally { setExporting(false); }
   };
 
@@ -592,7 +645,9 @@ function EditorContent() {
     if (!text) return;
     if (loadedChapterRef.current !== targetSubId) {
       const prev = await loadChapterContent(projectId, targetSubId);
-      await saveChapterContent(projectId, targetSubId, prev ? `${prev}\n\n${text}` : text);
+      const nextText = prev ? `${prev}\n\n${text}` : text;
+      await saveChapterContent(projectId, targetSubId, nextText);
+      updateFullDocSection(targetSubId, nextText);
       await refreshReferences();
       return;
     }
@@ -675,6 +730,7 @@ function EditorContent() {
         const generated = String(data.text || "");
         if (generated) {
           await saveChapterContent(projectId, sub.id, generated);
+          updateFullDocSection(sub.id, generated);
           prevText = generated;
           if (sub.id === activeSubchapter?.id) {
             setContent(generated);
@@ -955,6 +1011,24 @@ function EditorContent() {
             {saved ? <Check className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5" />}
             {saved ? (saveTime ? `Tersimpan ${saveTime}` : "Tersimpan") : "Belum disimpan"}
           </span>
+          <button
+            type="button"
+            onClick={() => setBlueprintOpen(true)}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-paper px-3 text-sm font-medium text-ink hover:border-accent hover:text-accent"
+            title="Buka Research Blueprint"
+          >
+            <BookOpen className="h-4 w-4 text-accent" />
+            <span className="hidden sm:inline">Blueprint</span>
+            <span
+              className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                blueprintStatus.status === "lengkap"
+                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                  : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+              }`}
+            >
+              {blueprintStatus.status === "lengkap" ? "Lengkap" : "Belum Diisi"}
+            </span>
+          </button>
           <button onClick={handleSave} className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-paper px-3 text-sm font-medium text-ink hover:border-accent hover:text-accent">
             <Save className="h-4 w-4" />
             <span className="hidden sm:inline">Simpan</span>
@@ -1050,6 +1124,7 @@ function EditorContent() {
                 ...prev,
                 [side === "left" ? "margin_left" : "margin_right"]: cm,
               }));
+              markDirty();
             }}
             pageNumberPosition={layoutDraft.page_number_position ?? "bottom-center"}
             fullScrollSections={fullDocSections}
@@ -1057,7 +1132,6 @@ function EditorContent() {
             onSelectSubchapter={(subId) => void handleChapterClick(subId)}
             onDirty={markDirty}
             onSelectionChange={setSelectedText}
-            onImportCsvClick={() => document.getElementById("excel-import")?.click()}
           />
           </div>
         </main>
@@ -1419,6 +1493,15 @@ function EditorContent() {
         confirmLabel="Hapus"
         onConfirm={() => void confirmReferenceDelete()}
         onCancel={() => setPendingDeleteRefId(null)}
+      />
+      <BlueprintDrawer
+        open={blueprintOpen}
+        onClose={() => setBlueprintOpen(false)}
+        projectTitle={project?.title || "Proyek"}
+        method={project?.method || ""}
+        initialBlueprint={project?.research_blueprint}
+        saving={blueprintSaving}
+        onSave={handleSaveBlueprint}
       />
     </div>
   );
