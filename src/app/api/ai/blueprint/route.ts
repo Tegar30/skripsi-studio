@@ -42,13 +42,15 @@ export async function POST(request: NextRequest) {
       const existingChaptersText = cleanText(body?.existingChaptersText || "", 6000);
 
       const methodFieldsHint =
-        group === "quantitative" || group === "mixed"
-          ? `"variabel": {"independen": "...", "dependen": "...", "intervening": "..."}, "hipotesis": ["H1: ...", "H2: ..."]`
-          : group === "qualitative"
-            ? `"fokusPenelitian": "...", "informan": "..."`
-            : group === "rnd"
-              ? `"produkTarget": "...", "modelPengembangan": "..."`
-              : `"kerangkaTeori": ["..."]`;
+        group === "mixed"
+          ? `"variabel": {"independen": "...", "dependen": "...", "intervening": "..."}, "hipotesis": ["H1: ...", "H2: ..."], "fokusPenelitian": "...", "informan": "..."`
+          : group === "quantitative"
+            ? `"variabel": {"independen": "...", "dependen": "...", "intervening": "..."}, "hipotesis": ["H1: ...", "H2: ..."]`
+            : group === "qualitative"
+              ? `"fokusPenelitian": "...", "informan": "..."`
+              : group === "rnd"
+                ? `"produkTarget": "...", "modelPengembangan": "..."`
+                : `"kerangkaTeori": ["..."]`;
 
       const systemInstruction =
         "Anda adalah perancang metodologi skripsi akademik Indonesia. Kembalikan HANYA 1 objek JSON valid tanpa markdown fence atau penjelasan tambahan.";

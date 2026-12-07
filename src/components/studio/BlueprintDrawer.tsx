@@ -23,6 +23,7 @@ interface BlueprintDrawerProps {
   initialBlueprint: ResearchBlueprint | Record<string, unknown> | null | undefined;
   saving: boolean;
   onSave: (blueprint: ResearchBlueprint) => Promise<void> | void;
+  draftOverride?: ResearchBlueprint | null;
   onGenerateDraft?: () => Promise<ResearchBlueprint | null>;
   onSyncFromChapter?: () => Promise<Record<string, unknown> | null>;
   activeChapterLabel?: string;
@@ -47,6 +48,7 @@ export default function BlueprintDrawer({
   initialBlueprint,
   saving,
   onSave,
+  draftOverride,
   onGenerateDraft,
   onSyncFromChapter,
   activeChapterLabel,
@@ -76,13 +78,18 @@ export default function BlueprintDrawer({
 
   useEffect(() => {
     if (!open) return;
-    const normalized = normalizeResearchBlueprint(initialBlueprint, method);
+    const source = draftOverride ?? initialBlueprint;
+    const normalized = normalizeResearchBlueprint(source, method);
     applyBlueprintToForm(normalized);
-    setSyncMessage("");
+    setSyncMessage(
+      draftOverride
+        ? "Draf Blueprint dibuat oleh AI. Periksa lalu klik Simpan Blueprint."
+        : ""
+    );
     setPendingProposed(null);
     setPendingDiffs([]);
     setSelectedSyncKeys(new Set());
-  }, [open, initialBlueprint, method]);
+  }, [open, initialBlueprint, draftOverride, method]);
 
   const liveBlueprint: ResearchBlueprint = useMemo(
     () => ({

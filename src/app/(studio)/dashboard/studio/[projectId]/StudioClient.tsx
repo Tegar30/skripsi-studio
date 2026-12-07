@@ -185,6 +185,7 @@ function EditorContent() {
   const [formatOpen, setFormatOpen] = useState(false);
   const [blueprintOpen, setBlueprintOpen] = useState(false);
   const [blueprintSaving, setBlueprintSaving] = useState(false);
+  const [pendingDraftBlueprint, setPendingDraftBlueprint] = useState<ResearchBlueprint | null>(null);
   const [fullDocSections, setFullDocSections] = useState<FullScrollSection[]>([]);
 
   const syncFullDocSections = async (chapterList: Chapter[], currentSubId: string, currentLiveText?: string) => {
@@ -521,6 +522,7 @@ function EditorContent() {
       await saveProject(updatedProject);
       setSaved(true);
       setSaveTime(new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }));
+      setPendingDraftBlueprint(null);
       setBlueprintOpen(false);
     } finally {
       setBlueprintSaving(false);
@@ -532,11 +534,23 @@ function EditorContent() {
     setBlueprintSaving(true);
     setAiError("");
     try {
-      const existingChaptersText = chapters
-        .map((ch) => `BAB ${toRomanNumeral(ch.chapter_number)} ${ch.title}: ${(ch.content || "").slice(0, 800)}`)
-        .filter((s) => s.length > 20)
-        .join("\n\n")
-        .slice(0, 5000);
+      const liveText = readEditorText();
+      const chapterSummaries = await Promise.all(
+        chapters.map(async (ch) => {
+          const localContents: Record<string, string> = {};
+          await Promise.all(
+            ch.subchapters.map(async (sub) => {
+              localContents[sub.id] =
+                sub.id === activeChapterId ? liveText : await loadChapterContent(projectId, sub.id);
+            })
+          );
+          const mergedText = mergeChapterContent(ch, activeChapterId, liveText, localContents).trim();
+          return mergedText
+            ? `BAB ${toRomanNumeral(ch.chapter_number)} ${ch.title}: ${mergedText.slice(0, 800)}`
+            : "";
+        })
+      );
+      const existingChaptersText = chapterSummaries.filter(Boolean).join("\n\n").slice(0, 5000);
 
       const res = await authFetch("/api/ai/blueprint", {
         method: "POST",
@@ -554,23 +568,21 @@ function EditorContent() {
         setAiError(data.error || "Gagal membuat draf Research Blueprint.");
         return null;
       }
-      const nextBlueprint = data.blueprint as ResearchBlueprint;
-      const updatedProject: Project = {
-        ...project,
-        research_blueprint: nextBlueprint,
-      };
-      setProject(updatedProject);
-      await saveProject(updatedProject);
-      setSaved(true);
-      setSaveTime(new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }));
-      setAiNotice("Draf Research Blueprint berhasil dibuat AI.");
-      return nextBlueprint;
+      // Kembalikan draf untuk ditinjau pengguna (ADR-0001: tidak langsung menimpa Blueprint tersimpan).
+      return data.blueprint as ResearchBlueprint;
     } catch (err) {
       setAiError((err as Error).message || "Gagal membuat draf Research Blueprint.");
       return null;
     } finally {
       setBlueprintSaving(false);
     }
+  };
+
+  const handleQuickDraftBlueprint = async () => {
+    const draft = await handleGenerateBlueprintDraft();
+    if (!draft) return;
+    setPendingDraftBlueprint(draft);
+    setBlueprintOpen(true);
   };
 
   const handleSyncBlueprintFromChapter = async (): Promise<Record<string, unknown> | null> => {
@@ -755,6 +767,7 @@ function EditorContent() {
           body: JSON.stringify({
             projectId,
             chapterId: targetChapter.id,
+            chapterNumber: targetChapter.chapter_number,
             title: targetChapter.title,
             chapterTitle: `BAB ${toRomanNumeral(targetChapter.chapter_number)}: ${normalizeChapterTitle(targetChapter.title)}`,
             targetLevel: 2,
@@ -1147,6 +1160,7 @@ function EditorContent() {
               projectId={projectId}
               projectTitle={project?.title}
               method={project?.method}
+              blueprint={project?.research_blueprint}
               guidelineText={typeof project?.guideline?.chapter_templates === "object" ? JSON.stringify(project.guideline.chapter_templates).slice(0, 2000) : undefined}
               onChange={(next, idMap) => {
                 if (idMap && Object.keys(idMap).length > 0) {
@@ -1244,7 +1258,7 @@ function EditorContent() {
                     <button
                       type="button"
                       disabled={blueprintSaving}
-                      onClick={() => void handleGenerateBlueprintDraft()}
+                      onClick={() => void handleQuickDraftBlueprint()}
                       className="font-semibold underline underline-offset-2 hover:no-underline disabled:opacity-50"
                     >
                       {blueprintSaving ? "Membuat draf..." : "Buat Draft AI"}
@@ -1601,10 +1615,14 @@ function EditorContent() {
       />
       <BlueprintDrawer
         open={blueprintOpen}
-        onClose={() => setBlueprintOpen(false)}
+        onClose={() => {
+          setPendingDraftBlueprint(null);
+          setBlueprintOpen(false);
+        }}
         projectTitle={project?.title || "Proyek"}
         method={project?.method || ""}
         initialBlueprint={project?.research_blueprint}
+        draftOverride={pendingDraftBlueprint}
         saving={blueprintSaving}
         onSave={handleSaveBlueprint}
         onGenerateDraft={handleGenerateBlueprintDraft}

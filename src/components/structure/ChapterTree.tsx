@@ -21,6 +21,7 @@ interface Props {
   projectTitle?: string;
   method?: string;
   guidelineText?: string;
+  blueprint?: unknown;
   focusChapterIndex?: number | null;
 }
 
@@ -107,6 +108,7 @@ export function ChapterTree({
   projectTitle,
   method,
   guidelineText,
+  blueprint,
   focusChapterIndex,
 }: Props) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -387,6 +389,7 @@ export function ChapterTree({
         body: JSON.stringify({
           projectId,
           chapterId,
+          chapterNumber: chapter.chapter_number,
           parentId: targetParentId,
           title: parent ? parent.title : chapter.title,
           chapterTitle: `BAB ${toRomanNumeral(chapter.chapter_number)}: ${normalizeChapterTitle(chapter.title)}`,
@@ -396,6 +399,7 @@ export function ChapterTree({
           existingChildren,
           existingTitles,
           guidelineText,
+          blueprint,
         }),
       });
       const data = (await res.json()) as { suggestions?: SubChapter[] };

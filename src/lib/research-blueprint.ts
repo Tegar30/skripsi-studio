@@ -159,48 +159,29 @@ export function evaluateBlueprintStatus(
   raw: unknown,
   fallbackMethod = ""
 ): BlueprintStatusResult {
-  if (!raw || typeof raw !== "object") {
-    const group = getBlueprintMethodGroup(fallbackMethod);
-    const missing = ["topik", "rumusanMasalah", "tujuanPenelitian", "metodePenelitian", "teknikAnalisis"];
-    if (group === "quantitative" || group === "mixed") {
-      missing.push("variabel.independen", "variabel.dependen");
-    }
-    if (group === "qualitative" || group === "mixed") {
-      missing.push("fokusPenelitian");
-    }
-    if (group === "rnd") {
-      missing.push("produkTarget");
-    }
-    return {
-      status: "belum_diisi",
-      filledCount: 0,
-      totalRequired: missing.length,
-      missingFields: missing,
-    };
-  }
-
-  const bp = normalizeResearchBlueprint(raw, fallbackMethod);
+  const hasRaw = Boolean(raw && typeof raw === "object");
+  const bp = normalizeResearchBlueprint(raw, hasRaw ? fallbackMethod : "");
   const group = getBlueprintMethodGroup(bp.metodePenelitian || fallbackMethod);
 
   const checks: Array<{ key: string; ok: boolean }> = [
-    { key: "topik", ok: bp.topik.length > 0 },
-    { key: "rumusanMasalah", ok: bp.rumusanMasalah.length > 0 },
-    { key: "tujuanPenelitian", ok: bp.tujuanPenelitian.length > 0 },
-    { key: "metodePenelitian", ok: bp.metodePenelitian.length > 0 },
-    { key: "teknikAnalisis", ok: bp.teknikAnalisis.length > 0 },
+    { key: "topik", ok: hasRaw && bp.topik.length > 0 },
+    { key: "rumusanMasalah", ok: hasRaw && bp.rumusanMasalah.length > 0 },
+    { key: "tujuanPenelitian", ok: hasRaw && bp.tujuanPenelitian.length > 0 },
+    { key: "metodePenelitian", ok: hasRaw && bp.metodePenelitian.length > 0 },
+    { key: "teknikAnalisis", ok: hasRaw && bp.teknikAnalisis.length > 0 },
   ];
 
   if (group === "quantitative" || group === "mixed") {
     checks.push(
-      { key: "variabel.independen", ok: bp.variabel.independen.length > 0 },
-      { key: "variabel.dependen", ok: bp.variabel.dependen.length > 0 }
+      { key: "variabel.independen", ok: hasRaw && bp.variabel.independen.length > 0 },
+      { key: "variabel.dependen", ok: hasRaw && bp.variabel.dependen.length > 0 }
     );
   }
   if (group === "qualitative" || group === "mixed") {
-    checks.push({ key: "fokusPenelitian", ok: bp.fokusPenelitian.length > 0 });
+    checks.push({ key: "fokusPenelitian", ok: hasRaw && bp.fokusPenelitian.length > 0 });
   }
   if (group === "rnd") {
-    checks.push({ key: "produkTarget", ok: bp.produkTarget.length > 0 });
+    checks.push({ key: "produkTarget", ok: hasRaw && bp.produkTarget.length > 0 });
   }
 
   const missingFields = checks.filter((c) => !c.ok).map((c) => c.key);

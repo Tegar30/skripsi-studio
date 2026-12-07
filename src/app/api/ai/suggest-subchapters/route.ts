@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { runAiGeneration, getMethodProfile } from "@/lib/ai-client";
 import { getRouteAuth } from "@/lib/supabase";
 import { cleanText } from "@/lib/server-validation";
+import { parseChapterNumber } from "@/lib/academic/chapter-number";
 import { formatBlueprintContract } from "@/lib/research-blueprint-prompt";
 
 export async function POST(request: NextRequest) {
@@ -12,7 +13,13 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { title, chapterId, method, researchType, chapterTitle, projectTitle, guidelineText, guidelineNote, blueprint } = body;
+    const { title, chapterId, chapterNumber: rawChapterNumber, method, researchType, chapterTitle, projectTitle, guidelineText, guidelineNote, blueprint } = body;
+    const parsedChapterNumber =
+      typeof rawChapterNumber === "number" && Number.isFinite(rawChapterNumber) && rawChapterNumber > 0
+        ? rawChapterNumber
+        : typeof chapterTitle === "string" && chapterTitle.trim()
+          ? parseChapterNumber(chapterTitle)
+          : Number.parseInt(String(chapterId), 10) || undefined;
     const parentId = typeof body?.parentId === "string" ? body.parentId : null;
     const targetLevel = body?.targetLevel === 2 || body?.targetLevel === 4 ? body.targetLevel : 3;
     const existingChildren: string[] = Array.isArray(body?.existingChildren)
@@ -44,7 +51,7 @@ export async function POST(request: NextRequest) {
       chapterTitle ? `Bab aktif: ${cleanText(chapterTitle, 300)}` : "",
       !isLevel2 && projectTitle ? `Judul skripsi: ${cleanText(projectTitle, 400)}` : "",
       guidelineNote ? `Penjelasan bab dari pedoman kampus: ${cleanText(guidelineNote, 2000)}` : "",
-      !isLevel2 && blueprint ? formatBlueprintContract(blueprint, { chapterNumber: Number.parseInt(String(chapterId), 10) || undefined, method: typeof method === "string" ? method : undefined, action: "suggest" }) : "",
+      !isLevel2 && blueprint ? formatBlueprintContract(blueprint, { chapterNumber: parsedChapterNumber, method: typeof method === "string" ? method : undefined, action: "suggest" }) : "",
       guidelineText ? `Pedoman kampus (ringkas): ${cleanText(guidelineText, 3000)}` : "",
     ].filter(Boolean).join("\n");
 
