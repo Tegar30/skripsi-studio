@@ -32,6 +32,7 @@ import {
   Redo2,
   Lock,
   Search,
+  ClipboardCheck,
 } from "lucide-react";
 import {
   loadProject,
@@ -56,6 +57,11 @@ import {
   type FullScrollSection,
 } from "@/components/studio/WordEditor";
 import BlueprintDrawer from "@/components/studio/BlueprintDrawer";
+import PreExportAuditModal from "@/components/studio/PreExportAuditModal";
+import {
+  runPreExportAudit,
+  type PreExportAuditReport,
+} from "@/lib/pre-export-audit";
 import {
   evaluateBlueprintStatus,
   type ResearchBlueprint,
@@ -254,6 +260,10 @@ function EditorContent() {
   const [selectedText, setSelectedText] = useState("");
   const [aiSnapshot, setAiSnapshot] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [auditOpen, setAuditOpen] = useState(false);
+  const [auditReport, setAuditReport] = useState<PreExportAuditReport | null>(
+    null
+  );
   const [references, setReferences] = useState<ReferenceItem[]>([]);
   const [referenceBusy, setReferenceBusy] = useState(false);
   const [referenceSearching, setReferenceSearching] = useState(false);
@@ -807,34 +817,38 @@ function EditorContent() {
     project?.method
   );
 
-  const handleExport = async () => {
+  const collectMergedChapters = async () => {
+    const liveText = readEditorText();
+    await saveChapterContent(projectId, activeChapterId, liveText);
+    return Promise.all(
+      chapters.map(async (ch) => {
+        const localContents: Record<string, string> = {};
+        await Promise.all(
+          ch.subchapters.map(async (sub) => {
+            localContents[sub.id] =
+              sub.id === activeChapterId
+                ? liveText
+                : await loadChapterContent(projectId, sub.id);
+          })
+        );
+        return {
+          ...ch,
+          content: mergeChapterContent(
+            ch,
+            activeChapterId,
+            liveText,
+            localContents
+          ),
+        };
+      })
+    );
+  };
+
+  const executeDocxExport = async (mergedOverride?: Chapter[]) => {
     if (!project) return;
     setExporting(true);
     try {
-      const liveText = readEditorText();
-      await saveChapterContent(projectId, activeChapterId, liveText);
-      const merged = await Promise.all(
-        chapters.map(async (ch) => {
-          const localContents: Record<string, string> = {};
-          await Promise.all(
-            ch.subchapters.map(async (sub) => {
-              localContents[sub.id] =
-                sub.id === activeChapterId
-                  ? liveText
-                  : await loadChapterContent(projectId, sub.id);
-            })
-          );
-          return {
-            ...ch,
-            content: mergeChapterContent(
-              ch,
-              activeChapterId,
-              liveText,
-              localContents
-            ),
-          };
-        })
-      );
+      const merged = mergedOverride ?? (await collectMergedChapters());
       const docRefs = references.map((r) => ({
         authors: r.metadata?.authors,
         year: r.metadata?.year,
@@ -854,9 +868,44 @@ function EditorContent() {
         undefined,
         docRefs
       );
+      setAuditOpen(false);
     } finally {
       setExporting(false);
     }
+  };
+
+  const handleOpenAudit = async () => {
+    if (!project) return;
+    const merged = await collectMergedChapters();
+    const report = runPreExportAudit({
+      project: {
+        ...project,
+        layout_preferences: layoutDraft as unknown as Record<string, unknown>,
+      },
+      chapters: merged,
+      references: references.map((r) => ({ title: r.metadata?.title })),
+    });
+    setAuditReport(report);
+    setAuditOpen(true);
+  };
+
+  const handleExport = async () => {
+    if (!project) return;
+    const merged = await collectMergedChapters();
+    const report = runPreExportAudit({
+      project: {
+        ...project,
+        layout_preferences: layoutDraft as unknown as Record<string, unknown>,
+      },
+      chapters: merged,
+      references: references.map((r) => ({ title: r.metadata?.title })),
+    });
+    if (report.criticalCount > 0 || report.warningCount > 0) {
+      setAuditReport(report);
+      setAuditOpen(true);
+      return;
+    }
+    await executeDocxExport(merged);
   };
 
   const handleChapterClick = async (subId: string) => {
@@ -1433,6 +1482,14 @@ function EditorContent() {
           >
             <Save className="h-4 w-4" />
             <span className="hidden sm:inline">Simpan</span>
+          </button>
+          <button
+            onClick={handleOpenAudit}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-paper px-3 text-sm font-medium text-ink hover:border-accent hover:text-accent"
+            title="Audit Kelayakan Pra-Ekspor"
+          >
+            <ClipboardCheck className="h-4 w-4" />
+            <span className="hidden md:inline">Audit Naskah</span>
           </button>
           <button
             onClick={handleExport}
@@ -2187,6 +2244,13 @@ function EditorContent() {
             ? `BAB ${toRomanNumeral(activeChapter.chapter_number)}`
             : "Bab Ini"
         }
+      />
+      <PreExportAuditModal
+        open={auditOpen}
+        report={auditReport}
+        exporting={exporting}
+        onClose={() => setAuditOpen(false)}
+        onConfirmExport={() => void executeDocxExport()}
       />
     </div>
   );

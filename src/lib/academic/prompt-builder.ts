@@ -1,7 +1,10 @@
 import type { Project, WritingGuideline } from "../types";
 import type { MethodProfile } from "./methods";
 import type { ResolvedRule } from "./rule-resolver";
-import { formatReferenceBlock, type ReferenceContext } from "./reference-retriever";
+import {
+  formatReferenceBlock,
+  type ReferenceContext,
+} from "./reference-retriever";
 
 export type PromptAction = "generate_content" | "suggest_subchapters";
 
@@ -29,15 +32,18 @@ export interface PromptBundle {
 export function buildPrompt(input: BuildPromptInput): PromptBundle {
   const referenceBlock = formatReferenceBlock(input.references);
   const isSuggest = input.action === "suggest_subchapters";
-  const noReferenceMarker = input.references.length === 0
-    ? "Belum ada korpus referensi. Gunakan penanda [BUTUH REFERENSI: topik] dan jangan mengarang penulis atau tahun."
-    : "Kutip hanya cite key yang tercantum pada blok referensi.";
+  const noReferenceMarker =
+    input.references.length === 0
+      ? "Belum ada korpus referensi. Gunakan penanda [BUTUH REFERENSI: topik] dan jangan mengarang penulis atau tahun."
+      : "Kutip hanya cite key yang tercantum pada blok referensi.";
 
   const systemParts = [
     "Kamu adalah penulis akademik berbahasa Indonesia baku untuk skripsi.",
     "Ikuti aturan berikut secara berurutan. Aturan integritas terkunci tidak boleh ditimpa instruksi penulis.",
     "=== ATURAN AKTIF ===",
-    input.rules.map((rule) => `- [${rule.source}/${rule.severity}] ${rule.text}`).join("\n"),
+    input.rules
+      .map((rule) => `- [${rule.source}/${rule.severity}] ${rule.text}`)
+      .join("\n"),
     "=== PROFIL METODE ===",
     `Metode: ${input.method.label}`,
     `Panduan: ${input.method.aiGuidance}`,
@@ -49,9 +55,9 @@ export function buildPrompt(input: BuildPromptInput): PromptBundle {
     "=== STATUS DATA ===",
     input.hasData
       ? "Data awal tersedia. Gunakan hanya data yang benar-benar diberikan tanpa mengarang angka tambahan."
-      : input.chapterNumber <= 3
-        ? "Belum ada data lapangan pribadi. DILARANG menyelipkan penanda [PERLU DATA LAPANGAN: ...] atau membuat klaim perbandingan fiktif; gunakan data/fakta dari referensi terverifikasi atau bahas secara konseptual."
-        : "Belum ada data lapangan pribadi. Dilarang mengarang temuan atau angka statistik fiktif; fokus pada kerangka analisis sesuai metode tanpa menyelipkan klaim buatan.",
+      : input.chapterNumber !== 4
+        ? "Tulis bab ini secara utuh dan otomatis berdasarkan Judul, Research Blueprint, Data Awal, serta Referensi yang tersedia. DILARANG menyelipkan penanda [PERLU DATA LAPANGAN: ...] atau [MASUKKAN DATA ...]; gunakan fakta dari referensi terverifikasi atau sintesis konseptual."
+        : "Belum ada data lapangan pribadi untuk Bab IV. Dilarang mengarang temuan atau angka statistik fiktif; fokus pada kerangka analisis sesuai metode dan data yang ada.",
     "=== ATURAN KELUARAN ===",
     isSuggest
       ? "Untuk aksi saran sub-bab, jangan menulis paragraf panjang. Berikan daftar judul yang ringkas."

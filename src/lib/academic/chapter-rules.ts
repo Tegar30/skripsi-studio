@@ -47,7 +47,8 @@ const BAB_1_RULES: ChapterRule[] = [
     id: "bab1-sistematika",
     chapterNumber: 1,
     subchapterMatch: ["sistematika"],
-    instruction: "Sistematika Penulisan wajib mengikuti urutan bab dan sub-bab yang benar-benar dipakai proyek, tanpa menambah bab fiktif.",
+    instruction:
+      "Sistematika Penulisan wajib mengikuti urutan bab dan sub-bab yang benar-benar dipakai proyek, tanpa menambah bab fiktif.",
     severity: "required",
   },
 ];
@@ -115,24 +116,22 @@ function bab4Rules(hasData: boolean): ChapterRule[] {
 
 function bab5Rules(hasData: boolean): ChapterRule[] {
   const dataNote = hasData
-    ? "Gunakan temuan lapangan yang tersedia sebagai dasar."
-    : "Tanpa data lapangan, jangan membuat angka atau temuan. Gunakan penanda [PERLU DATA LAPANGAN: ...] dan susun kerangka kesimpulan.";
+    ? "Gunakan temuan lapangan dan konteks Bab IV yang tersedia sebagai dasar."
+    : "Sintesis kesimpulan langsung dari Research Blueprint, rumusan masalah, tujuan penelitian, serta konteks bab sebelumnya secara utuh tanpa menyelipkan penanda [PERLU DATA LAPANGAN: ...] atau [MASUKKAN DATA ...].";
   return [
     {
       id: "bab5-kesimpulan",
       chapterNumber: 5,
       subchapterMatch: ["kesimpulan"],
       instruction: `Kesimpulan wajib menjawab rumusan masalah secara ringkas tanpa mengulang angka mentah berlebihan. ${dataNote}`,
-      severity: hasData ? "required" : "locked",
-      requiresData: !hasData,
+      severity: "required",
     },
     {
       id: "bab5-saran",
       chapterNumber: 5,
       subchapterMatch: ["saran"],
-      instruction: `Saran wajib aplikatif dan berdasarkan temuan. ${dataNote}`,
-      severity: hasData ? "required" : "locked",
-      requiresData: !hasData,
+      instruction: `Saran wajib aplikatif, realistis, dan terhubung dengan tujuan serta objek penelitian. ${dataNote}`,
+      severity: "required",
     },
   ];
 }
@@ -153,7 +152,11 @@ function chapterThreeRule(method: MethodProfile): ChapterRule {
   };
 }
 
-function getChapterRulesForMethod(chapterNumber: number, method: MethodProfile, hasData: boolean): ChapterRule[] {
+function getChapterRulesForMethod(
+  chapterNumber: number,
+  method: MethodProfile,
+  hasData: boolean
+): ChapterRule[] {
   if (chapterNumber === 1) return BAB_1_RULES;
   if (chapterNumber === 2) {
     const rules = [...BAB_2_RULES];
@@ -177,7 +180,11 @@ function getChapterRulesForMethod(chapterNumber: number, method: MethodProfile, 
 
 export function getChapterRules(input: ChapterRulesInput): ChapterRule[] {
   const title = input.subchapterTitle.toLowerCase();
-  return getChapterRulesForMethod(input.chapterNumber, input.method, input.hasData).filter((rule) => {
+  return getChapterRulesForMethod(
+    input.chapterNumber,
+    input.method,
+    input.hasData
+  ).filter((rule) => {
     if (rule.subchapterMatch.length === 0) return true;
     return rule.subchapterMatch.some((keyword) => title.includes(keyword));
   });

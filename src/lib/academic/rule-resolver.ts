@@ -71,20 +71,23 @@ function integrityRules(input: ResolveRulesInput): ResolvedRule[] {
     },
   ];
 
-  if ((input.chapterNumber === 4 || input.chapterNumber === 5) && !input.hasData) {
+  if (input.chapterNumber === 4 && !input.hasData) {
     rules.push({
       id: "integrity-data-gate",
       source: "integrity",
       severity: "locked",
       locked: true,
-      text: "Bab IV dan Bab V sedang tanpa data lapangan. Dilarang mengarang temuan. Gunakan penanda [PERLU DATA LAPANGAN: keterangan data yang dibutuhkan].",
+      text: "Bab IV sedang tanpa data lapangan. Dilarang mengarang temuan. Gunakan penanda [PERLU DATA LAPANGAN: keterangan data yang dibutuhkan].",
     });
   }
 
   return rules;
 }
 
-function campusRules(guideline: WritingGuideline | undefined, conflicts: RuleConflict[]): ResolvedRule[] {
+function campusRules(
+  guideline: WritingGuideline | undefined,
+  conflicts: RuleConflict[]
+): ResolvedRule[] {
   if (!guideline) return [];
   const rules: ResolvedRule[] = [
     {
@@ -104,7 +107,8 @@ function campusRules(guideline: WritingGuideline | undefined, conflicts: RuleCon
       severity: "required",
       locked: false,
       text: `Struktur bab resmi kampus wajib diikuti. Ringkasan struktur: ${JSON.stringify(guideline.chapter_templates).slice(0, 2500)}.`,
-      conflict: conflicts.find((item) => item.key === "chapter-structure")?.note,
+      conflict: conflicts.find((item) => item.key === "chapter-structure")
+        ?.note,
     });
   }
 
@@ -188,11 +192,21 @@ function detectConflicts(input: ResolveRulesInput): RuleConflict[] {
 
   const templates = guideline.chapter_templates || {};
   const templateTitles = Object.values(templates)
-    .map((value) => (value && typeof value === "object" && "title" in value ? String((value as { title?: unknown }).title || "") : ""))
+    .map((value) =>
+      value && typeof value === "object" && "title" in value
+        ? String((value as { title?: unknown }).title || "")
+        : ""
+    )
     .filter(Boolean);
-  const customTitles = input.project.custom_outline.map((chapter) => chapter.title).filter(Boolean);
+  const customTitles = input.project.custom_outline
+    .map((chapter) => chapter.title)
+    .filter(Boolean);
 
-  if (templateTitles.length > 0 && customTitles.length > 0 && templateTitles.join("|") !== customTitles.join("|")) {
+  if (
+    templateTitles.length > 0 &&
+    customTitles.length > 0 &&
+    templateTitles.join("|") !== customTitles.join("|")
+  ) {
     conflicts.push({
       key: "chapter-structure",
       winner: "campus",
@@ -220,7 +234,10 @@ export function resolveRules(input: ResolveRulesInput): ResolvedRuleSet {
   ];
 
   const promptBlock = rules
-    .map((rule, index) => `${index + 1}. [${rule.source}/${rule.severity}] ${rule.text}`)
+    .map(
+      (rule, index) =>
+        `${index + 1}. [${rule.source}/${rule.severity}] ${rule.text}`
+    )
     .join("\n");
 
   return { rules, conflicts, promptBlock };
