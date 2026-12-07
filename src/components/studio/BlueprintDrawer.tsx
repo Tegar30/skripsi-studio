@@ -1,7 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, CheckCircle2, AlertCircle, Loader2, Save, X, Sparkles, RefreshCw } from "lucide-react";
+import {
+  BookOpen,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  Save,
+  X,
+  Sparkles,
+  RefreshCw,
+} from "lucide-react";
 import {
   evaluateBlueprintStatus,
   getBlueprintMethodGroup,
@@ -20,7 +29,8 @@ interface BlueprintDrawerProps {
   onClose: () => void;
   projectTitle: string;
   method: string;
-  initialBlueprint: ResearchBlueprint | Record<string, unknown> | null | undefined;
+  initialBlueprint:
+    ResearchBlueprint | Record<string, unknown> | null | undefined;
   saving: boolean;
   onSave: (blueprint: ResearchBlueprint) => Promise<void> | void;
   draftOverride?: ResearchBlueprint | null;
@@ -63,9 +73,14 @@ export default function BlueprintDrawer({
   const [temuanText, setTemuanText] = useState("");
   const [aiBusy, setAiBusy] = useState<"draft" | "sync" | null>(null);
   const [syncMessage, setSyncMessage] = useState("");
-  const [pendingProposed, setPendingProposed] = useState<Record<string, unknown> | null>(null);
+  const [pendingProposed, setPendingProposed] = useState<Record<
+    string,
+    unknown
+  > | null>(null);
   const [pendingDiffs, setPendingDiffs] = useState<BlueprintFieldDiff[]>([]);
-  const [selectedSyncKeys, setSelectedSyncKeys] = useState<Set<BlueprintSyncKey>>(new Set());
+  const [selectedSyncKeys, setSelectedSyncKeys] = useState<
+    Set<BlueprintSyncKey>
+  >(new Set());
 
   const applyBlueprintToForm = (bp: ResearchBlueprint) => {
     setDraft(bp);
@@ -142,7 +157,10 @@ export default function BlueprintDrawer({
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <BookOpen className="h-4 w-4 text-accent" />
-              <h2 id="blueprint-drawer-title" className="text-base font-bold text-ink">
+              <h2
+                id="blueprint-drawer-title"
+                className="text-base font-bold text-ink"
+              >
                 Research Blueprint
               </h2>
               <span
@@ -166,7 +184,10 @@ export default function BlueprintDrawer({
               </span>
             </div>
             <p className="mt-0.5 truncate text-xs text-muted">
-              Source of Truth lintas bab untuk <span className="font-medium text-ink">{projectTitle || "Proyek"}</span>
+              Source of Truth lintas bab untuk{" "}
+              <span className="font-medium text-ink">
+                {projectTitle || "Proyek"}
+              </span>
             </p>
           </div>
 
@@ -194,8 +215,12 @@ export default function BlueprintDrawer({
                   try {
                     const generated = await onGenerateDraft();
                     if (generated) {
-                      applyBlueprintToForm(normalizeResearchBlueprint(generated, method));
-                      setSyncMessage("Draf Blueprint dibuat oleh AI. Periksa lalu klik Simpan Blueprint.");
+                      applyBlueprintToForm(
+                        normalizeResearchBlueprint(generated, method)
+                      );
+                      setSyncMessage(
+                        "Draf Blueprint dibuat oleh AI. Periksa lalu klik Simpan Blueprint."
+                      );
                     }
                   } finally {
                     setAiBusy(null);
@@ -203,7 +228,11 @@ export default function BlueprintDrawer({
                 }}
                 className="inline-flex min-h-8 items-center gap-1.5 rounded-md border border-accent/40 bg-paper px-3 text-xs font-semibold text-accent hover:border-accent disabled:opacity-50"
               >
-                {aiBusy === "draft" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                {aiBusy === "draft" ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5" />
+                )}
                 Generate Draft AI
               </button>
             )}
@@ -217,7 +246,11 @@ export default function BlueprintDrawer({
                   try {
                     const proposed = await onSyncFromChapter();
                     if (!proposed) return;
-                    const diffs = computeBlueprintDiff(liveBlueprint, proposed, method);
+                    const diffs = computeBlueprintDiff(
+                      liveBlueprint,
+                      proposed,
+                      method
+                    );
                     if (diffs.length === 0) {
                       setPendingProposed(null);
                       setPendingDiffs([]);
@@ -233,11 +266,19 @@ export default function BlueprintDrawer({
                 }}
                 className="inline-flex min-h-8 items-center gap-1.5 rounded-md border border-line bg-paper px-3 text-xs font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-50"
               >
-                {aiBusy === "sync" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                {aiBusy === "sync" ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-3.5 w-3.5" />
+                )}
                 Sinkronkan dari {activeChapterLabel || "Bab Ini"}
               </button>
             )}
-            {syncMessage && <span className="text-[11px] font-medium text-accent">{syncMessage}</span>}
+            {syncMessage && (
+              <span className="text-[11px] font-medium text-accent">
+                {syncMessage}
+              </span>
+            )}
           </div>
         )}
 
@@ -274,7 +315,9 @@ export default function BlueprintDrawer({
                     setPendingProposed(null);
                     setPendingDiffs([]);
                     setSelectedSyncKeys(new Set());
-                    setSyncMessage("Perubahan disetujui. Klik Simpan Blueprint untuk menyimpan ke proyek.");
+                    setSyncMessage(
+                      "Perubahan disetujui. Klik Simpan Blueprint untuk menyimpan ke proyek."
+                    );
                   }}
                   className="rounded bg-ink px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-accent disabled:opacity-50"
                 >
@@ -306,10 +349,12 @@ export default function BlueprintDrawer({
                     <div className="min-w-0 flex-1 space-y-1">
                       <p className="font-semibold text-ink">{diff.label}</p>
                       <p className="line-clamp-2 text-[11px] text-muted">
-                        <span className="font-semibold">Sebelum:</span> {diff.before}
+                        <span className="font-semibold">Sebelum:</span>{" "}
+                        {diff.before}
                       </p>
                       <p className="line-clamp-3 text-[11px] text-emerald-700 dark:text-emerald-300">
-                        <span className="font-semibold">Usulan AI:</span> {diff.after}
+                        <span className="font-semibold">Usulan AI:</span>{" "}
+                        {diff.after}
                       </p>
                     </div>
                   </label>
@@ -337,7 +382,9 @@ export default function BlueprintDrawer({
                 <input
                   type="text"
                   value={draft.topik}
-                  onChange={(e) => setDraft((d) => ({ ...d, topik: e.target.value }))}
+                  onChange={(e) =>
+                    setDraft((d) => ({ ...d, topik: e.target.value }))
+                  }
                   placeholder="Contoh: Pengaruh literasi digital terhadap adopsi AI pada UMKM"
                   className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
                 />
@@ -351,35 +398,44 @@ export default function BlueprintDrawer({
                   rows={3}
                   value={draft.latarBelakangSingkat}
                   onChange={(e) =>
-                    setDraft((d) => ({ ...d, latarBelakangSingkat: e.target.value }))
+                    setDraft((d) => ({
+                      ...d,
+                      latarBelakangSingkat: e.target.value,
+                    }))
                   }
-                  placeholder="Ringkasan kesenjangan fenomena, urgensi, dan celah penelitian..."
-                  className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                  placeholder="Ringkasan kesenjangan fenomena, urgensi, dan celah penelitian…"
+                  className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20"
                 />
               </div>
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-ink">
-                  Rumusan Masalah (satu per baris) <span className="text-red-500">*</span>
+                  Rumusan Masalah (satu per baris){" "}
+                  <span className="text-red-500">*</span>
                 </label>
                 <textarea
                   rows={3}
                   value={rumusanText}
                   onChange={(e) => setRumusanText(e.target.value)}
-                  placeholder={"Apakah X berpengaruh positif terhadap Y?\nBagaimana peran Z memediasi X terhadap Y?"}
+                  placeholder={
+                    "Apakah X berpengaruh positif terhadap Y?\nBagaimana peran Z memediasi X terhadap Y?"
+                  }
                   className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
                 />
               </div>
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-ink">
-                  Tujuan Penelitian (satu per baris) <span className="text-red-500">*</span>
+                  Tujuan Penelitian (satu per baris){" "}
+                  <span className="text-red-500">*</span>
                 </label>
                 <textarea
                   rows={3}
                   value={tujuanText}
                   onChange={(e) => setTujuanText(e.target.value)}
-                  placeholder={"Menganalisis pengaruh X terhadap Y.\nMengkaji peran mediasi Z."}
+                  placeholder={
+                    "Menganalisis pengaruh X terhadap Y.\nMengkaji peran mediasi Z."
+                  }
                   className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
                 />
               </div>
@@ -393,7 +449,10 @@ export default function BlueprintDrawer({
                     type="text"
                     value={draft.metodePenelitian}
                     onChange={(e) =>
-                      setDraft((d) => ({ ...d, metodePenelitian: e.target.value }))
+                      setDraft((d) => ({
+                        ...d,
+                        metodePenelitian: e.target.value,
+                      }))
                     }
                     placeholder="Kuantitatif / Kualitatif / Mixed Method / R&D"
                     className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
@@ -407,7 +466,9 @@ export default function BlueprintDrawer({
                   <input
                     type="text"
                     value={draft.objekLokasi}
-                    onChange={(e) => setDraft((d) => ({ ...d, objekLokasi: e.target.value }))}
+                    onChange={(e) =>
+                      setDraft((d) => ({ ...d, objekLokasi: e.target.value }))
+                    }
                     placeholder="Contoh: UMKM Kuliner di Kota Bandung"
                     className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
                   />
@@ -422,7 +483,9 @@ export default function BlueprintDrawer({
                   <input
                     type="text"
                     value={draft.sumberData}
-                    onChange={(e) => setDraft((d) => ({ ...d, sumberData: e.target.value }))}
+                    onChange={(e) =>
+                      setDraft((d) => ({ ...d, sumberData: e.target.value }))
+                    }
                     placeholder="Data primer kuesioner (n=120) & BPS"
                     className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
                   />
@@ -436,7 +499,10 @@ export default function BlueprintDrawer({
                     type="text"
                     value={draft.teknikAnalisis}
                     onChange={(e) =>
-                      setDraft((d) => ({ ...d, teknikAnalisis: e.target.value }))
+                      setDraft((d) => ({
+                        ...d,
+                        teknikAnalisis: e.target.value,
+                      }))
                     }
                     placeholder="Contoh: Regresi Linear Berganda / SEM-PLS / Tematik"
                     className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
@@ -452,7 +518,9 @@ export default function BlueprintDrawer({
                   rows={2}
                   value={teoriText}
                   onChange={(e) => setTeoriText(e.target.value)}
-                  placeholder={"Technology Acceptance Model (Davis, 1989)\nResource-Based View (Barney, 1991)"}
+                  placeholder={
+                    "Technology Acceptance Model (Davis, 1989)\nResource-Based View (Barney, 1991)"
+                  }
                   className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
                 />
               </div>
@@ -466,16 +534,19 @@ export default function BlueprintDrawer({
               <section className="space-y-3">
                 <div className="border-b border-line pb-1.5">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
-                    Khusus Metode ({draft.metodePenelitian || method || "Adaptif"})
+                    Khusus Metode (
+                    {draft.metodePenelitian || method || "Adaptif"})
                   </h3>
                 </div>
 
-                {(methodGroup === "quantitative" || methodGroup === "mixed") && (
+                {(methodGroup === "quantitative" ||
+                  methodGroup === "mixed") && (
                   <>
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div>
                         <label className="mb-1 block text-xs font-semibold text-ink">
-                          Variabel Independen (X) <span className="text-red-500">*</span>
+                          Variabel Independen (X){" "}
+                          <span className="text-red-500">*</span>
                         </label>
                         <input
                           type="text"
@@ -483,7 +554,10 @@ export default function BlueprintDrawer({
                           onChange={(e) =>
                             setDraft((d) => ({
                               ...d,
-                              variabel: { ...d.variabel, independen: e.target.value },
+                              variabel: {
+                                ...d.variabel,
+                                independen: e.target.value,
+                              },
                             }))
                           }
                           placeholder="Contoh: Literasi Digital (X1), Dukungan Pimpinan (X2)"
@@ -493,7 +567,8 @@ export default function BlueprintDrawer({
 
                       <div>
                         <label className="mb-1 block text-xs font-semibold text-ink">
-                          Variabel Dependen (Y) <span className="text-red-500">*</span>
+                          Variabel Dependen (Y){" "}
+                          <span className="text-red-500">*</span>
                         </label>
                         <input
                           type="text"
@@ -501,7 +576,10 @@ export default function BlueprintDrawer({
                           onChange={(e) =>
                             setDraft((d) => ({
                               ...d,
-                              variabel: { ...d.variabel, dependen: e.target.value },
+                              variabel: {
+                                ...d.variabel,
+                                dependen: e.target.value,
+                              },
                             }))
                           }
                           placeholder="Contoh: Adopsi AI (Y)"
@@ -520,7 +598,10 @@ export default function BlueprintDrawer({
                         onChange={(e) =>
                           setDraft((d) => ({
                             ...d,
-                            variabel: { ...d.variabel, intervening: e.target.value },
+                            variabel: {
+                              ...d.variabel,
+                              intervening: e.target.value,
+                            },
                           }))
                         }
                         placeholder="Contoh: Kesiapan Organisasi (Z)"
@@ -536,7 +617,9 @@ export default function BlueprintDrawer({
                         rows={2}
                         value={hipotesisText}
                         onChange={(e) => setHipotesisText(e.target.value)}
-                        placeholder={"H1: X1 berpengaruh positif dan signifikan terhadap Y.\nH2: X2 berpengaruh positif dan signifikan terhadap Y."}
+                        placeholder={
+                          "H1: X1 berpengaruh positif dan signifikan terhadap Y.\nH2: X2 berpengaruh positif dan signifikan terhadap Y."
+                        }
                         className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
                       />
                     </div>
@@ -553,10 +636,13 @@ export default function BlueprintDrawer({
                         rows={2}
                         value={draft.fokusPenelitian}
                         onChange={(e) =>
-                          setDraft((d) => ({ ...d, fokusPenelitian: e.target.value }))
+                          setDraft((d) => ({
+                            ...d,
+                            fokusPenelitian: e.target.value,
+                          }))
                         }
-                        placeholder="Batasan fokus fenomena yang didalami..."
-                        className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                        placeholder="Batasan fokus fenomena yang didalami…"
+                        className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20"
                       />
                     </div>
 
@@ -567,9 +653,11 @@ export default function BlueprintDrawer({
                       <input
                         type="text"
                         value={draft.informan}
-                        onChange={(e) => setDraft((d) => ({ ...d, informan: e.target.value }))}
+                        onChange={(e) =>
+                          setDraft((d) => ({ ...d, informan: e.target.value }))
+                        }
                         placeholder="Contoh: 5 pemilik UMKM, 2 pendamping dinas koperasi"
-                        className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                        className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20"
                       />
                     </div>
                   </>
@@ -579,16 +667,20 @@ export default function BlueprintDrawer({
                   <>
                     <div>
                       <label className="mb-1 block text-xs font-semibold text-ink">
-                        Produk / Prototipe Target <span className="text-red-500">*</span>
+                        Produk / Prototipe Target{" "}
+                        <span className="text-red-500">*</span>
                       </label>
                       <input
                         type="text"
                         value={draft.produkTarget}
                         onChange={(e) =>
-                          setDraft((d) => ({ ...d, produkTarget: e.target.value }))
+                          setDraft((d) => ({
+                            ...d,
+                            produkTarget: e.target.value,
+                          }))
                         }
                         placeholder="Contoh: Modul pembelajaran interaktif berbasis AR"
-                        className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                        className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20"
                       />
                     </div>
 
@@ -600,10 +692,13 @@ export default function BlueprintDrawer({
                         type="text"
                         value={draft.modelPengembangan}
                         onChange={(e) =>
-                          setDraft((d) => ({ ...d, modelPengembangan: e.target.value }))
+                          setDraft((d) => ({
+                            ...d,
+                            modelPengembangan: e.target.value,
+                          }))
                         }
                         placeholder="Contoh: ADDIE / Borg & Gall / 4D"
-                        className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                        className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20"
                       />
                     </div>
                   </>
@@ -626,8 +721,8 @@ export default function BlueprintDrawer({
                   rows={3}
                   value={temuanText}
                   onChange={(e) => setTemuanText(e.target.value)}
-                  placeholder="Isi setelah olah data selesai agar Bab 4 dan Bab 5 selalu merujuk hasil yang sama..."
-                  className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none"
+                  placeholder="Isi setelah olah data selesai agar Bab 4 dan Bab 5 selalu merujuk hasil yang sama…"
+                  className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20"
                 />
               </div>
             </section>

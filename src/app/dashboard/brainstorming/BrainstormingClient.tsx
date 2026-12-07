@@ -2,13 +2,24 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Loader2, Lightbulb, Pencil, Trash2, Save, ExternalLink, X, Sparkles } from "lucide-react";
+import {
+  Check,
+  Loader2,
+  Lightbulb,
+  Pencil,
+  Trash2,
+  Save,
+  ExternalLink,
+  X,
+  Sparkles,
+} from "lucide-react";
 import { authFetch } from "@/lib/supabase";
 import Select from "@/components/ui/Select";
 import { saveBrainstormHandoff } from "@/lib/brainstorm-handoff";
 import { AUTO_METHOD_VALUE, isAutoMethod } from "@/lib/brainstorm-combine";
 
-const inputCls = "min-h-12 w-full rounded-md border border-line bg-paper px-3.5 text-base text-ink placeholder:text-muted/70 hover:border-muted/50 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15";
+const inputCls =
+  "min-h-12 w-full rounded-md border border-line bg-paper px-3.5 text-base text-ink placeholder:text-muted/70 hover:border-muted/50 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/15";
 const labelCls = "mb-2 block text-sm font-semibold text-ink";
 const LS_KEY = "skripsi_brainstorming";
 
@@ -32,7 +43,8 @@ interface Recommendation {
 }
 
 function sourceLink(source: BrainstormSource): string | null {
-  if (source.doi) return `https://doi.org/${source.doi.replace(/^https?:\/\/doi\.org\//i, "")}`;
+  if (source.doi)
+    return `https://doi.org/${source.doi.replace(/^https?:\/\/doi\.org\//i, "")}`;
   return source.url || null;
 }
 
@@ -61,7 +73,9 @@ export default function BrainstormingPage() {
       try {
         const raw = localStorage.getItem(LS_KEY);
         if (raw) setRecs(JSON.parse(raw) as Recommendation[]);
-      } catch { /* abaikan */ }
+      } catch {
+        /* abaikan */
+      }
     });
   }, []);
 
@@ -69,7 +83,9 @@ export default function BrainstormingPage() {
     setRecs(next);
     try {
       localStorage.setItem(LS_KEY, JSON.stringify(next));
-    } catch { /* abaikan */ }
+    } catch {
+      /* abaikan */
+    }
   };
 
   const handleBrainstorm = async (e: React.FormEvent) => {
@@ -85,30 +101,43 @@ export default function BrainstormingPage() {
       const res = await authFetch("/api/brainstorming", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ topic, language, field, location, workType, method }),
+        body: JSON.stringify({
+          topic,
+          language,
+          field,
+          location,
+          workType,
+          method,
+        }),
       });
 
       const data = await res.json();
       if (res.ok) {
-        const items: Recommendation[] = (data.recommendations || []).map((rec: Omit<Recommendation, "id">, idx: number) => ({
-          id: `${Date.now()}-${idx}`,
-          title: rec.title,
-          description: rec.description,
-          method: rec.method,
-          isCombined: false,
-          sources: Array.isArray(rec.sources) ? rec.sources : [],
-        }));
+        const items: Recommendation[] = (data.recommendations || []).map(
+          (rec: Omit<Recommendation, "id">, idx: number) => ({
+            id: `${Date.now()}-${idx}`,
+            title: rec.title,
+            description: rec.description,
+            method: rec.method,
+            isCombined: false,
+            sources: Array.isArray(rec.sources) ? rec.sources : [],
+          })
+        );
         if (items.length) {
           persist([...items, ...recs]);
         } else {
-          setError("Belum ada judul yang dihasilkan. Coba topik yang lebih spesifik.");
+          setError(
+            "Belum ada judul yang dihasilkan. Coba topik yang lebih spesifik."
+          );
         }
       } else {
         setError(data.error || "Gagal membuat rekomendasi judul. Coba lagi.");
       }
     } catch (err) {
       console.error(err);
-      setError("Tidak dapat terhubung ke layanan. Periksa koneksi lalu coba lagi.");
+      setError(
+        "Tidak dapat terhubung ke layanan. Periksa koneksi lalu coba lagi."
+      );
     } finally {
       setLoading(false);
     }
@@ -151,14 +180,16 @@ export default function BrainstormingPage() {
       });
       const data = await res.json();
       if (res.ok) {
-        const items: Recommendation[] = (data.recommendations || []).map((rec: Omit<Recommendation, "id">, idx: number) => ({
-          id: `${Date.now()}-comb-${idx}`,
-          title: rec.title,
-          description: rec.description,
-          method: rec.method,
-          isCombined: true,
-          sources: Array.isArray(rec.sources) ? rec.sources : [],
-        }));
+        const items: Recommendation[] = (data.recommendations || []).map(
+          (rec: Omit<Recommendation, "id">, idx: number) => ({
+            id: `${Date.now()}-comb-${idx}`,
+            title: rec.title,
+            description: rec.description,
+            method: rec.method,
+            isCombined: true,
+            sources: Array.isArray(rec.sources) ? rec.sources : [],
+          })
+        );
         if (items.length) {
           persist([...items, ...recs]);
           setSelectedIds([]);
@@ -178,7 +209,8 @@ export default function BrainstormingPage() {
   };
 
   const handleUseTitle = (rec: Recommendation) => {
-    const chosenMethod = rec.method || (isAutoMethod(method) ? "Kualitatif" : method);
+    const chosenMethod =
+      rec.method || (isAutoMethod(method) ? "Kualitatif" : method);
     saveBrainstormHandoff({
       title: rec.title,
       description: rec.description,
@@ -188,7 +220,9 @@ export default function BrainstormingPage() {
       method: chosenMethod,
       sources: rec.sources,
     });
-    router.push(`/dashboard/proyek-baru?title=${encodeURIComponent(rec.title)}&method=${encodeURIComponent(chosenMethod)}`);
+    router.push(
+      `/dashboard/proyek-baru?title=${encodeURIComponent(rec.title)}&method=${encodeURIComponent(chosenMethod)}`
+    );
   };
 
   const startEdit = (rec: Recommendation) => {
@@ -199,7 +233,17 @@ export default function BrainstormingPage() {
 
   const commitEdit = () => {
     if (!editingId) return;
-    persist(recs.map((rec) => (rec.id === editingId ? { ...rec, title: editTitle.trim() || rec.title, description: editDesc.trim() || rec.description } : rec)));
+    persist(
+      recs.map((rec) =>
+        rec.id === editingId
+          ? {
+              ...rec,
+              title: editTitle.trim() || rec.title,
+              description: editDesc.trim() || rec.description,
+            }
+          : rec
+      )
+    );
     setEditingId(null);
   };
 
@@ -211,20 +255,29 @@ export default function BrainstormingPage() {
   return (
     <div className="w-full">
       <header className="max-w-2xl border-b border-line pb-5">
-        <h1 className="text-balance text-3xl font-bold leading-tight tracking-[-0.03em] sm:text-4xl">Temukan Judul Penelitian</h1>
+        <h1 className="text-balance text-3xl font-bold leading-tight tracking-[-0.03em] sm:text-4xl">
+          Temukan Judul Penelitian
+        </h1>
         <p className="mt-1.5 text-base text-muted">
-          Jelaskan gagasan awal Anda. Rekomendasi akan mengikuti bidang ilmu, jenis karya, dan metode yang dipilih.
+          Jelaskan gagasan awal Anda. Rekomendasi akan mengikuti bidang ilmu,
+          jenis karya, dan metode yang dipilih.
         </p>
       </header>
 
       <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_17rem]">
         <form onSubmit={handleBrainstorm} className="min-w-0">
           <fieldset className="min-w-0">
-            <legend className="text-lg font-bold tracking-tight">Gagasan Penelitian</legend>
-            <p className="mt-1 text-sm text-muted">Tuliskan fenomena atau persoalan yang ingin diteliti.</p>
+            <legend className="text-lg font-bold tracking-tight">
+              Gagasan Penelitian
+            </legend>
+            <p className="mt-1 text-sm text-muted">
+              Tuliskan fenomena atau persoalan yang ingin diteliti.
+            </p>
             <div className="mt-4 space-y-4">
               <div>
-                <label htmlFor="topik" className={labelCls}>Topik Penelitian</label>
+                <label htmlFor="topik" className={labelCls}>
+                  Topik Penelitian
+                </label>
                 <textarea
                   id="topik"
                   placeholder="Contoh: efektivitas pembelajaran jarak jauh bagi mahasiswa tingkat akhir"
@@ -237,7 +290,9 @@ export default function BrainstormingPage() {
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="bidang" className={labelCls}>Bidang Ilmu</label>
+                  <label htmlFor="bidang" className={labelCls}>
+                    Bidang Ilmu
+                  </label>
                   <input
                     id="bidang"
                     type="text"
@@ -249,7 +304,9 @@ export default function BrainstormingPage() {
                   />
                 </div>
                 <div>
-                  <label htmlFor="bahasa" className={labelCls}>Bahasa Judul</label>
+                  <label htmlFor="bahasa" className={labelCls}>
+                    Bahasa Judul
+                  </label>
                   <Select
                     label="Bahasa Judul"
                     value={language}
@@ -266,30 +323,44 @@ export default function BrainstormingPage() {
           </fieldset>
 
           <fieldset className="mt-6 min-w-0 border-t border-line pt-6">
-            <legend className="float-left w-full text-lg font-bold tracking-tight">Ruang Lingkup</legend>
-            <p className="clear-both pt-1 text-sm text-muted">Bantu AI mempersempit rekomendasi.</p>
+            <legend className="float-left w-full text-lg font-bold tracking-tight">
+              Ruang Lingkup
+            </legend>
+            <p className="clear-both pt-1 text-sm text-muted">
+              Bantu AI mempersempit rekomendasi.
+            </p>
             <div className="clear-both mt-4 grid gap-4 sm:grid-cols-2">
               <div>
-                <label htmlFor="jenis-karya" className={labelCls}>Jenis Karya</label>
+                <label htmlFor="jenis-karya" className={labelCls}>
+                  Jenis Karya
+                </label>
                 <Select
                   label="Jenis Karya"
                   value={workType}
                   onChange={setWorkType}
                   options={[
                     { value: "Skripsi", label: "Skripsi (S1)" },
-                    { value: "Artikel Ilmiah", label: "Ubah Skripsi ke Artikel" },
+                    {
+                      value: "Artikel Ilmiah",
+                      label: "Ubah Skripsi ke Artikel",
+                    },
                   ]}
                   className="min-h-12"
                 />
               </div>
               <div>
-                <label htmlFor="metode" className={labelCls}>Metode Penelitian</label>
+                <label htmlFor="metode" className={labelCls}>
+                  Metode Penelitian
+                </label>
                 <Select
                   label="Metode Penelitian"
                   value={method}
                   onChange={setMethod}
                   options={[
-                    { value: AUTO_METHOD_VALUE, label: "Belum Tahu (Biarkan AI Menentukan)" },
+                    {
+                      value: AUTO_METHOD_VALUE,
+                      label: "Belum Tahu (Biarkan AI Menentukan)",
+                    },
                     { value: "Kualitatif", label: "Kualitatif" },
                     { value: "Kuantitatif", label: "Kuantitatif" },
                     { value: "Mixed Method", label: "Mixed Method" },
@@ -301,7 +372,10 @@ export default function BrainstormingPage() {
                 />
               </div>
               <div className="sm:col-span-2">
-                <label htmlFor="lokasi" className={labelCls}>Lokasi Penelitian <span className="font-normal text-muted">(opsional)</span></label>
+                <label htmlFor="lokasi" className={labelCls}>
+                  Lokasi Penelitian{" "}
+                  <span className="font-normal text-muted">(opsional)</span>
+                </label>
                 <input
                   id="lokasi"
                   type="text"
@@ -315,7 +389,12 @@ export default function BrainstormingPage() {
           </fieldset>
 
           {error ? (
-            <p role="alert" className="mt-5 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-800">{error}</p>
+            <p
+              role="alert"
+              className="mt-5 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-800"
+            >
+              {error}
+            </p>
           ) : null}
 
           <button
@@ -323,13 +402,19 @@ export default function BrainstormingPage() {
             disabled={loading}
             className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-ink px-5 text-sm font-bold text-white hover:bg-accent disabled:opacity-50 sm:w-auto"
           >
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Lightbulb className="h-4 w-4" aria-hidden="true" />}
+            {loading ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Lightbulb className="h-4 w-4" aria-hidden="true" />
+            )}
             {loading ? "Menyusun rekomendasi…" : "Buat 10 Rekomendasi Judul"}
           </button>
         </form>
 
         <aside className="h-fit rounded-lg border border-line bg-paper p-4">
-          <h2 className="text-sm font-bold text-ink">Agar Judul Lebih Terarah</h2>
+          <h2 className="text-sm font-bold text-ink">
+            Agar Judul Lebih Terarah
+          </h2>
           <ul className="mt-3 space-y-2.5 text-sm leading-relaxed text-muted">
             <li>Sebutkan objek atau fenomena yang spesifik.</li>
             <li>Tambahkan lokasi jika penelitian terikat tempat.</li>
@@ -339,11 +424,22 @@ export default function BrainstormingPage() {
       </div>
 
       {recs.length > 0 ? (
-        <section aria-labelledby="hasil-judul" className="mt-8 border-t border-line pt-6">
+        <section
+          aria-labelledby="hasil-judul"
+          className="mt-8 border-t border-line pt-6"
+        >
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h2 id="hasil-judul" className="text-2xl font-bold tracking-[-0.025em] text-ink">Pilihan Judul</h2>
-              <p className="mt-1 text-sm text-muted">Pilih judul untuk dibawa ke proyek baru, atau centang 2–5 judul untuk digabung dengan AI.</p>
+              <h2
+                id="hasil-judul"
+                className="text-2xl font-bold tracking-[-0.025em] text-ink"
+              >
+                Pilihan Judul
+              </h2>
+              <p className="mt-1 text-sm text-muted">
+                Pilih judul untuk dibawa ke proyek baru, atau centang 2–5 judul
+                untuk digabung dengan AI.
+              </p>
             </div>
             <span className="inline-flex w-fit items-center rounded-full border border-line bg-paper px-3 py-1 text-xs font-bold tabular-nums text-muted">
               {recs.length} rekomendasi
@@ -360,7 +456,9 @@ export default function BrainstormingPage() {
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-semibold text-muted">Hasil:</span>
+                  <span className="text-xs font-semibold text-muted">
+                    Hasil:
+                  </span>
                   {([1, 3, 5] as const).map((n) => (
                     <button
                       key={n}
@@ -389,8 +487,8 @@ export default function BrainstormingPage() {
                   type="text"
                   value={combineFocus}
                   onChange={(e) => setCombineFocus(e.target.value)}
-                  placeholder="Arahan gabungan (opsional), mis. ambil variabel judul 1 + lokasi judul 2..."
-                  className="min-h-10 flex-1 rounded-md border border-line bg-paper px-3 text-sm text-ink placeholder:text-muted/70 focus:border-accent focus:outline-none"
+                  placeholder="Arahan gabungan (opsional), mis. ambil variabel judul 1 + lokasi judul 2…"
+                  className="min-h-10 flex-1 rounded-md border border-line bg-paper px-3 text-sm text-ink placeholder:text-muted/70 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/15"
                 />
                 <button
                   type="button"
@@ -398,7 +496,11 @@ export default function BrainstormingPage() {
                   onClick={() => void handleCombine()}
                   className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md bg-ink px-4 text-sm font-bold text-white hover:bg-accent disabled:opacity-50"
                 >
-                  {combining ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                  {combining ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-4 w-4" />
+                  )}
                   {combining ? "Menggabungkan..." : "Gabungkan dengan AI"}
                 </button>
               </div>
@@ -414,7 +516,9 @@ export default function BrainstormingPage() {
                 <li
                   key={rec.id}
                   className={`rounded-lg border p-4 shadow-card transition-colors sm:p-5 ${
-                    isSelected ? "border-accent bg-accent-soft/20" : "border-line bg-paper"
+                    isSelected
+                      ? "border-accent bg-accent-soft/20"
+                      : "border-line bg-paper"
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 pb-3">
@@ -440,7 +544,8 @@ export default function BrainstormingPage() {
                         </span>
                       )}
                       <span className="rounded-md border border-line bg-canvas px-2.5 py-1 text-xs font-semibold text-muted">
-                        {rec.method || (isAutoMethod(method) ? "Ditentukan AI" : method)}
+                        {rec.method ||
+                          (isAutoMethod(method) ? "Ditentukan AI" : method)}
                       </span>
                       <span className="rounded-md border border-line bg-canvas px-2.5 py-1 text-xs font-semibold tabular-nums text-muted">
                         {rec.sources.length} referensi
@@ -494,18 +599,34 @@ export default function BrainstormingPage() {
                           aria-label="Deskripsi rekomendasi"
                         />
                         <div className="flex gap-2">
-                          <button type="button" onClick={commitEdit} className="inline-flex min-h-9 items-center gap-1.5 rounded-md bg-ink px-3 text-xs font-semibold text-white hover:bg-accent">
-                            <Save className="h-3.5 w-3.5" aria-hidden="true" /> Simpan
+                          <button
+                            type="button"
+                            onClick={commitEdit}
+                            className="inline-flex min-h-9 items-center gap-1.5 rounded-md bg-ink px-3 text-xs font-semibold text-white hover:bg-accent"
+                          >
+                            <Save className="h-3.5 w-3.5" aria-hidden="true" />{" "}
+                            Simpan
                           </button>
-                          <button type="button" onClick={() => setEditingId(null)} className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line px-3 text-xs font-semibold text-muted hover:text-ink">
-                            <X className="h-3.5 w-3.5" aria-hidden="true" /> Batal
+                          <button
+                            type="button"
+                            onClick={() => setEditingId(null)}
+                            className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line px-3 text-xs font-semibold text-muted hover:text-ink"
+                          >
+                            <X className="h-3.5 w-3.5" aria-hidden="true" />{" "}
+                            Batal
                           </button>
                         </div>
                       </div>
                     ) : (
                       <>
-                        <h3 className="text-lg font-semibold leading-7 tracking-[-0.015em] text-ink">{rec.title}</h3>
-                        {rec.description ? <p className="text-sm leading-6 text-muted">{rec.description}</p> : null}
+                        <h3 className="text-lg font-semibold leading-7 tracking-[-0.015em] text-ink">
+                          {rec.title}
+                        </h3>
+                        {rec.description ? (
+                          <p className="text-sm leading-6 text-muted">
+                            {rec.description}
+                          </p>
+                        ) : null}
                         {rec.sources.length > 0 ? (
                           <div className="rounded-md border border-line/80 bg-canvas p-3.5">
                             <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted">
@@ -515,13 +636,24 @@ export default function BrainstormingPage() {
                               {rec.sources.map((source, sIdx) => {
                                 const link = sourceLink(source);
                                 return (
-                                  <li key={`${source.title}-${sIdx}`} className="text-xs leading-5 text-muted">
+                                  <li
+                                    key={`${source.title}-${sIdx}`}
+                                    className="text-xs leading-5 text-muted"
+                                  >
                                     <span className="inline-flex items-start gap-1.5">
-                                      <span className="text-accent" aria-hidden="true">•</span>
+                                      <span
+                                        className="text-accent"
+                                        aria-hidden="true"
+                                      >
+                                        •
+                                      </span>
                                       <span>
                                         {source.authors.slice(0, 3).join(", ")}
-                                        {source.authors.length > 0 ? " " : ""}({source.year}). {source.title}
-                                        {source.journal ? `. ${source.journal}` : ""}
+                                        {source.authors.length > 0 ? " " : ""}(
+                                        {source.year}). {source.title}
+                                        {source.journal
+                                          ? `. ${source.journal}`
+                                          : ""}
                                         {link ? (
                                           <>
                                             {" "}
@@ -532,7 +664,10 @@ export default function BrainstormingPage() {
                                               className="inline-flex items-center gap-0.5 font-semibold text-accent hover:underline"
                                             >
                                               {source.doi ? "DOI" : "Tautan"}
-                                              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                              <ExternalLink
+                                                className="h-3 w-3"
+                                                aria-hidden="true"
+                                              />
                                             </a>
                                           </>
                                         ) : null}
@@ -551,7 +686,10 @@ export default function BrainstormingPage() {
               );
             })}
           </ol>
-          <p className="mt-5 text-sm leading-6 text-muted">Judul yang dipilih akan dibawa ke formulir proyek baru dan masih dapat Anda ubah.</p>
+          <p className="mt-5 text-sm leading-6 text-muted">
+            Judul yang dipilih akan dibawa ke formulir proyek baru dan masih
+            dapat Anda ubah.
+          </p>
         </section>
       ) : null}
     </div>

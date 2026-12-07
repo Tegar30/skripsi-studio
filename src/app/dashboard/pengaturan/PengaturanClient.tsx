@@ -4,15 +4,38 @@ import { useEffect, useState } from "react";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { useRouter } from "next/navigation";
 import {
-  User, Key, BookOpen, Shield, Plus, Trash2, ArrowUp, ArrowDown,
-  Loader2, Check, AlertCircle, PlugZap, Save, Eye, EyeOff, Sun, Moon, Monitor,
+  User,
+  Key,
+  BookOpen,
+  Shield,
+  Plus,
+  Trash2,
+  ArrowUp,
+  ArrowDown,
+  Loader2,
+  Check,
+  AlertCircle,
+  PlugZap,
+  Save,
+  Eye,
+  EyeOff,
+  Sun,
+  Moon,
+  Monitor,
 } from "lucide-react";
 import { WritingPreferencesTab } from "@/components/settings/WritingPreferences";
 import { createClient, authFetch } from "@/lib/supabase";
-import { applyTheme, getStoredTheme, THEME_EVENT_NAME, type ThemeMode } from "@/lib/theme";
+import {
+  applyTheme,
+  getStoredTheme,
+  THEME_EVENT_NAME,
+  type ThemeMode,
+} from "@/lib/theme";
 import {
   PROVIDER_PRESETS,
-  type ApiProvider, type ProviderModel, type AccountSettings,
+  type ApiProvider,
+  type ProviderModel,
+  type AccountSettings,
 } from "@/lib/account";
 
 type TabKey = "profil" | "api" | "preferensi" | "keamanan";
@@ -29,7 +52,8 @@ const TABS: { id: TabKey; label: string; icon: typeof User }[] = [
   { id: "keamanan", label: "Keamanan Akun", icon: Shield },
 ];
 
-const inputCls = "min-h-11 w-full rounded-md border border-line bg-paper px-3.5 text-sm text-ink placeholder:text-muted/60 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/10";
+const inputCls =
+  "min-h-11 w-full rounded-md border border-line bg-paper px-3.5 text-sm text-ink placeholder:text-muted/60 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/10";
 const labelCls = "mb-1.5 block text-sm font-semibold text-ink";
 
 export default function SettingsPage() {
@@ -37,18 +61,28 @@ export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState<TabKey>("profil");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState<{ type: "success" | "error"; msg: string } | null>(null);
+  const [notice, setNotice] = useState<{
+    type: "success" | "error";
+    msg: string;
+  } | null>(null);
   const supabase = createClient();
 
   const [profile, setProfile] = useState<AccountSettings>({
-    full_name: "", nim: "", university_name: "", faculty: "", major: "", citation_style: "APA 7th",
+    full_name: "",
+    nim: "",
+    university_name: "",
+    faculty: "",
+    major: "",
+    citation_style: "APA 7th",
   });
 
   const [providers, setProviders] = useState<UiProvider[]>([]);
   const [modelDrafts, setModelDrafts] = useState<Record<string, string>>({});
   const [visibleKeys, setVisibleKeys] = useState<Record<string, boolean>>({});
   const [testing, setTesting] = useState<string | null>(null);
-  const [testResult, setTestResult] = useState<Record<string, { ok: boolean; msg: string }>>({});
+  const [testResult, setTestResult] = useState<
+    Record<string, { ok: boolean; msg: string }>
+  >({});
 
   const [email, setEmail] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -95,10 +129,12 @@ export default function SettingsPage() {
         }
         if (pRes.ok) {
           const pData = await pRes.json();
-          const list: UiProvider[] = (pData.providers || []).map((p: UiProvider) => ({
-            ...p,
-            api_key: "",
-          }));
+          const list: UiProvider[] = (pData.providers || []).map(
+            (p: UiProvider) => ({
+              ...p,
+              api_key: "",
+            })
+          );
           setProviders(list);
         }
       } finally {
@@ -122,7 +158,10 @@ export default function SettingsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(profile),
       });
-      if (res.status === 401) { redirectToLogin(); return; }
+      if (res.status === 401) {
+        redirectToLogin();
+        return;
+      }
       if (!res.ok) throw new Error();
       flash("success", "Profil akademik disimpan.");
     } catch {
@@ -149,11 +188,17 @@ export default function SettingsPage() {
           models: preset.models.map((id) => ({ id, enabled: true })),
         }),
       });
-      if (res.status === 401) { redirectToLogin(); return; }
+      if (res.status === 401) {
+        redirectToLogin();
+        return;
+      }
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Gagal menambah penyedia");
       setProviders((prev) => [...prev, data.provider]);
-      flash("success", `Penyedia ${preset.label} ditambahkan. Masukkan kunci API untuk mulai menggunakannya.`);
+      flash(
+        "success",
+        `Penyedia ${preset.label} ditambahkan. Masukkan kunci API untuk mulai menggunakannya.`
+      );
     } catch (e) {
       flash("error", (e as Error).message);
     } finally {
@@ -162,7 +207,9 @@ export default function SettingsPage() {
   };
 
   const patchLocalProvider = (id: string, patch: Partial<UiProvider>) => {
-    setProviders((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+    setProviders((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, ...patch } : p))
+    );
   };
 
   const updateProvider = async (id: string, patch: Partial<UiProvider>) => {
@@ -173,7 +220,10 @@ export default function SettingsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, ...patch }),
       });
-      if (res.status === 401) { redirectToLogin(); return; }
+      if (res.status === 401) {
+        redirectToLogin();
+        return;
+      }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         flash("error", data.error || "Gagal memperbarui penyedia.");
@@ -189,7 +239,9 @@ export default function SettingsPage() {
     }
   };
 
-  const [pendingDeleteProviderId, setPendingDeleteProviderId] = useState<string | null>(null);
+  const [pendingDeleteProviderId, setPendingDeleteProviderId] = useState<
+    string | null
+  >(null);
 
   const deleteProvider = (id: string) => {
     setPendingDeleteProviderId(id);
@@ -202,8 +254,14 @@ export default function SettingsPage() {
     const prev = providers;
     setProviders((p) => p.filter((x) => x.id !== id));
     try {
-      const res = await authFetch(`/api/account/providers?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-      if (res.status === 401) { redirectToLogin(); return; }
+      const res = await authFetch(
+        `/api/account/providers?id=${encodeURIComponent(id)}`,
+        { method: "DELETE" }
+      );
+      if (res.status === 401) {
+        redirectToLogin();
+        return;
+      }
       if (!res.ok) throw new Error();
     } catch {
       setProviders(prev);
@@ -224,7 +282,10 @@ export default function SettingsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: p.id, priority: p.priority }),
       });
-      if (res.status === 401) { redirectToLogin(); return; }
+      if (res.status === 401) {
+        redirectToLogin();
+        return;
+      }
     }
   };
 
@@ -244,23 +305,43 @@ export default function SettingsPage() {
       });
       const data = await res.json();
       if (res.ok) {
-        setTestResult((r) => ({ ...r, [p.id]: { ok: true, msg: `Berhasil (${data.usedModel || data.model})` } }));
+        setTestResult((r) => ({
+          ...r,
+          [p.id]: {
+            ok: true,
+            msg: `Berhasil (${data.usedModel || data.model})`,
+          },
+        }));
       } else {
-        setTestResult((r) => ({ ...r, [p.id]: { ok: false, msg: data.error || "Gagal" } }));
+        setTestResult((r) => ({
+          ...r,
+          [p.id]: { ok: false, msg: data.error || "Gagal" },
+        }));
       }
     } catch {
-      setTestResult((r) => ({ ...r, [p.id]: { ok: false, msg: "Kesalahan jaringan" } }));
+      setTestResult((r) => ({
+        ...r,
+        [p.id]: { ok: false, msg: "Kesalahan jaringan" },
+      }));
     } finally {
       setTesting(null);
     }
   };
 
   const updatePassword = async () => {
-    if (newPassword.length < 6) { flash("error", "Kata sandi minimal 6 karakter."); return; }
-    if (newPassword !== confirmPassword) { flash("error", "Konfirmasi kata sandi tidak cocok."); return; }
+    if (newPassword.length < 6) {
+      flash("error", "Kata sandi minimal 6 karakter.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      flash("error", "Konfirmasi kata sandi tidak cocok.");
+      return;
+    }
     setSaving(true);
     try {
-      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      const { error } = await supabase.auth.updateUser({
+        password: newPassword,
+      });
       if (error) throw error;
       setNewPassword("");
       setConfirmPassword("");
@@ -274,8 +355,10 @@ export default function SettingsPage() {
 
   const handleTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
     let nextIdx: number | null = null;
-    if (e.key === "ArrowRight" || e.key === "ArrowDown") nextIdx = (idx + 1) % TABS.length;
-    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") nextIdx = (idx - 1 + TABS.length) % TABS.length;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown")
+      nextIdx = (idx + 1) % TABS.length;
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp")
+      nextIdx = (idx - 1 + TABS.length) % TABS.length;
     else if (e.key === "Home") nextIdx = 0;
     else if (e.key === "End") nextIdx = TABS.length - 1;
     if (nextIdx !== null) {
@@ -288,8 +371,13 @@ export default function SettingsPage() {
 
   if (loading) {
     return (
-      <div role="status" aria-live="polite" className="flex min-h-[40vh] items-center justify-center gap-2 text-sm text-muted">
-        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Memuat pengaturan…
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex min-h-[40vh] items-center justify-center gap-2 text-sm text-muted"
+      >
+        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Memuat
+        pengaturan…
       </div>
     );
   }
@@ -297,8 +385,13 @@ export default function SettingsPage() {
   return (
     <div className="w-full">
       <header className="mb-5 border-b border-line pb-4">
-        <h1 className="text-balance text-3xl font-bold leading-tight tracking-[-0.03em] text-ink sm:text-4xl">Pengaturan Akun</h1>
-        <p className="mt-1.5 text-base text-muted">Kelola profil, tema tampilan, kunci API, preferensi penulisan, dan keamanan akun Anda.</p>
+        <h1 className="text-balance text-3xl font-bold leading-tight tracking-[-0.03em] text-ink sm:text-4xl">
+          Pengaturan Akun
+        </h1>
+        <p className="mt-1.5 text-base text-muted">
+          Kelola profil, tema tampilan, kunci API, preferensi penulisan, dan
+          keamanan akun Anda.
+        </p>
       </header>
 
       {notice && (
@@ -306,16 +399,26 @@ export default function SettingsPage() {
           role={notice.type === "error" ? "alert" : "status"}
           aria-live="polite"
           className={`mb-5 flex items-center gap-2 rounded-md border px-4 py-3 text-sm ${
-            notice.type === "success" ? "border-green-200 bg-green-50 text-green-800" : "border-red-200 bg-red-50 text-red-800"
+            notice.type === "success"
+              ? "border-green-200 bg-green-50 text-green-800"
+              : "border-red-200 bg-red-50 text-red-800"
           }`}
         >
-          {notice.type === "success" ? <Check className="h-4 w-4 shrink-0" aria-hidden="true" /> : <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />}
+          {notice.type === "success" ? (
+            <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+          ) : (
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          )}
           {notice.msg}
         </div>
       )}
 
       <div className="flex flex-col gap-6 lg:flex-row">
-        <div role="tablist" className="flex shrink-0 flex-row gap-1 overflow-x-auto pb-1 lg:w-60 lg:flex-col lg:pb-0" aria-label="Tab pengaturan">
+        <div
+          role="tablist"
+          className="flex shrink-0 flex-row gap-1 overflow-x-auto pb-1 lg:w-60 lg:flex-col lg:pb-0"
+          aria-label="Tab pengaturan"
+        >
           {TABS.map((tab, idx) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -331,10 +434,15 @@ export default function SettingsPage() {
                 onClick={() => setActiveTab(tab.id)}
                 onKeyDown={(e) => handleTabKeyDown(e, idx)}
                 className={`flex min-h-11 items-center gap-3 whitespace-nowrap rounded-md px-3 py-2.5 text-left text-sm transition-colors ${
-                  active ? "bg-accent-soft font-bold text-ink" : "font-semibold text-muted hover:bg-paper hover:text-ink"
+                  active
+                    ? "bg-accent-soft font-bold text-ink"
+                    : "font-semibold text-muted hover:bg-paper hover:text-ink"
                 }`}
               >
-                <Icon className={`h-4 w-4 shrink-0 ${active ? "text-accent" : ""}`} aria-hidden="true" />
+                <Icon
+                  className={`h-4 w-4 shrink-0 ${active ? "text-accent" : ""}`}
+                  aria-hidden="true"
+                />
                 {tab.label}
               </button>
             );
@@ -343,47 +451,146 @@ export default function SettingsPage() {
 
         <div className="min-w-0 flex-1">
           {activeTab === "profil" && (
-            <section role="tabpanel" id="panel-profil" aria-labelledby="tab-profil" className="space-y-6">
+            <section
+              role="tabpanel"
+              id="panel-profil"
+              aria-labelledby="tab-profil"
+              className="space-y-6"
+            >
               <div>
                 <h2 className="text-lg font-bold text-ink">Profil Akademik</h2>
-                <p className="mt-1 text-sm text-muted">Data ini otomatis mengisi formulir saat Anda membuat proyek baru.</p>
+                <p className="mt-1 text-sm text-muted">
+                  Data ini otomatis mengisi formulir saat Anda membuat proyek
+                  baru.
+                </p>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">
-                  <label htmlFor="full_name" className={labelCls}>Nama Lengkap</label>
-                  <input id="full_name" autoComplete="name" className={inputCls} value={profile.full_name} onChange={(e) => setProfile({ ...profile, full_name: e.target.value })} placeholder="Nama lengkap mahasiswa" />
+                  <label htmlFor="full_name" className={labelCls}>
+                    Nama Lengkap
+                  </label>
+                  <input
+                    id="full_name"
+                    autoComplete="name"
+                    className={inputCls}
+                    value={profile.full_name}
+                    onChange={(e) =>
+                      setProfile({ ...profile, full_name: e.target.value })
+                    }
+                    placeholder="Nama lengkap mahasiswa"
+                  />
                 </div>
                 <div>
-                  <label htmlFor="nim" className={labelCls}>NIM</label>
-                  <input id="nim" autoComplete="off" spellCheck={false} className={inputCls} value={profile.nim} onChange={(e) => setProfile({ ...profile, nim: e.target.value })} placeholder="Nomor Induk Mahasiswa" />
+                  <label htmlFor="nim" className={labelCls}>
+                    NIM
+                  </label>
+                  <input
+                    id="nim"
+                    autoComplete="off"
+                    spellCheck={false}
+                    className={inputCls}
+                    value={profile.nim}
+                    onChange={(e) =>
+                      setProfile({ ...profile, nim: e.target.value })
+                    }
+                    placeholder="Nomor Induk Mahasiswa"
+                  />
                 </div>
                 <div>
-                  <label htmlFor="university_name" className={labelCls}>Perguruan Tinggi</label>
-                  <input id="university_name" autoComplete="organization" className={inputCls} value={profile.university_name} onChange={(e) => setProfile({ ...profile, university_name: e.target.value })} placeholder="Nama universitas" />
+                  <label htmlFor="university_name" className={labelCls}>
+                    Perguruan Tinggi
+                  </label>
+                  <input
+                    id="university_name"
+                    autoComplete="organization"
+                    className={inputCls}
+                    value={profile.university_name}
+                    onChange={(e) =>
+                      setProfile({
+                        ...profile,
+                        university_name: e.target.value,
+                      })
+                    }
+                    placeholder="Nama universitas"
+                  />
                 </div>
                 <div>
-                  <label htmlFor="faculty" className={labelCls}>Fakultas</label>
-                  <input id="faculty" autoComplete="off" className={inputCls} value={profile.faculty} onChange={(e) => setProfile({ ...profile, faculty: e.target.value })} placeholder="Nama fakultas" />
+                  <label htmlFor="faculty" className={labelCls}>
+                    Fakultas
+                  </label>
+                  <input
+                    id="faculty"
+                    autoComplete="off"
+                    className={inputCls}
+                    value={profile.faculty}
+                    onChange={(e) =>
+                      setProfile({ ...profile, faculty: e.target.value })
+                    }
+                    placeholder="Nama fakultas"
+                  />
                 </div>
                 <div>
-                  <label htmlFor="major" className={labelCls}>Program Studi</label>
-                  <input id="major" autoComplete="off" className={inputCls} value={profile.major} onChange={(e) => setProfile({ ...profile, major: e.target.value })} placeholder="Nama program studi" />
+                  <label htmlFor="major" className={labelCls}>
+                    Program Studi
+                  </label>
+                  <input
+                    id="major"
+                    autoComplete="off"
+                    className={inputCls}
+                    value={profile.major}
+                    onChange={(e) =>
+                      setProfile({ ...profile, major: e.target.value })
+                    }
+                    placeholder="Nama program studi"
+                  />
                 </div>
               </div>
-              <button type="button" onClick={saveProfile} disabled={saving} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-ink px-5 text-sm font-bold text-white hover:bg-accent disabled:opacity-50">
-                {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
+              <button
+                type="button"
+                onClick={saveProfile}
+                disabled={saving}
+                className="inline-flex min-h-11 items-center gap-2 rounded-md bg-ink px-5 text-sm font-bold text-white hover:bg-accent disabled:opacity-50"
+              >
+                {saving ? (
+                  <Loader2
+                    className="h-4 w-4 animate-spin"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Save className="h-4 w-4" aria-hidden="true" />
+                )}
                 Simpan Profil
               </button>
 
               <div className="border-t border-line pt-6">
                 <h2 className="text-lg font-bold text-ink">Tema Tampilan</h2>
-                <p className="mt-1 text-sm text-muted">Pilih tampilan terang, gelap, atau ikuti pengaturan sistem perangkat Anda.</p>
+                <p className="mt-1 text-sm text-muted">
+                  Pilih tampilan terang, gelap, atau ikuti pengaturan sistem
+                  perangkat Anda.
+                </p>
                 <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  {([
-                    { id: "light", label: "Terang", desc: "Latar bersih untuk siang hari", icon: Sun },
-                    { id: "dark", label: "Gelap", desc: "Nyaman di ruang redup", icon: Moon },
-                    { id: "system", label: "Ikuti Sistem", desc: "Otomatis sesuai perangkat", icon: Monitor },
-                  ] as const).map((opt) => {
+                  {(
+                    [
+                      {
+                        id: "light",
+                        label: "Terang",
+                        desc: "Latar bersih untuk siang hari",
+                        icon: Sun,
+                      },
+                      {
+                        id: "dark",
+                        label: "Gelap",
+                        desc: "Nyaman di ruang redup",
+                        icon: Moon,
+                      },
+                      {
+                        id: "system",
+                        label: "Ikuti Sistem",
+                        desc: "Otomatis sesuai perangkat",
+                        icon: Monitor,
+                      },
+                    ] as const
+                  ).map((opt) => {
                     const Icon = opt.icon;
                     const active = themeMode === opt.id;
                     return (
@@ -398,10 +605,17 @@ export default function SettingsPage() {
                             : "border-line bg-paper text-ink hover:border-accent/60"
                         }`}
                       >
-                        <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${active ? "text-accent" : "text-muted"}`} aria-hidden="true" />
+                        <Icon
+                          className={`mt-0.5 h-4 w-4 shrink-0 ${active ? "text-accent" : "text-muted"}`}
+                          aria-hidden="true"
+                        />
                         <span>
-                          <span className="block text-sm font-bold">{opt.label}</span>
-                          <span className="mt-0.5 block text-xs text-muted">{opt.desc}</span>
+                          <span className="block text-sm font-bold">
+                            {opt.label}
+                          </span>
+                          <span className="mt-0.5 block text-xs text-muted">
+                            {opt.desc}
+                          </span>
                         </span>
                       </button>
                     );
@@ -412,14 +626,27 @@ export default function SettingsPage() {
           )}
 
           {activeTab === "api" && (
-            <section role="tabpanel" id="panel-api" aria-labelledby="tab-api" className="space-y-6">
+            <section
+              role="tabpanel"
+              id="panel-api"
+              aria-labelledby="tab-api"
+              className="space-y-6"
+            >
               <div>
-                <h2 className="text-lg font-bold text-ink">Kunci API & Model AI</h2>
-                <p className="mt-1 text-sm text-muted">Sistem menggunakan penyedia AI berdasarkan urutan prioritas di bawah ini, lalu beralih otomatis ke penyedia berikutnya jika gagal.</p>
+                <h2 className="text-lg font-bold text-ink">
+                  Kunci API & Model AI
+                </h2>
+                <p className="mt-1 text-sm text-muted">
+                  Sistem menggunakan penyedia AI berdasarkan urutan prioritas di
+                  bawah ini, lalu beralih otomatis ke penyedia berikutnya jika
+                  gagal.
+                </p>
               </div>
 
               <div>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Tambah penyedia cepat</p>
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
+                  Tambah penyedia cepat
+                </p>
                 <div className="flex flex-wrap gap-2">
                   {PROVIDER_PRESETS.map((preset) => (
                     <button
@@ -439,34 +666,85 @@ export default function SettingsPage() {
               <div className="space-y-4">
                 {providers.length === 0 ? (
                   <div className="rounded-lg border border-dashed border-line bg-paper p-8 text-center">
-                    <Key className="mx-auto h-6 w-6 text-muted/60" aria-hidden="true" />
-                    <p className="mt-3 text-sm font-medium text-ink">Belum ada penyedia API</p>
-                    <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-muted">Tambahkan penyedia AI di atas agar fitur penulisan dan brainstorming dapat berjalan.</p>
+                    <Key
+                      className="mx-auto h-6 w-6 text-muted/60"
+                      aria-hidden="true"
+                    />
+                    <p className="mt-3 text-sm font-medium text-ink">
+                      Belum ada penyedia API
+                    </p>
+                    <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-muted">
+                      Tambahkan penyedia AI di atas agar fitur penulisan dan
+                      brainstorming dapat berjalan.
+                    </p>
                   </div>
                 ) : (
                   providers.map((p, idx) => (
-                    <div key={p.id} className="rounded-lg border border-line bg-paper p-5">
+                    <div
+                      key={p.id}
+                      className="rounded-lg border border-line bg-paper p-5"
+                    >
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-semibold text-ink">{p.label}</span>
-                            <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${p.provider_type === "gemini" ? "bg-accent-soft text-accent" : "bg-amber-50 text-amber-800"}`}>
-                              {p.provider_type === "gemini" ? "Gemini" : "OpenAI"}
+                            <span className="text-sm font-semibold text-ink">
+                              {p.label}
                             </span>
-                            {!p.is_active && <span className="text-[11px] font-medium text-muted">(Nonaktif)</span>}
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${p.provider_type === "gemini" ? "bg-accent-soft text-accent" : "bg-amber-50 text-amber-800"}`}
+                            >
+                              {p.provider_type === "gemini"
+                                ? "Gemini"
+                                : "OpenAI"}
+                            </span>
+                            {!p.is_active && (
+                              <span className="text-[11px] font-medium text-muted">
+                                (Nonaktif)
+                              </span>
+                            )}
                           </div>
-                          <p className="mt-0.5 text-xs tabular-nums text-muted">Prioritas #{idx + 1}</p>
+                          <p className="mt-0.5 text-xs tabular-nums text-muted">
+                            Prioritas #{idx + 1}
+                          </p>
                         </div>
                         <div className="flex items-center gap-1">
-                          <button type="button" onClick={() => moveProvider(idx, -1)} disabled={idx === 0} className="rounded p-1.5 text-muted hover:bg-accent-soft hover:text-ink disabled:opacity-30" aria-label={`Naikkan prioritas ${p.label}`}><ArrowUp className="h-4 w-4" aria-hidden="true" /></button>
-                          <button type="button" onClick={() => moveProvider(idx, 1)} disabled={idx === providers.length - 1} className="rounded p-1.5 text-muted hover:bg-accent-soft hover:text-ink disabled:opacity-30" aria-label={`Turunkan prioritas ${p.label}`}><ArrowDown className="h-4 w-4" aria-hidden="true" /></button>
-                          <button type="button" onClick={() => deleteProvider(p.id)} className="rounded p-1.5 text-muted hover:bg-red-50 hover:text-red-700" aria-label={`Hapus penyedia ${p.label}`}><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
+                          <button
+                            type="button"
+                            onClick={() => moveProvider(idx, -1)}
+                            disabled={idx === 0}
+                            className="rounded p-1.5 text-muted hover:bg-accent-soft hover:text-ink disabled:opacity-30"
+                            aria-label={`Naikkan prioritas ${p.label}`}
+                          >
+                            <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveProvider(idx, 1)}
+                            disabled={idx === providers.length - 1}
+                            className="rounded p-1.5 text-muted hover:bg-accent-soft hover:text-ink disabled:opacity-30"
+                            aria-label={`Turunkan prioritas ${p.label}`}
+                          >
+                            <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteProvider(p.id)}
+                            className="rounded p-1.5 text-muted hover:bg-red-50 hover:text-red-700"
+                            aria-label={`Hapus penyedia ${p.label}`}
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </button>
                         </div>
                       </div>
 
                       <div className="mt-4 grid gap-4 sm:grid-cols-2">
                         <div>
-                          <label htmlFor={`api-key-${p.id}`} className={labelCls}>Kunci API</label>
+                          <label
+                            htmlFor={`api-key-${p.id}`}
+                            className={labelCls}
+                          >
+                            Kunci API
+                          </label>
                           <div className="relative">
                             <input
                               id={`api-key-${p.id}`}
@@ -476,29 +754,59 @@ export default function SettingsPage() {
                               className={`${inputCls} pr-11`}
                               value={p.api_key ?? ""}
                               onChange={(e) => {
-                                patchLocalProvider(p.id, { api_key: e.target.value });
+                                patchLocalProvider(p.id, {
+                                  api_key: e.target.value,
+                                });
                               }}
                               onBlur={(e) => {
                                 const val = e.target.value.trim();
                                 if (val) updateProvider(p.id, { api_key: val });
                               }}
-                              placeholder={p.has_api_key ? "Isi untuk mengganti kunci tersimpan…" : "Masukkan kunci API…"}
+                              placeholder={
+                                p.has_api_key
+                                  ? "Isi untuk mengganti kunci tersimpan…"
+                                  : "Masukkan kunci API…"
+                              }
                             />
                             <button
                               type="button"
-                              onClick={() => setVisibleKeys((prev) => ({ ...prev, [p.id]: !prev[p.id] }))}
-                              aria-label={visibleKeys[p.id] ? `Sembunyikan kunci ${p.label}` : `Tampilkan kunci ${p.label}`}
+                              onClick={() =>
+                                setVisibleKeys((prev) => ({
+                                  ...prev,
+                                  [p.id]: !prev[p.id],
+                                }))
+                              }
+                              aria-label={
+                                visibleKeys[p.id]
+                                  ? `Sembunyikan kunci ${p.label}`
+                                  : `Tampilkan kunci ${p.label}`
+                              }
                               className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-muted hover:bg-accent-soft hover:text-ink"
                             >
-                              {visibleKeys[p.id] ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+                              {visibleKeys[p.id] ? (
+                                <EyeOff
+                                  className="h-4 w-4"
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <Eye className="h-4 w-4" aria-hidden="true" />
+                              )}
                             </button>
                           </div>
                           <p className="mt-1 text-xs text-muted">
-                            {p.has_api_key ? `Tersimpan: ${p.api_key_masked || "••••••••"}` : "Belum ada kunci"}
+                            {p.has_api_key
+                              ? `Tersimpan: ${p.api_key_masked || "••••••••"}`
+                              : "Belum ada kunci"}
                           </p>
                         </div>
                         <div>
-                          <label htmlFor={`base-url-${p.id}`} className={labelCls}>Base URL {p.provider_type === "gemini" ? "(opsional)" : ""}</label>
+                          <label
+                            htmlFor={`base-url-${p.id}`}
+                            className={labelCls}
+                          >
+                            Base URL{" "}
+                            {p.provider_type === "gemini" ? "(opsional)" : ""}
+                          </label>
                           <input
                             id={`base-url-${p.id}`}
                             type="url"
@@ -507,32 +815,63 @@ export default function SettingsPage() {
                             spellCheck={false}
                             className={inputCls}
                             value={p.base_url || ""}
-                            onChange={(e) => patchLocalProvider(p.id, { base_url: e.target.value })}
-                            onBlur={(e) => updateProvider(p.id, { base_url: e.target.value.trim() || null })}
-                            placeholder={p.provider_type === "gemini" ? "Kosongkan untuk default Google" : "https://api.example.com/v1"}
+                            onChange={(e) =>
+                              patchLocalProvider(p.id, {
+                                base_url: e.target.value,
+                              })
+                            }
+                            onBlur={(e) =>
+                              updateProvider(p.id, {
+                                base_url: e.target.value.trim() || null,
+                              })
+                            }
+                            placeholder={
+                              p.provider_type === "gemini"
+                                ? "Kosongkan untuk default Google"
+                                : "https://api.example.com/v1"
+                            }
                           />
                         </div>
                       </div>
 
                       <div className="mt-4">
-                        <label htmlFor={`models-${p.id}`} className={labelCls}>Model (satu per baris, akhiri <code className="rounded bg-canvas px-1">#off</code> untuk nonaktif)</label>
+                        <label htmlFor={`models-${p.id}`} className={labelCls}>
+                          Model (satu per baris, akhiri{" "}
+                          <code className="rounded bg-canvas px-1">#off</code>{" "}
+                          untuk nonaktif)
+                        </label>
                         <textarea
                           id={`models-${p.id}`}
                           autoComplete="off"
                           spellCheck={false}
                           className={`${inputCls} min-h-[88px] py-2.5 font-mono text-xs leading-6`}
-                          value={modelDrafts[p.id] ?? p.models.map((m) => `${m.id}${m.enabled ? "" : " #off"}`).join("\n")}
+                          value={
+                            modelDrafts[p.id] ??
+                            p.models
+                              .map((m) => `${m.id}${m.enabled ? "" : " #off"}`)
+                              .join("\n")
+                          }
                           onChange={(e) => {
                             const raw = e.target.value;
-                            setModelDrafts((prev) => ({ ...prev, [p.id]: raw }));
+                            setModelDrafts((prev) => ({
+                              ...prev,
+                              [p.id]: raw,
+                            }));
                           }}
                           onBlur={(e) => {
-                            const lines = e.target.value.split("\n").map((l) => l.trim()).filter(Boolean);
-                            const models: ProviderModel[] = lines.map((line) => {
-                              const off = line.endsWith("#off");
-                              const id = off ? line.replace(/\s*#off$/, "").trim() : line;
-                              return { id, enabled: !off };
-                            });
+                            const lines = e.target.value
+                              .split("\n")
+                              .map((l) => l.trim())
+                              .filter(Boolean);
+                            const models: ProviderModel[] = lines.map(
+                              (line) => {
+                                const off = line.endsWith("#off");
+                                const id = off
+                                  ? line.replace(/\s*#off$/, "").trim()
+                                  : line;
+                                return { id, enabled: !off };
+                              }
+                            );
                             setModelDrafts((prev) => {
                               const next = { ...prev };
                               delete next[p.id];
@@ -541,7 +880,9 @@ export default function SettingsPage() {
                             patchLocalProvider(p.id, { models });
                             updateProvider(p.id, { models });
                           }}
-                          placeholder={"gemini-3.5-flash-lite\ngemini-3.5-flash"}
+                          placeholder={
+                            "gemini-3.5-flash-lite\ngemini-3.5-flash"
+                          }
                         />
                       </div>
 
@@ -550,7 +891,11 @@ export default function SettingsPage() {
                           <input
                             type="checkbox"
                             checked={p.is_active}
-                            onChange={(e) => updateProvider(p.id, { is_active: e.target.checked })}
+                            onChange={(e) =>
+                              updateProvider(p.id, {
+                                is_active: e.target.checked,
+                              })
+                            }
                             className="h-4 w-4 rounded border-line text-accent focus-visible:ring-accent"
                           />
                           Aktif
@@ -558,14 +903,31 @@ export default function SettingsPage() {
                         <button
                           type="button"
                           onClick={() => testProvider(p)}
-                          disabled={testing === p.id || (!p.api_key?.trim() && !p.has_api_key)}
+                          disabled={
+                            testing === p.id ||
+                            (!p.api_key?.trim() && !p.has_api_key)
+                          }
                           className="inline-flex min-h-9 items-center gap-2 rounded-md border border-line bg-paper px-3 text-xs font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-50"
                         >
-                          {testing === p.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <PlugZap className="h-3.5 w-3.5" aria-hidden="true" />}
+                          {testing === p.id ? (
+                            <Loader2
+                              className="h-3.5 w-3.5 animate-spin"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <PlugZap
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                          )}
                           Tes Koneksi
                         </button>
                         {testResult[p.id] && (
-                          <span role="status" aria-live="polite" className={`text-xs ${testResult[p.id].ok ? "text-green-700" : "text-red-700"}`}>
+                          <span
+                            role="status"
+                            aria-live="polite"
+                            className={`text-xs ${testResult[p.id].ok ? "text-green-700" : "text-red-700"}`}
+                          >
                             {testResult[p.id].msg}
                           </span>
                         )}
@@ -578,38 +940,96 @@ export default function SettingsPage() {
           )}
 
           {activeTab === "preferensi" && (
-            <div role="tabpanel" id="panel-preferensi" aria-labelledby="tab-preferensi">
+            <div
+              role="tabpanel"
+              id="panel-preferensi"
+              aria-labelledby="tab-preferensi"
+            >
               <WritingPreferencesTab />
             </div>
           )}
 
           {activeTab === "keamanan" && (
-            <section role="tabpanel" id="panel-keamanan" aria-labelledby="tab-keamanan" className="space-y-6">
+            <section
+              role="tabpanel"
+              id="panel-keamanan"
+              aria-labelledby="tab-keamanan"
+              className="space-y-6"
+            >
               <div>
-                <h2 className="text-lg font-semibold text-ink">Keamanan Akun</h2>
-                <p className="mt-1 text-sm text-muted">Email aktif dan pembaruan kata sandi.</p>
+                <h2 className="text-lg font-semibold text-ink">
+                  Keamanan Akun
+                </h2>
+                <p className="mt-1 text-sm text-muted">
+                  Email aktif dan pembaruan kata sandi.
+                </p>
               </div>
               <div className="max-w-md space-y-4">
                 <div>
-                  <label htmlFor="account_email" className={labelCls}>Email akun</label>
-                  <input id="account_email" type="email" className={`${inputCls} bg-canvas text-muted`} value={email} disabled readOnly />
+                  <label htmlFor="account_email" className={labelCls}>
+                    Email akun
+                  </label>
+                  <input
+                    id="account_email"
+                    type="email"
+                    className={`${inputCls} bg-canvas text-muted`}
+                    value={email}
+                    disabled
+                    readOnly
+                  />
                 </div>
                 <div className="border-t border-line pt-4">
-                  <p className="mb-4 text-sm font-medium text-ink">Perbarui kata sandi</p>
+                  <p className="mb-4 text-sm font-medium text-ink">
+                    Perbarui kata sandi
+                  </p>
                   <div className="space-y-4">
                     <div>
-                      <label htmlFor="new_password" className={labelCls}>Kata sandi baru</label>
-                      <input id="new_password" type="password" autoComplete="new-password" spellCheck={false} className={inputCls} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="Minimal 6 karakter" />
+                      <label htmlFor="new_password" className={labelCls}>
+                        Kata sandi baru
+                      </label>
+                      <input
+                        id="new_password"
+                        type="password"
+                        autoComplete="new-password"
+                        spellCheck={false}
+                        className={inputCls}
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        placeholder="Minimal 6 karakter"
+                      />
                     </div>
                     <div>
-                      <label htmlFor="confirm_password" className={labelCls}>Konfirmasi kata sandi baru</label>
-                      <input id="confirm_password" type="password" autoComplete="new-password" spellCheck={false} className={inputCls} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Ulangi kata sandi baru" />
+                      <label htmlFor="confirm_password" className={labelCls}>
+                        Konfirmasi kata sandi baru
+                      </label>
+                      <input
+                        id="confirm_password"
+                        type="password"
+                        autoComplete="new-password"
+                        spellCheck={false}
+                        className={inputCls}
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        placeholder="Ulangi kata sandi baru"
+                      />
                     </div>
                   </div>
                 </div>
               </div>
-              <button type="button" onClick={updatePassword} disabled={saving || !newPassword} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-ink px-5 text-sm font-semibold text-white hover:bg-accent disabled:opacity-50">
-                {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Shield className="h-4 w-4" aria-hidden="true" />}
+              <button
+                type="button"
+                onClick={updatePassword}
+                disabled={saving || !newPassword}
+                className="inline-flex min-h-11 items-center gap-2 rounded-md bg-ink px-5 text-sm font-semibold text-white hover:bg-accent disabled:opacity-50"
+              >
+                {saving ? (
+                  <Loader2
+                    className="h-4 w-4 animate-spin"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Shield className="h-4 w-4" aria-hidden="true" />
+                )}
                 Perbarui kata sandi
               </button>
             </section>
