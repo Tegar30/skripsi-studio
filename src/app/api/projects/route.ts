@@ -1,23 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getRouteAuth } from "@/lib/supabase";
-import { assertSafeExternalUrl, isUuid, jsonError, parseJsonObject } from "@/lib/server-validation";
-
-const VALID_STAGES = new Set(["pra_proposal", "proposal", "full"]);
-
-function sanitizeStage(value: unknown): string {
-  return typeof value === "string" && VALID_STAGES.has(value) ? value : "proposal";
-}
-
-function sanitizeLogoUrl(value: unknown): string | null {
-  if (typeof value !== "string" || !value.trim()) return null;
-  const trimmed = value.trim();
-  if (/^data:image\/(?:png|jpeg|jpg|webp);base64,/i.test(trimmed)) return trimmed;
-  try {
-    return assertSafeExternalUrl(trimmed).toString();
-  } catch {
-    return null;
-  }
-}
+import { isUuid, jsonError, parseJsonObject } from "@/lib/server-validation";
+import { buildProjectInsertPayload, buildProjectUpdatePayload } from "@/lib/project-payload";
 
 export async function GET(request: NextRequest) {
   try {
@@ -54,33 +38,7 @@ export async function POST(request: NextRequest) {
 
     const projectPayload = (body.project && typeof body.project === "object" ? body.project : {}) as Record<string, unknown>;
     const chapters = Array.isArray(body.chapters) ? body.chapters : [];
-    const guidelineId = typeof projectPayload.guideline_id === "string" && isUuid(projectPayload.guideline_id)
-      ? projectPayload.guideline_id
-      : null;
-    const stage = sanitizeStage(projectPayload.stage);
-
-    const basePayload = {
-      user_id: user.id,
-      guideline_id: guidelineId,
-      title: projectPayload.title,
-      research_type: projectPayload.research_type,
-      method: projectPayload.method,
-      stage,
-      custom_outline: projectPayload.custom_outline ?? null,
-      student_name: projectPayload.student_name ?? "",
-      student_nim: projectPayload.student_nim ?? "",
-      university_name: projectPayload.university_name ?? "",
-      major: projectPayload.major ?? "",
-      faculty: projectPayload.faculty ?? "",
-      logo_url: sanitizeLogoUrl(projectPayload.logo_url),
-      citation_style: projectPayload.citation_style ?? "APA 7th",
-      initial_data_text: projectPayload.initial_data_text ?? "",
-      ref_settings: projectPayload.ref_settings ?? {},
-      research_blueprint: projectPayload.research_blueprint ?? null,
-      layout_preferences: projectPayload.layout_preferences ?? {},
-      writing_style_prompts: projectPayload.writing_style_prompts ?? {},
-      updated_at: new Date().toISOString(),
-    };
+    const basePayload = buildProjectInsertPayload(user.id, projectPayload);
 
     const { data: row, error } = await supabase
       .from("projects")
@@ -127,28 +85,7 @@ export async function PUT(request: NextRequest) {
     const projectPayload = (body.project && typeof body.project === "object" ? body.project : {}) as Record<string, unknown>;
     const hasChaptersField = Array.isArray(body.chapters);
     const chapters = hasChaptersField ? (body.chapters as Record<string, unknown>[]) : [];
-    const stage = sanitizeStage(projectPayload.stage);
-
-    const basePayload = {
-      title: projectPayload.title,
-      research_type: projectPayload.research_type,
-      method: projectPayload.method,
-      stage,
-      custom_outline: projectPayload.custom_outline ?? null,
-      student_name: projectPayload.student_name ?? "",
-      student_nim: projectPayload.student_nim ?? "",
-      university_name: projectPayload.university_name ?? "",
-      major: projectPayload.major ?? "",
-      faculty: projectPayload.faculty ?? "",
-      logo_url: sanitizeLogoUrl(projectPayload.logo_url),
-      citation_style: projectPayload.citation_style ?? "APA 7th",
-      initial_data_text: projectPayload.initial_data_text ?? "",
-      ref_settings: projectPayload.ref_settings ?? {},
-      research_blueprint: projectPayload.research_blueprint ?? null,
-      layout_preferences: projectPayload.layout_preferences ?? {},
-      writing_style_prompts: projectPayload.writing_style_prompts ?? {},
-      updated_at: new Date().toISOString(),
-    };
+    const basePayload = buildProjectUpdatePayload(projectPayload);
 
     const { data: updatedRow, error } = await supabase
       .from("projects")

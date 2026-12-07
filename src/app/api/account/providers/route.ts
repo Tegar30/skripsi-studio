@@ -6,49 +6,9 @@ import {
   isUuid,
   parseJsonObject,
 } from "@/lib/server-validation";
-import { decryptApiKey, encryptApiKeyIfConfigured } from "@/lib/crypto-key";
-import type { ProviderType } from "@/lib/account";
-import {
-  isProviderType,
-  maskApiKey,
-  parseProviderModels,
-  toPublicProvider,
-} from "@/lib/account";
-
-function serializeProvider(row: {
-  id: string;
-  label: string;
-  provider_type: string;
-  preset: string | null;
-  base_url: string | null;
-  api_key: string;
-  models: unknown;
-  is_active: boolean;
-  priority: number;
-}) {
-  let plainKey = "";
-  try {
-    plainKey = decryptApiKey(row.api_key || "");
-  } catch {
-    plainKey = "";
-  }
-  const pub = toPublicProvider({
-    id: row.id,
-    label: row.label,
-    provider_type: row.provider_type as ProviderType,
-    preset: row.preset,
-    base_url: row.base_url,
-    api_key: plainKey,
-    models: parseProviderModels(row.models),
-    is_active: row.is_active,
-    priority: row.priority,
-  });
-  return {
-    ...pub,
-    api_key_masked: maskApiKey(plainKey),
-    has_api_key: Boolean(plainKey),
-  };
-}
+import { encryptApiKeyIfConfigured } from "@/lib/crypto-key";
+import { serializeProviderRow, validateProviderCreateInput } from "@/lib/provider-payload";
+import { isProviderType, parseProviderModels } from "@/lib/account";
 
 export async function GET(request: NextRequest) {
   try {
@@ -65,7 +25,7 @@ export async function GET(request: NextRequest) {
 
     if (error) throw error;
 
-    const providers = (data || []).map(serializeProvider);
+    const providers = (data || []).map((row) => serializeProviderRow(row));
     return NextResponse.json({ providers });
   } catch (error) {
     console.error("Providers GET error:", error);
@@ -85,24 +45,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Body JSON tidak valid" }, { status: 400 });
     }
 
-    const label = cleanText(body.label, 100);
-    const providerType = body.provider_type;
-    const preset = cleanText(body.preset, 50);
-    const rawBaseUrl = cleanText(body.base_url, 500);
-    const apiKey = cleanText(body.api_key, 500);
-    const models = parseProviderModels(body.models);
-
-    if (!label || !isProviderType(providerType)) {
-      return NextResponse.json({ error: "Label dan tipe penyedia wajib valid" }, { status: 400 });
-    }
-
-    let safeBaseUrl: string | null = null;
-    if (rawBaseUrl) {
-      try {
-        safeBaseUrl = assertSafeExternalUrl(rawBaseUrl);
-      } catch (e) {
-        return NextResponse.json({ error: (e as Error).message }, { status: 400 });
-      }
+    const validated = validateProviderCreateInput(body);
+    if (!validated.ok) {
+      return NextResponse.json({ error: validated.error }, { status: validated.status });
     }
 
     const { data: existing } = await supabase
@@ -117,12 +62,7 @@ export async function POST(request: NextRequest) {
       .from("user_api_providers")
       .insert({
         user_id: user.id,
-        label,
-        provider_type: providerType as ProviderType,
-        preset: preset || null,
-        base_url: safeBaseUrl,
-        api_key: encryptApiKeyIfConfigured(apiKey),
-        models,
+        ...validated.data,
         is_active: true,
         priority: nextPriority,
       })
@@ -131,7 +71,7 @@ export async function POST(request: NextRequest) {
 
     if (error) throw error;
 
-    return NextResponse.json({ provider: serializeProvider(data) }, { status: 201 });
+    return NextResponse.json({ provider: serializeProviderRow(data) }, { status: 201 });
   } catch (error) {
     console.error("Providers POST error:", error);
     return NextResponse.json({ error: "Gagal menambah penyedia" }, { status: 502 });
@@ -198,7 +138,7 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: "Penyedia tidak ditemukan" }, { status: 404 });
     }
 
-    return NextResponse.json({ success: true, provider: serializeProvider(data) });
+    return NextResponse.json({ success: true, provider: serializeProviderRow(data) });
   } catch (error) {
     console.error("Providers PATCH error:", error);
     return NextResponse.json({ error: "Gagal memperbarui penyedia" }, { status: 502 });

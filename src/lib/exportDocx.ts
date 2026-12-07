@@ -20,7 +20,6 @@ import {
   WidthType,
   type ISectionOptions,
 } from "docx"
-import { saveAs } from "file-saver"
 import type { Project, Chapter, WritingGuideline } from "./types"
 import { DEFAULT_GUIDELINE, mergeGuideline } from "./format-guidelines"
 import { parseLayoutPreferences } from "./preferences"
@@ -804,6 +803,15 @@ export async function buildDocxDocument(
   })
 }
 
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement("a")
+  a.href = url
+  a.download = filename
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 export async function exportProjectToDocx(
   project: Project,
   chaptersArg?: Chapter[] | null,
@@ -816,7 +824,7 @@ export async function exportProjectToDocx(
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
-  saveAs(blob, `${safeName || "skripsi-studio"}.docx`)
+  downloadBlob(blob, `${safeName || "skripsi-studio"}.docx`)
   return blob
 }
 
