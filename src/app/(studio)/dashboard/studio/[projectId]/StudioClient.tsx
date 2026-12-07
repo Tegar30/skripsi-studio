@@ -527,6 +527,52 @@ function EditorContent() {
     }
   };
 
+  const handleGenerateBlueprintDraft = async (): Promise<ResearchBlueprint | null> => {
+    if (!project) return null;
+    setBlueprintSaving(true);
+    setAiError("");
+    try {
+      const existingChaptersText = chapters
+        .map((ch) => `BAB ${toRomanNumeral(ch.chapter_number)} ${ch.title}: ${(ch.content || "").slice(0, 800)}`)
+        .filter((s) => s.length > 20)
+        .join("\n\n")
+        .slice(0, 5000);
+
+      const res = await authFetch("/api/ai/blueprint", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "draft",
+          title: project.title,
+          method: project.method,
+          initialDataText: project.data_awal || project.initial_data_text || "",
+          existingChaptersText,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.blueprint) {
+        setAiError(data.error || "Gagal membuat draf Research Blueprint.");
+        return null;
+      }
+      const nextBlueprint = data.blueprint as ResearchBlueprint;
+      const updatedProject: Project = {
+        ...project,
+        research_blueprint: nextBlueprint,
+      };
+      setProject(updatedProject);
+      await saveProject(updatedProject);
+      setSaved(true);
+      setSaveTime(new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }));
+      setAiNotice("Draf Research Blueprint berhasil dibuat AI.");
+      return nextBlueprint;
+    } catch (err) {
+      setAiError((err as Error).message || "Gagal membuat draf Research Blueprint.");
+      return null;
+    } finally {
+      setBlueprintSaving(false);
+    }
+  };
+
   const blueprintStatus = evaluateBlueprintStatus(
     project?.research_blueprint,
     project?.method
@@ -1155,15 +1201,25 @@ function EditorContent() {
                 Target: {activeSubchapter ? `${activeSubchapter.id} ${activeSubchapter.title}` : "Belum dipilih"}
               </p>
               {project && blueprintStatus.status !== "lengkap" && (
-                <div className="mt-2 flex items-start justify-between gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-[11px] leading-4 text-amber-700 dark:text-amber-300">
+                <div className="mt-2 flex flex-col gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-[11px] leading-4 text-amber-700 dark:text-amber-300">
                   <span>Blueprint belum lengkap. Isi agar konsistensi lintas bab lebih akurat.</span>
-                  <button
-                    type="button"
-                    onClick={() => setBlueprintOpen(true)}
-                    className="shrink-0 font-semibold underline underline-offset-2 hover:no-underline"
-                  >
-                    Buka Blueprint
-                  </button>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      disabled={blueprintSaving}
+                      onClick={() => void handleGenerateBlueprintDraft()}
+                      className="font-semibold underline underline-offset-2 hover:no-underline disabled:opacity-50"
+                    >
+                      {blueprintSaving ? "Membuat draf..." : "Buat Draft AI"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBlueprintOpen(true)}
+                      className="font-semibold underline underline-offset-2 hover:no-underline"
+                    >
+                      Buka Blueprint
+                    </button>
+                  </div>
                 </div>
               )}
               <button

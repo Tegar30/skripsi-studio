@@ -4,10 +4,17 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  Plus, BookOpen, Layout, FileText, Search, Upload, X, Loader2,
+  Plus, BookOpen, Layout, FileText, Search, Upload, X, Loader2, Sparkles,
 } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import Select from "@/components/ui/Select";
+import BlueprintDrawer from "@/components/studio/BlueprintDrawer";
+import {
+  consumeBrainstormHandoff,
+  seedBlueprintFromHandoff,
+  type BrainstormHandoffSource,
+} from "@/lib/brainstorm-handoff";
+import { evaluateBlueprintStatus, type ResearchBlueprint } from "@/lib/research-blueprint";
 import { createClient, authFetch } from "@/lib/supabase";
 import type { Chapter, StageKey, SubChapter } from "@/lib/types";
 
@@ -159,6 +166,10 @@ function NewProjectForm() {
   const [pedomanSnapshot, setPedomanSnapshot] = useState<Record<string, unknown> | null>(null);
   const [selectedCatalogId, setSelectedCatalogId] = useState<string | null>(null);
   const [researchBlueprint, setResearchBlueprint] = useState<Record<string, unknown> | null>(null);
+  const [handoffMeta, setHandoffMeta] = useState<{ description?: string; topic?: string; field?: string; location?: string } | null>(null);
+  const [handoffSources, setHandoffSources] = useState<BrainstormHandoffSource[]>([]);
+  const [blueprintOpen, setBlueprintOpen] = useState(false);
+  const [blueprintDraftBusy, setBlueprintDraftBusy] = useState(false);
   const [initialDataText, setInitialDataText] = useState("");
   const [initialDataFile, setInitialDataFile] = useState<UploadInfo | null>(null);
   const [refFiles, setRefFiles] = useState<RefFile[]>([]);
@@ -300,9 +311,29 @@ function NewProjectForm() {
     const pedomanId = params.get("pedoman");
     const varianParam = Number(params.get("varian") ?? "0");
 
+    const handoff = consumeBrainstormHandoff({ title: t, method: m });
+
     queueMicrotask(() => {
-      if (t) setTitle(t);
-      if (m && METHODS.includes(m)) setMethod(m);
+      if (handoff) {
+        setTitle(handoff.title);
+        if (handoff.method && METHODS.includes(handoff.method)) setMethod(handoff.method);
+        setHandoffMeta({
+          description: handoff.description,
+          topic: handoff.topic,
+          field: handoff.field,
+          location: handoff.location,
+        });
+        setHandoffSources(handoff.sources);
+        setResearchBlueprint(seedBlueprintFromHandoff(handoff) as unknown as Record<string, unknown>);
+        if (handoff.description || handoff.location) {
+          setInitialDataText((prev) =>
+            prev || [handoff.description, handoff.location ? `Lokasi/Objek: ${handoff.location}` : ""].filter(Boolean).join("\n")
+          );
+        }
+      } else {
+        if (t) setTitle(t);
+        if (m && METHODS.includes(m)) setMethod(m);
+      }
       if (varX || varY) {
         setResearchBlueprint({ varX: varX || "", varY: varY || "" });
         setInitialDataText((prev) =>
@@ -606,6 +637,29 @@ function NewProjectForm() {
           const failed = results.filter((result) => result.status === "rejected" || result.value === false).length;
           if (failed > 0) flash(`${failed} referensi gagal disimpan ke database.`);
         }
+
+        if (!isEdit && handoffSources.length > 0) {
+          await Promise.allSettled(
+            handoffSources.slice(0, 10).map((src) =>
+              authFetch("/api/references", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  projectId,
+                  metadata: {
+                    title: src.title,
+                    authors: src.authors,
+                    year: src.year,
+                    sourceType: "journal",
+                    doi: src.doi,
+                    url: src.url,
+                  },
+                  extractedText: src.snippet || "",
+                }),
+              })
+            )
+          );
+        }
       }
     } catch {
       flash("Supabase tidak tersedia. Perubahan disimpan lokal di perangkat ini.");
@@ -735,6 +789,82 @@ function NewProjectForm() {
             <Row label="Gaya Sitasi Aktif" value={citationStyle} action="Ganti" onClick={() => setModal("sitasi")} />
             <Row label="Pengaturan Lanjutan Referensi & Penulisan" value={`Min. ${minYear} · ${refSources.join(", ")} · ${language}`} action="Atur" onClick={() => setModal("lanjutan")} />
           </div>
+          <div className={`${cardCls} space-y-3 p-4`}>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <div className="flex items-center gap-2">
+                  <p className="text-sm font-bold text-ink">Research Blueprint</p>
+                  {(() => {
+                    const st = evaluateBlueprintStatus(researchBlueprint, method);
+                    return (
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          st.status === "lengkap"
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                        }`}
+                      >
+                        {st.status === "lengkap" ? `Lengkap (${st.filledCount}/${st.totalRequired})` : `Belum Diisi (${st.filledCount}/${st.totalRequired})`}
+                      </span>
+                    );
+                  })()}
+                </div>
+                <p className="mt-0.5 text-xs text-muted">
+                  Mengunci rumusan masalah, variabel/fokus, dan metode agar penulisan Bab I–V selalu konsisten.
+                  {handoffSources.length > 0 && ` (${handoffSources.length} referensi awal dari Brainstorming siap disimpan)`}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={blueprintDraftBusy || !title.trim()}
+                  onClick={async () => {
+                    setBlueprintDraftBusy(true);
+                    try {
+                      const res = await authFetch("/api/ai/blueprint", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          action: "draft",
+                          title,
+                          method,
+                          description: handoffMeta?.description,
+                          topic: handoffMeta?.topic,
+                          field: handoffMeta?.field,
+                          location: handoffMeta?.location,
+                          initialDataText,
+                        }),
+                      });
+                      const data = await res.json();
+                      if (res.ok && data.blueprint) {
+                        setResearchBlueprint(data.blueprint as Record<string, unknown>);
+                        flash("Draf Research Blueprint berhasil dibuat AI.");
+                      } else {
+                        flash(data.error || "Gagal membuat draf Blueprint.");
+                      }
+                    } catch {
+                      flash("Tidak dapat menghubungi layanan AI untuk draf Blueprint.");
+                    } finally {
+                      setBlueprintDraftBusy(false);
+                    }
+                  }}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-accent/40 bg-paper px-3 text-xs font-semibold text-accent hover:border-accent disabled:opacity-50"
+                >
+                  {blueprintDraftBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                  Buat Draft Blueprint dengan AI
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBlueprintOpen(true)}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-paper px-3 text-xs font-semibold text-ink hover:border-accent hover:text-accent"
+                >
+                  <BookOpen className="h-3.5 w-3.5" />
+                  Edit Blueprint
+                </button>
+              </div>
+            </div>
+          </div>
+
           <div className={`${cardCls} space-y-3 p-4`}>
             <div>
               <p className="text-sm font-bold text-ink">Data atau Sumber Awal</p>
@@ -1065,6 +1195,19 @@ function NewProjectForm() {
           </div>
         </div>
       </Modal>
+      <BlueprintDrawer
+        open={blueprintOpen}
+        onClose={() => setBlueprintOpen(false)}
+        projectTitle={title || "Proyek Baru"}
+        method={method}
+        initialBlueprint={researchBlueprint}
+        saving={false}
+        onSave={(bp: ResearchBlueprint) => {
+          setResearchBlueprint(bp as unknown as Record<string, unknown>);
+          setBlueprintOpen(false);
+          flash("Research Blueprint diperbarui.");
+        }}
+      />
     </div>
   );
 }

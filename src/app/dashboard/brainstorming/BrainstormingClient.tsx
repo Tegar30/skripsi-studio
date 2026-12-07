@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Check, Loader2, Lightbulb, Pencil, Trash2, Save, ExternalLink, X } from "lucide-react";
 import { authFetch } from "@/lib/supabase";
 import Select from "@/components/ui/Select";
+import { saveBrainstormHandoff } from "@/lib/brainstorm-handoff";
 
 const inputCls = "min-h-12 w-full rounded-md border border-line bg-paper px-3.5 text-base text-ink placeholder:text-muted/70 hover:border-muted/50 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15";
 const labelCls = "mb-2 block text-sm font-semibold text-ink";
@@ -101,8 +102,17 @@ export default function BrainstormingPage() {
     }
   };
 
-  const handleUseTitle = (title: string) => {
-    router.push(`/dashboard/proyek-baru?title=${encodeURIComponent(title)}&method=${encodeURIComponent(method)}`);
+  const handleUseTitle = (rec: Recommendation) => {
+    saveBrainstormHandoff({
+      title: rec.title,
+      description: rec.description,
+      topic,
+      field,
+      location,
+      method,
+      sources: rec.sources,
+    });
+    router.push(`/dashboard/proyek-baru?title=${encodeURIComponent(rec.title)}&method=${encodeURIComponent(method)}`);
   };
 
   const startEdit = (rec: Recommendation) => {
@@ -284,7 +294,7 @@ export default function BrainstormingPage() {
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => handleUseTitle(rec.title)}
+                          onClick={() => handleUseTitle(rec)}
                           className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md bg-ink px-3.5 text-xs font-bold text-white transition-colors hover:bg-accent"
                         >
                           <Check className="h-3.5 w-3.5" aria-hidden="true" />
