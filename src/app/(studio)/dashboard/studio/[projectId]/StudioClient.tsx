@@ -1056,6 +1056,7 @@ function EditorContent() {
 
       for (let i = 0; i < descendants.length; i++) {
         const child = descendants[i];
+        if (child.locked) continue;
         setBatchProgress(
           `Menulis ${child.id} ${child.title} (${i + 1}/${descendants.length})…`
         );
@@ -1066,12 +1067,18 @@ function EditorContent() {
           action: "auto_write",
         });
         if (!childText) continue;
-        const prevChild = await loadChapterContent(projectId, child.id);
-        const nextChild = prevChild
-          ? `${prevChild}\n\n${childText}`
-          : childText;
-        await saveChapterContent(projectId, child.id, nextChild);
-        updateFullDocSection(child.id, nextChild);
+        if (loadedChapterRef.current === child.id && wordEditorRef.current) {
+          captureSnapshot();
+          wordEditorRef.current.appendHtml(academicTextToHtml(childText));
+          markDirty();
+        } else {
+          const prevChild = await loadChapterContent(projectId, child.id);
+          const nextChild = prevChild
+            ? `${prevChild}\n\n${childText}`
+            : childText;
+          await saveChapterContent(projectId, child.id, nextChild);
+          updateFullDocSection(child.id, nextChild);
+        }
       }
 
       await refreshReferences();
