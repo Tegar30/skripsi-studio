@@ -1,13 +1,19 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, CheckCircle2, AlertCircle, Loader2, Save, X } from "lucide-react";
+import { BookOpen, CheckCircle2, AlertCircle, Loader2, Save, X, Sparkles, RefreshCw } from "lucide-react";
 import {
   evaluateBlueprintStatus,
   getBlueprintMethodGroup,
   normalizeResearchBlueprint,
   type ResearchBlueprint,
 } from "@/lib/research-blueprint";
+import {
+  applyApprovedBlueprintSync,
+  computeBlueprintDiff,
+  type BlueprintFieldDiff,
+  type BlueprintSyncKey,
+} from "@/lib/research-blueprint-sync";
 
 interface BlueprintDrawerProps {
   open: boolean;
@@ -17,6 +23,9 @@ interface BlueprintDrawerProps {
   initialBlueprint: ResearchBlueprint | Record<string, unknown> | null | undefined;
   saving: boolean;
   onSave: (blueprint: ResearchBlueprint) => Promise<void> | void;
+  onGenerateDraft?: () => Promise<ResearchBlueprint | null>;
+  onSyncFromChapter?: () => Promise<Record<string, unknown> | null>;
+  activeChapterLabel?: string;
 }
 
 function linesToArray(value: string): string[] {
@@ -38,6 +47,9 @@ export default function BlueprintDrawer({
   initialBlueprint,
   saving,
   onSave,
+  onGenerateDraft,
+  onSyncFromChapter,
+  activeChapterLabel,
 }: BlueprintDrawerProps) {
   const [draft, setDraft] = useState<ResearchBlueprint>(() =>
     normalizeResearchBlueprint(initialBlueprint, method)
@@ -47,16 +59,29 @@ export default function BlueprintDrawer({
   const [teoriText, setTeoriText] = useState("");
   const [hipotesisText, setHipotesisText] = useState("");
   const [temuanText, setTemuanText] = useState("");
+  const [aiBusy, setAiBusy] = useState<"draft" | "sync" | null>(null);
+  const [syncMessage, setSyncMessage] = useState("");
+  const [pendingProposed, setPendingProposed] = useState<Record<string, unknown> | null>(null);
+  const [pendingDiffs, setPendingDiffs] = useState<BlueprintFieldDiff[]>([]);
+  const [selectedSyncKeys, setSelectedSyncKeys] = useState<Set<BlueprintSyncKey>>(new Set());
+
+  const applyBlueprintToForm = (bp: ResearchBlueprint) => {
+    setDraft(bp);
+    setRumusanText(arrayToLines(bp.rumusanMasalah));
+    setTujuanText(arrayToLines(bp.tujuanPenelitian));
+    setTeoriText(arrayToLines(bp.kerangkaTeori));
+    setHipotesisText(arrayToLines(bp.hipotesis));
+    setTemuanText(arrayToLines(bp.ringkasanTemuan));
+  };
 
   useEffect(() => {
     if (!open) return;
     const normalized = normalizeResearchBlueprint(initialBlueprint, method);
-    setDraft(normalized);
-    setRumusanText(arrayToLines(normalized.rumusanMasalah));
-    setTujuanText(arrayToLines(normalized.tujuanPenelitian));
-    setTeoriText(arrayToLines(normalized.kerangkaTeori));
-    setHipotesisText(arrayToLines(normalized.hipotesis));
-    setTemuanText(arrayToLines(normalized.ringkasanTemuan));
+    applyBlueprintToForm(normalized);
+    setSyncMessage("");
+    setPendingProposed(null);
+    setPendingDiffs([]);
+    setSelectedSyncKeys(new Set());
   }, [open, initialBlueprint, method]);
 
   const liveBlueprint: ResearchBlueprint = useMemo(
@@ -148,6 +173,144 @@ export default function BlueprintDrawer({
             <X className="h-4 w-4" />
           </button>
         </div>
+
+        {/* Action Bar (Draft AI & Sync from Chapter) */}
+        {(onGenerateDraft || onSyncFromChapter) && (
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-canvas px-5 py-2.5">
+            {onGenerateDraft && (
+              <button
+                type="button"
+                disabled={saving || aiBusy !== null}
+                onClick={async () => {
+                  setAiBusy("draft");
+                  setSyncMessage("");
+                  try {
+                    const generated = await onGenerateDraft();
+                    if (generated) {
+                      applyBlueprintToForm(normalizeResearchBlueprint(generated, method));
+                      setSyncMessage("Draf Blueprint dibuat oleh AI. Periksa lalu klik Simpan Blueprint.");
+                    }
+                  } finally {
+                    setAiBusy(null);
+                  }
+                }}
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-md border border-accent/40 bg-paper px-3 text-xs font-semibold text-accent hover:border-accent disabled:opacity-50"
+              >
+                {aiBusy === "draft" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                Generate Draft AI
+              </button>
+            )}
+            {onSyncFromChapter && (
+              <button
+                type="button"
+                disabled={saving || aiBusy !== null}
+                onClick={async () => {
+                  setAiBusy("sync");
+                  setSyncMessage("");
+                  try {
+                    const proposed = await onSyncFromChapter();
+                    if (!proposed) return;
+                    const diffs = computeBlueprintDiff(liveBlueprint, proposed, method);
+                    if (diffs.length === 0) {
+                      setPendingProposed(null);
+                      setPendingDiffs([]);
+                      setSyncMessage("Blueprint sudah selaras dengan bab ini.");
+                    } else {
+                      setPendingProposed(proposed);
+                      setPendingDiffs(diffs);
+                      setSelectedSyncKeys(new Set(diffs.map((d) => d.key)));
+                    }
+                  } finally {
+                    setAiBusy(null);
+                  }
+                }}
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-md border border-line bg-paper px-3 text-xs font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-50"
+              >
+                {aiBusy === "sync" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                Sinkronkan dari {activeChapterLabel || "Bab Ini"}
+              </button>
+            )}
+            {syncMessage && <span className="text-[11px] font-medium text-accent">{syncMessage}</span>}
+          </div>
+        )}
+
+        {/* User-Approved Sync Diff Panel */}
+        {pendingDiffs.length > 0 && pendingProposed && (
+          <div className="shrink-0 space-y-2.5 border-b border-line bg-amber-500/10 px-5 py-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-bold text-ink">
+                Tinjau Usulan Sinkronisasi ({pendingDiffs.length} perubahan)
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingProposed(null);
+                    setPendingDiffs([]);
+                    setSelectedSyncKeys(new Set());
+                  }}
+                  className="rounded border border-line bg-paper px-2.5 py-1 text-[11px] font-semibold text-muted hover:text-ink"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={selectedSyncKeys.size === 0}
+                  onClick={() => {
+                    const merged = applyApprovedBlueprintSync(
+                      liveBlueprint,
+                      pendingProposed,
+                      Array.from(selectedSyncKeys),
+                      method
+                    );
+                    applyBlueprintToForm(merged);
+                    setPendingProposed(null);
+                    setPendingDiffs([]);
+                    setSelectedSyncKeys(new Set());
+                    setSyncMessage("Perubahan disetujui. Klik Simpan Blueprint untuk menyimpan ke proyek.");
+                  }}
+                  className="rounded bg-ink px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-accent disabled:opacity-50"
+                >
+                  Setujui Perubahan ({selectedSyncKeys.size})
+                </button>
+              </div>
+            </div>
+            <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
+              {pendingDiffs.map((diff) => {
+                const checked = selectedSyncKeys.has(diff.key);
+                return (
+                  <label
+                    key={diff.key}
+                    className="flex cursor-pointer items-start gap-2 rounded border border-line bg-paper p-2 text-xs"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => {
+                        setSelectedSyncKeys((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(diff.key)) next.delete(diff.key);
+                          else next.add(diff.key);
+                          return next;
+                        });
+                      }}
+                      className="mt-0.5 accent-accent"
+                    />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="font-semibold text-ink">{diff.label}</p>
+                      <p className="line-clamp-2 text-[11px] text-muted">
+                        <span className="font-semibold">Sebelum:</span> {diff.before}
+                      </p>
+                      <p className="line-clamp-3 text-[11px] text-emerald-700 dark:text-emerald-300">
+                        <span className="font-semibold">Usulan AI:</span> {diff.after}
+                      </p>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">

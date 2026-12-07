@@ -573,6 +573,43 @@ function EditorContent() {
     }
   };
 
+  const handleSyncBlueprintFromChapter = async (): Promise<Record<string, unknown> | null> => {
+    if (!project || !activeChapter) return null;
+    setAiError("");
+    try {
+      const localContents: Record<string, string> = {};
+      await Promise.all(
+        activeChapter.subchapters.map(async (sub) => {
+          localContents[sub.id] =
+            sub.id === activeChapterId ? readEditorText() : await loadChapterContent(projectId, sub.id);
+        })
+      );
+      const chapterText = mergeChapterContent(activeChapter, activeChapterId, readEditorText(), localContents);
+
+      const res = await authFetch("/api/ai/blueprint", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "sync",
+          method: project.method,
+          chapterNumber: activeChapter.chapter_number,
+          chapterTitle: activeChapter.title,
+          chapterText,
+          currentBlueprint: project.research_blueprint,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.proposed) {
+        setAiError(data.error || "Gagal mengekstrak usulan sinkronisasi Blueprint.");
+        return null;
+      }
+      return data.proposed as Record<string, unknown>;
+    } catch (err) {
+      setAiError((err as Error).message || "Gagal mengekstrak usulan sinkronisasi Blueprint.");
+      return null;
+    }
+  };
+
   const blueprintStatus = evaluateBlueprintStatus(
     project?.research_blueprint,
     project?.method
@@ -1570,6 +1607,9 @@ function EditorContent() {
         initialBlueprint={project?.research_blueprint}
         saving={blueprintSaving}
         onSave={handleSaveBlueprint}
+        onGenerateDraft={handleGenerateBlueprintDraft}
+        onSyncFromChapter={handleSyncBlueprintFromChapter}
+        activeChapterLabel={activeChapter ? `BAB ${toRomanNumeral(activeChapter.chapter_number)}` : "Bab Ini"}
       />
     </div>
   );
