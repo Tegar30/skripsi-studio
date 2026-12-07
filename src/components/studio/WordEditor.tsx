@@ -277,13 +277,24 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(function
     [editor]
   );
 
+  const [eqOpen, setEqOpen] = useState(false);
+  const [eqInput, setEqInput] = useState("");
+
   const insertEquation = () => {
     if (!editor || locked) return;
-    const expr = window.prompt("Masukkan rumus matematika (LaTeX/Unicode, contoh: y = ax + b atau \\frac{a}{b}):");
-    if (!expr || !expr.trim()) return;
-    const clean = expr.trim();
+    setEqInput("");
+    setEqOpen(true);
+  };
+
+  const confirmEquation = () => {
+    if (!editor || locked || !eqInput.trim()) {
+      setEqOpen(false);
+      return;
+    }
+    const clean = eqInput.trim();
     const isBlock = clean.length > 25 || clean.includes("\\frac") || clean.includes("\\sum");
     editor.chain().focus().insertContent(isBlock ? `<p>$$${clean}$$</p>` : `$${clean}$`).run();
+    setEqOpen(false);
   };
 
   const inTable = editor?.isActive("table") ?? false;
@@ -341,8 +352,8 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(function
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      {/* Word-style Ribbon Toolbar */}
-      <div className="flex min-h-11 shrink-0 items-center gap-1 overflow-x-auto border-b border-line bg-paper px-3 py-1.5">
+      {/* Word-style Ribbon Toolbar (wraps cleanly into 2 neat rows on laptop screens) */}
+      <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-line bg-paper px-3 py-1.5">
         <button
           type="button"
           disabled={locked || !editor?.can().undo()}
@@ -766,6 +777,50 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(function
                 ))}
           </div>
         </>
+      ) : null}
+
+      {eqOpen ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4">
+          <div className="w-full max-w-md rounded-xl border border-line bg-paper p-5 shadow-pop">
+            <h3 className="text-sm font-semibold text-ink">Sisipkan Rumus Matematika</h3>
+            <p className="mt-1 text-xs text-muted">
+              Tulis rumus LaTeX/Unicode (otomatis menjadi Word Equation saat ekspor .docx).
+            </p>
+            <input
+              type="text"
+              autoFocus
+              value={eqInput}
+              onChange={(e) => setEqInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") { e.preventDefault(); confirmEquation(); }
+                if (e.key === "Escape") setEqOpen(false);
+              }}
+              placeholder="Contoh: Y = a + bX atau \frac{n}{N}"
+              className="mt-3 min-h-10 w-full rounded-md border border-line bg-canvas px-3 font-mono text-sm text-ink focus:border-accent focus:outline-none"
+            />
+            {eqInput.trim() ? (
+              <div className="mt-3 rounded-md border border-line bg-canvas px-3 py-2 text-center font-serif text-base italic text-ink">
+                {eqInput.trim()}
+              </div>
+            ) : null}
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEqOpen(false)}
+                className="rounded-md border border-line px-3 py-1.5 text-xs font-medium text-muted hover:text-ink"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={confirmEquation}
+                className="rounded-md bg-ink px-4 py-1.5 text-xs font-semibold text-white hover:bg-accent"
+              >
+                Sisipkan
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
 
       {/* Editor Canvas — continuous scroll with visual paper-sheet page breaks */}

@@ -137,7 +137,7 @@ export async function searchCrossref(
     const data = await response.json();
     const items: Record<string, unknown>[] = data.message?.items || [];
 
-    return items.map((item) => {
+    let results = items.map((item) => {
       const titleArr = item.title as string[] | undefined;
       const authors = (item.author as Array<{ given?: string; family?: string }>)?.map((a) =>
         [a.given, a.family].filter(Boolean).join(" ")
@@ -159,6 +159,10 @@ export async function searchCrossref(
         verified: true as const,
       };
     });
+
+    if (options.sourceType === "Jurnal") results = results.filter((r) => r.sourceType === "journal");
+    if (options.sourceType === "Buku") results = results.filter((r) => r.sourceType === "book");
+    return results.slice(0, limit);
   } catch (error) {
     console.error("Crossref search error:", error);
     return [];

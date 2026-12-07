@@ -181,12 +181,12 @@ function EditorContent() {
   const [showRefFilterEdit, setShowRefFilterEdit] = useState(false);
   const [formatOpen, setFormatOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"subchapter" | "full">("subchapter");
-  const [fullDocSections, setFullDocSections] = useState<Array<{ chapterNumber: number; chapterTitle: string; subId: string; subTitle: string; html: string }>>([]);
+  const [fullDocSections, setFullDocSections] = useState<Array<{ chapterNumber: number; chapterTitle: string; subId: string; subTitle: string; html: string; isLocked: boolean }>>([]);
 
   const openFullScrollView = async () => {
     const liveText = readEditorText();
     await saveChapterContent(projectId, activeChapterId, liveText);
-    const items: Array<{ chapterNumber: number; chapterTitle: string; subId: string; subTitle: string; html: string }> = [];
+    const items: Array<{ chapterNumber: number; chapterTitle: string; subId: string; subTitle: string; html: string; isLocked: boolean }> = [];
     const sorted = [...chapters].sort((a, b) => a.chapter_number - b.chapter_number);
     for (const ch of sorted) {
       for (const sub of ch.subchapters) {
@@ -199,6 +199,7 @@ function EditorContent() {
           subId: sub.id,
           subTitle: sub.title,
           html: text ? academicTextToHtml(text) : "<p class=\"text-muted italic\">(Belum ada isi)</p>",
+          isLocked: Boolean(ch.is_locked) || Boolean(sub.locked),
         });
       }
     }
@@ -1041,19 +1042,25 @@ function EditorContent() {
                         <h3 className="text-sm font-bold text-ink sm:text-base">
                           {sec.subId} {sec.subTitle}
                         </h3>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setViewMode("subchapter");
-                            void handleChapterClick(sec.subId);
-                          }}
-                          className="rounded border border-line bg-canvas px-2 py-0.5 text-[11px] font-medium text-accent hover:bg-accent-soft"
-                        >
-                          Edit bagian ini
-                        </button>
+                        {sec.isLocked ? (
+                          <span className="inline-flex items-center gap-1 rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                            <Lock className="h-3 w-3" /> Terkunci
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setViewMode("subchapter");
+                              void handleChapterClick(sec.subId);
+                            }}
+                            className="rounded border border-line bg-canvas px-2 py-0.5 text-[11px] font-medium text-accent hover:bg-accent-soft"
+                          >
+                            Edit bagian ini
+                          </button>
+                        )}
                       </div>
                       <div
-                        className="font-serif text-[17px] leading-[1.85] text-ink [&_p]:my-2 [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:bg-accent-soft [&_th]:px-2 [&_th]:py-1 [&_th]:text-left"
+                        className="font-serif text-[17px] leading-[1.85] text-ink [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-2 [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_td]:h-8 [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:h-8 [&_th]:border [&_th]:border-line [&_th]:bg-accent-soft [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_ul]:list-disc [&_ul]:pl-6"
                         dangerouslySetInnerHTML={{ __html: sec.html }}
                       />
                     </section>
@@ -1061,7 +1068,8 @@ function EditorContent() {
                 })}
               </div>
             </div>
-          ) : (
+          ) : null}
+          <div className={viewMode === "full" ? "hidden" : "flex min-h-0 flex-1 flex-col overflow-hidden"}>
           <WordEditor
             ref={wordEditorRef}
             locked={sectionLocked}
@@ -1090,7 +1098,7 @@ function EditorContent() {
               </>
             }
           />
-          )}
+          </div>
         </main>
 
         {/* Right sidebar - AI */}
@@ -1165,7 +1173,17 @@ function EditorContent() {
                 </button>
               ) : null}
               {aiError ? (
-                <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-2.5 py-2 text-xs leading-5 text-red-800">{aiError}</p>
+                <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-2.5 py-2 text-xs leading-5 text-red-800">
+                  <p>{aiError}</p>
+                  {/api key|pengaturan/i.test(aiError) ? (
+                    <Link
+                      href="/dashboard/pengaturan"
+                      className="mt-1.5 inline-block font-semibold text-red-900 underline underline-offset-2 hover:text-ink"
+                    >
+                      Buka Pengaturan API Key →
+                    </Link>
+                  ) : null}
+                </div>
               ) : null}
               {aiNotice ? (
                 <p role="status" className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs leading-5 text-amber-800">{aiNotice}</p>
@@ -1316,16 +1334,34 @@ function EditorContent() {
                         <p className="text-xs text-muted">
                           {[ref.metadata?.authors?.[0], ref.metadata?.year, ref.metadata?.sourceType].filter(Boolean).join(" · ") || "Metadata minim"}
                         </p>
-                        {link ? (
-                          <a
-                            href={link}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="mt-0.5 inline-block truncate text-xs font-medium text-accent hover:underline"
+                        <div className="mt-1 flex items-center gap-3">
+                          {link ? (
+                            <a
+                              href={link}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-block truncate text-xs font-medium text-accent hover:underline"
+                            >
+                              {ref.metadata?.doi ? "DOI" : "Sumber"}
+                            </a>
+                          ) : null}
+                          <button
+                            type="button"
+                            disabled={sectionLocked || viewMode === "full"}
+                            onClick={() => {
+                              const first = ref.metadata?.authors?.[0]?.trim() || ref.metadata?.title?.split(/\s+/).slice(0, 2).join(" ") || "Anonim";
+                              const last = first.includes(",") ? first.split(",")[0].trim() : (first.split(/\s+/).pop() || first);
+                              const authorPart = (ref.metadata?.authors?.length ?? 0) >= 3 ? `${last} et al.` : last;
+                              const cite = `(${authorPart}, ${ref.metadata?.year ?? "n.d."})`;
+                              wordEditorRef.current?.replaceSelection(` ${cite}`);
+                              markDirty();
+                            }}
+                            className="text-xs font-medium text-ink underline decoration-line underline-offset-2 hover:text-accent disabled:opacity-40"
+                            title="Sisipkan sitasi manual di posisi kursor"
                           >
-                            {ref.metadata?.doi ? "DOI" : "Sumber"}
-                          </a>
-                        ) : null}
+                            Sisipkan Sitasi
+                          </button>
+                        </div>
                       </div>
                       <button
                         type="button"
