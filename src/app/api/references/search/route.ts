@@ -7,6 +7,10 @@ import {
   jsonError,
 } from "@/lib/server-validation";
 import { searchAcademicSources } from "@/lib/academic/source-search";
+import {
+  buildDeduplicationSets,
+  filterDuplicates,
+} from "@/lib/reference-dedup";
 
 export const POST = withAuth(async (request, { supabase }) => {
   try {
@@ -37,35 +41,9 @@ export const POST = withAuth(async (request, { supabase }) => {
       id: string;
       metadata?: Record<string, unknown> | null;
     }>;
-    const seenDoi = new Set<string>();
-    const seenTitle = new Set<string>();
-    for (const row of existingRows) {
-      const meta = row.metadata ?? {};
-      const doi = String(meta.doi ?? "")
-        .toLowerCase()
-        .trim();
-      const title = String(meta.title ?? "")
-        .toLowerCase()
-        .replace(/[^a-z0-9]/g, "")
-        .slice(0, 200);
-      if (doi) seenDoi.add(doi);
-      if (title) seenTitle.add(title);
-    }
-
-    const toInsert = found
-      .filter((item) => {
-        const doi = (item.doi ?? "").toLowerCase().trim();
-        const title = item.title
-          .toLowerCase()
-          .replace(/[^a-z0-9]/g, "")
-          .slice(0, 200);
-        if (doi && seenDoi.has(doi)) return false;
-        if (!doi && title && seenTitle.has(title)) return false;
-        if (doi) seenDoi.add(doi);
-        if (title) seenTitle.add(title);
-        return true;
-      })
-      .map((item) => ({
+    const { seenDoi, seenTitle } = buildDeduplicationSets(existingRows);
+    const toInsert = filterDuplicates(found, seenDoi, seenTitle).map(
+      (item) => ({
         project_id: projectId,
         file_url:
           item.url ||
@@ -88,7 +66,8 @@ export const POST = withAuth(async (request, { supabase }) => {
                 : "web",
         },
         is_verified: true,
-      }));
+      })
+    );
 
     if (toInsert.length > 0) {
       const { error } = await supabase
