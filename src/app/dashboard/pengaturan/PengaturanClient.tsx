@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { useRouter } from "next/navigation";
 import {
@@ -107,18 +107,23 @@ export default function SettingsPage() {
     providerId: string,
     checked: boolean
   ) => {
+    const prevId = browsingProviderId;
+    const prevLayout = layoutPrefs;
     const nextId = checked ? providerId : null;
     const nextLayout = { ...layoutPrefs, browsing_provider_id: nextId };
     setBrowsingProviderId(nextId);
     setLayoutPrefs(nextLayout);
     try {
-      await authFetch("/api/account/settings", {
+      const res = await authFetch("/api/account/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ layout_preferences: nextLayout }),
       });
+      if (!res.ok) throw new Error("Gagal menyimpan");
     } catch {
-      // Abaikan error jaringan sementara
+      setBrowsingProviderId(prevId);
+      setLayoutPrefs(prevLayout);
+      flash("error", "Gagal menyimpan pilihan API browsing.");
     }
   };
 
@@ -181,9 +186,17 @@ export default function SettingsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+    };
+  }, []);
+
   const flash = (type: "success" | "error", msg: string) => {
     setNotice({ type, msg });
-    setTimeout(() => setNotice(null), 5000);
+    if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+    flashTimerRef.current = setTimeout(() => setNotice(null), 5000);
   };
 
   const saveProfile = async () => {
@@ -465,8 +478,8 @@ export default function SettingsPage() {
           aria-live="polite"
           className={`mb-5 flex items-center gap-2 rounded-md border px-4 py-3 text-sm ${
             notice.type === "success"
-              ? "border-green-200 bg-green-50 text-green-800"
-              : "border-red-200 bg-red-50 text-red-800"
+              ? "border-green-200 bg-green-50 text-green-800 dark:border-green-800/60 dark:bg-green-950/40 dark:text-green-300"
+              : "border-red-200 bg-red-50 text-red-800 dark:border-red-800/60 dark:bg-red-950/40 dark:text-red-300"
           }`}
         >
           {notice.type === "success" ? (

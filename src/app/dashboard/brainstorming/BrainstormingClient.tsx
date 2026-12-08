@@ -395,7 +395,7 @@ export default function BrainstormingPage() {
           {error ? (
             <p
               role="alert"
-              className="mt-5 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-800"
+              className="mt-5 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-800 dark:border-red-800/60 dark:bg-red-950/40 dark:text-red-300"
             >
               {error}
             </p>

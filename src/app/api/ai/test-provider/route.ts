@@ -130,43 +130,51 @@ export const POST = withAuth(async (request, { supabase, user }) => {
     }
 
     const url = `${safeBase}/chat/completions`;
-    const response = await fetch(url, {
-      method: "POST",
-      redirect: "error",
-      signal: AbortSignal.timeout(15_000),
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
+    const results = await Promise.all(
+      modelsToTest.map(async (m) => {
+        try {
+          const response = await fetch(url, {
+            method: "POST",
+            redirect: "error",
+            signal: AbortSignal.timeout(15_000),
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${apiKey}`,
+            },
+            body: JSON.stringify({
+              model: m,
+              messages: [{ role: "user", content: testPrompt }],
+              temperature: 0,
+              max_tokens: 32,
+            }),
+          });
+          if (!response.ok) {
+            return { model: m, ok: false, error: `HTTP ${response.status}` };
+          }
+          return { model: m, ok: true };
+        } catch (err) {
+          return {
+            model: m,
+            ok: false,
+            error: ((err as Error).message || "Gagal").slice(0, 120),
+          };
+        }
+      })
+    );
+    const firstOk = results.find((r) => r.ok);
+    return NextResponse.json(
+      {
+        ok: Boolean(firstOk),
+        model: firstOk?.model || results[0].model,
+        usedModel: firstOk?.model,
+        provider: type,
+        results,
+        error: firstOk
+          ? undefined
+          : `Gagal terhubung ke penyedia AI (${results[0]?.error || "error"}). Periksa Base URL, kunci API, dan nama model.`,
       },
-      body: JSON.stringify({
-        model,
-        messages: [{ role: "user", content: testPrompt }],
-        temperature: 0,
-        max_tokens: 32,
-      }),
-    });
-
-    if (!response.ok) {
-      return NextResponse.json(
-        {
-          error: `Gagal terhubung ke penyedia AI (HTTP ${response.status}). Periksa Base URL, kunci API, dan nama model.`,
-        },
-        { status: 502 }
-      );
-    }
-
-    const json = (await response.json()) as {
-      choices?: { message?: { content?: string } }[];
-    };
-    const text = json.choices?.[0]?.message?.content || "";
-
-    return NextResponse.json({
-      ok: true,
-      model,
-      usedModel: model,
-      provider: type,
-      response: text.slice(0, 200),
-    });
+      { status: firstOk ? 200 : 502 }
+    );
   } catch (error) {
     console.error("Test provider error:", error);
     return NextResponse.json(

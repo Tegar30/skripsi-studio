@@ -49,7 +49,6 @@ import {
   collectDescendantSubchapters,
   sortSubchaptersHierarchically,
 } from "@/lib/project-store";
-import { exportProjectToDocx } from "@/lib/exportDocx";
 import { authFetch } from "@/lib/supabase";
 import {
   useReferences,
@@ -695,6 +694,7 @@ function EditorContent() {
           r.metadata?.url ||
           (r.file_url?.startsWith("http") ? r.file_url : undefined),
       }));
+      const { exportProjectToDocx } = await import("@/lib/exportDocx");
       await exportProjectToDocx(
         {
           ...project,

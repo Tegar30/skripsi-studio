@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -277,9 +277,17 @@ function NewProjectForm() {
   const [loadingProject, setLoadingProject] = useState(false);
   const close = () => setModal(null);
 
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+    };
+  }, []);
+
   const flash = (msg: string) => {
     setNotice(msg);
-    setTimeout(() => setNotice(""), 4000);
+    if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+    flashTimerRef.current = setTimeout(() => setNotice(""), 4000);
   };
 
   const applyStageToChapters = (
