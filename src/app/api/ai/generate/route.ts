@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { runAiGeneration, getMethodProfile } from "@/lib/ai-client";
+import { runParagraphAiGeneration, getMethodProfile } from "@/lib/ai-client";
 import { withAuth } from "@/lib/route-auth";
 import { cleanText, isUuid } from "@/lib/server-validation";
 import { parseRefSettings } from "@/lib/preferences";
@@ -415,7 +415,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
       const contractBlock = blueprintContract ? `\n\n${blueprintContract}` : "";
 
       if (action === "revise_selection") {
-        const result = await runAiGeneration({
+        const result = await runParagraphAiGeneration({
           supabase,
           userId: user.id,
           systemInstruction: buildParagraphSystemInstruction(
@@ -442,7 +442,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
 
       const numbered = numberParagraphs(currentContent);
       const firstCount = countParagraphs(currentContent);
-      const result = await runAiGeneration({
+      const result = await runParagraphAiGeneration({
         supabase,
         userId: user.id,
         systemInstruction: buildParagraphSystemInstruction(
@@ -547,7 +547,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
             subchapterTitle
           ));
 
-      const result = await runAiGeneration({
+      const result = await runParagraphAiGeneration({
         supabase,
         userId: user.id,
         systemInstruction: buildParagraphSystemInstruction(
@@ -637,7 +637,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
       rules: chapterRules,
     });
 
-    const result = await runAiGeneration({
+    const result = await runParagraphAiGeneration({
       supabase,
       userId: user.id,
       systemInstruction: buildParagraphSystemInstruction(

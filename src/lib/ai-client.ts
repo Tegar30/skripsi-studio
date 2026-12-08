@@ -1,6 +1,11 @@
 import { GoogleGenAI } from "@google/genai";
 import { type SupabaseClient } from "@supabase/supabase-js";
-import { METHOD_PROFILES, normalizeMethodId, getMethodProfile, type MethodId } from "./academic/methods";
+import {
+  METHOD_PROFILES,
+  normalizeMethodId,
+  getMethodProfile,
+  type MethodId,
+} from "./academic/methods";
 import { ProviderModel, ProviderType, parseProviderModels } from "./account";
 import { decryptApiKey } from "./crypto-key";
 import { assertSafeExternalUrlWithDns } from "./server-ssrf";
@@ -13,7 +18,10 @@ export const DEFAULT_GEMINI_MODELS = [
 
 export function normalizeGeminiModel(model: string): string {
   const trimmed = model.trim();
-  if (trimmed === "gemini-2.5-flash-lite" || trimmed === "models/gemini-2.5-flash-lite") {
+  if (
+    trimmed === "gemini-2.5-flash-lite" ||
+    trimmed === "models/gemini-2.5-flash-lite"
+  ) {
     return "gemini-3.5-flash-lite";
   }
   return trimmed;
@@ -48,7 +56,9 @@ export async function getUserProviders(
 ): Promise<ProviderCandidate[]> {
   const { data, error } = await supabase
     .from("user_api_providers")
-    .select("id, label, provider_type, base_url, api_key, models, is_active, priority")
+    .select(
+      "id, label, provider_type, base_url, api_key, models, is_active, priority"
+    )
     .eq("user_id", userId)
     .eq("is_active", true)
     .order("priority", { ascending: true });
@@ -94,7 +104,8 @@ async function executeGeminiCall(
   } catch (err) {
     if (!useGoogleSearch) throw err;
     const msg = err instanceof Error ? err.message : String(err);
-    const isToolUnsupported = /tool|grounding|google_?search|not supported|unsupported/i.test(msg);
+    const isToolUnsupported =
+      /tool|grounding|google_?search|not supported|unsupported/i.test(msg);
     if (!isToolUnsupported) {
       throw err;
     }
@@ -109,7 +120,15 @@ async function executeGeminiCall(
   }
 
   const groundingSources: GroundingSource[] = [];
-  const candidates = (response as unknown as { candidates?: Array<{ groundingMetadata?: { groundingChunks?: Array<{ web?: { uri?: string; title?: string } }> } }> }).candidates;
+  const candidates = (
+    response as unknown as {
+      candidates?: Array<{
+        groundingMetadata?: {
+          groundingChunks?: Array<{ web?: { uri?: string; title?: string } }>;
+        };
+      }>;
+    }
+  ).candidates;
   const chunks = candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
   for (const chunk of chunks) {
     const uri = chunk?.web?.uri;
@@ -129,7 +148,10 @@ async function executeOpenAiCompatibleCall(
   prompt: string,
   systemInstruction?: string
 ): Promise<string> {
-  const safeBase = (await assertSafeExternalUrlWithDns(baseUrl)).replace(/\/+$/, "");
+  const safeBase = (await assertSafeExternalUrlWithDns(baseUrl)).replace(
+    /\/+$/,
+    ""
+  );
   const url = `${safeBase}/chat/completions`;
   const messages = [];
 
@@ -159,12 +181,16 @@ async function executeOpenAiCompatibleCall(
 
   if (!response.ok) {
     const errorText = await response.text().catch(() => "");
-    const err = new Error(`HTTP ${response.status}: ${errorText || response.statusText}`);
+    const err = new Error(
+      `HTTP ${response.status}: ${errorText || response.statusText}`
+    );
     (err as unknown as Record<string, unknown>).status = response.status;
     throw err;
   }
 
-  const json = (await response.json()) as { choices?: { message?: { content?: string } }[] };
+  const json = (await response.json()) as {
+    choices?: { message?: { content?: string } }[];
+  };
   return json.choices?.[0]?.message?.content || "";
 }
 
@@ -175,7 +201,8 @@ export async function runAiGeneration(options: {
   systemInstruction?: string;
   useGoogleSearch?: boolean;
 }): Promise<AiRunResult> {
-  const { supabase, userId, prompt, systemInstruction, useGoogleSearch } = options;
+  const { supabase, userId, prompt, systemInstruction, useGoogleSearch } =
+    options;
   const userProviders = await getUserProviders(supabase, userId);
 
   const candidates: Array<{
@@ -227,7 +254,9 @@ export async function runAiGeneration(options: {
   // Cadangan opsional dari environment server jika pengguna belum mengisi kunci manual
   const envKey = process.env.GEMINI_API_KEY?.trim();
   if (candidates.length === 0 && envKey) {
-    const envModel = process.env.GEMINI_MODEL ? normalizeGeminiModel(process.env.GEMINI_MODEL) : undefined;
+    const envModel = process.env.GEMINI_MODEL
+      ? normalizeGeminiModel(process.env.GEMINI_MODEL)
+      : undefined;
     const modelsToTry = envModel
       ? [envModel, ...DEFAULT_GEMINI_MODELS.filter((m) => m !== envModel)]
       : DEFAULT_GEMINI_MODELS;
@@ -244,7 +273,9 @@ export async function runAiGeneration(options: {
   }
 
   if (candidates.length === 0) {
-    const err = new Error("Gemini API Key belum diisi. Silakan masukkan API key kamu di menu Pengaturan.");
+    const err = new Error(
+      "Gemini API Key belum diisi. Silakan masukkan API key kamu di menu Pengaturan."
+    );
     (err as Error & { status?: number }).status = 400;
     throw err;
   }
@@ -256,12 +287,20 @@ export async function runAiGeneration(options: {
       let text = "";
       let groundingSources: GroundingSource[] = [];
       if (candidate.type === "gemini") {
-        const res = await executeGeminiCall(candidate.apiKey, candidate.model, prompt, systemInstruction, useGoogleSearch);
+        const res = await executeGeminiCall(
+          candidate.apiKey,
+          candidate.model,
+          prompt,
+          systemInstruction,
+          useGoogleSearch
+        );
         text = res.text;
         groundingSources = res.groundingSources;
       } else {
         if (!candidate.baseUrl) {
-          throw new Error(`base_url tidak ditemukan untuk penyedia ${candidate.label}`);
+          throw new Error(
+            `base_url tidak ditemukan untuk penyedia ${candidate.label}`
+          );
         }
         text = await executeOpenAiCompatibleCall(
           candidate.baseUrl,
@@ -290,7 +329,19 @@ export async function runAiGeneration(options: {
     }
   }
 
-  throw new Error(`Semua penyedia API AI gagal merespons. Detail: ${attemptErrors.join(" | ")}`);
+  throw new Error(
+    `Semua penyedia API AI gagal merespons. Detail: ${attemptErrors.join(" | ")}`
+  );
 }
 
 export { METHOD_PROFILES, normalizeMethodId, getMethodProfile, type MethodId };
+
+import type { ParagraphSystemInstruction } from "./writing-rules";
+
+export function runParagraphAiGeneration(
+  params: Omit<Parameters<typeof runAiGeneration>[0], "systemInstruction"> & {
+    systemInstruction: ParagraphSystemInstruction;
+  }
+) {
+  return runAiGeneration(params);
+}

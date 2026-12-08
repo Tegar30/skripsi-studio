@@ -1,10 +1,10 @@
 /**
  * Modul aturan penulisan paragraf akademik.
- * 
+ *
  * Aturan ini diterapkan HANYA pada alur penulisan paragraf isi bab dan revisi paragraf
- * di src/app/api/ai/generate/route.ts. BUKA untuk endpoint brainstorming,
+ * di src/app/api/ai/generate/route.ts. BUKAN untuk endpoint brainstorming,
  * saran sub-sub-bab, maupun output JSON.
- * 
+ *
  * Semua aturan bertujuan membuat output AI lebih bersih, aktif, dan konsisten
  * dengan gaya penulisan akademik Indonesia.
  */
@@ -12,7 +12,7 @@
 /**
  * BLADER_PARAGRAPH_RULES - Aturan penulisan paragraf akademik bahasa Indonesia
  * hasil adaptasi dari standar Blader/humanizer.
- * 
+ *
  * - Gunakan kalimat aktif dengan subjek jelas (peneliti, responden, data, regulasi)
  * - Variasikan panjang kalimat: pendek (8-14 kata) dan sedang (15-22 kata)
  * - Tulis paragraf utuh, tanpa daftar poin, penomoran, atau cetak tebal di dalam paragraf
@@ -47,35 +47,39 @@ PENGECUALIAN DAFTAR BERTINGKAT: Jika dan hanya jika sub-bab bersifat deskriptif,
 
 /**
  * buildParagraphSystemInstruction - Menggabungkan base instruction dengan aturan paragraf
- * 
+ *
  * @param baseInstruction - Instruksi sistem dasar dari preferensi user
  * @param isParagraphMode - Jika true, gabungkan dengan BLADER_PARAGRAPH_RULES
  * @param options.allowStructuredLists - Buka pengecualian daftar bertingkat untuk sub-bab deskriptif
  * @returns Instruksi sistem yang sudah dibatasi aturan paragraf jika isParagraphMode=true,
  *          atau baseInstruction trimmed jika false
  */
+export type ParagraphSystemInstruction = string & {
+  readonly __brand: "ParagraphSystemInstruction";
+};
+
 export function buildParagraphSystemInstruction(
   baseInstruction: string,
   isParagraphMode: boolean,
   options: { allowStructuredLists?: boolean } = {}
-): string {
+): ParagraphSystemInstruction {
   if (!isParagraphMode) {
-    return baseInstruction.trim();
+    return baseInstruction.trim() as ParagraphSystemInstruction;
   }
   const parts = [baseInstruction.trim(), BLADER_PARAGRAPH_RULES];
   if (options.allowStructuredLists) {
     parts.push(STRUCTURED_LIST_EXCEPTION);
   }
-  return parts.filter(Boolean).join("\n\n");
+  return parts.filter(Boolean).join("\n\n") as ParagraphSystemInstruction;
 }
 
 /**
  * sanitizeParagraphOutput - Membersihkan output paragraf AI
- * 
+ *
  * - Membersihkan sisa tanda pisah panjang (em dash) dan en dash menjadi ", "
  * - Menghapus pembuka basa-basi AI di awal teks jika muncul
  * - Melakukan .trim() pada hasil akhir
- * 
+ *
  * @param text - Output teks dari AI generation
  * @returns Teks yang sudah dibersihkan
  */
@@ -84,6 +88,9 @@ export function sanitizeParagraphOutput(text: string): string {
   let result = text.replace(/(\d)\s*\u2013\s*(\d)/g, "$1-$2");
   result = result.replace(/\s*[\u2014\u2013]\s*/g, ", ");
   // Hapus pembuka basa-basi AI umum di awal paragraf
-  result = result.replace(/^(Berikut adalah|Ini adalah|Ini paragraf|Paragraf ini|Sebagai bahasa|Berikut perihal|Tulisan ini|Dengan ini):\s*/i, "");
+  result = result.replace(
+    /^(Berikut adalah|Ini adalah|Ini paragraf|Paragraf ini|Sebagai bahasa|Berikut perihal|Tulisan ini|Dengan ini):\s*/i,
+    ""
+  );
   return result.trim();
 }
