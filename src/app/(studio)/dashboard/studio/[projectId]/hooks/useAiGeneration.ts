@@ -80,7 +80,7 @@ export function useAiGeneration({
   const baseAiPayload = () => ({
     projectId,
     chapterTitle: activeChapter
-      ? `BAB ${toRomanNumeral(activeChapter.chapter_number)}`
+      ? `BAB ${toRomanNumeral(activeChapter.chapter_number)}: ${normalizeChapterTitle(activeChapter.title)}`
       : "BAB I",
     chapterNumber: activeChapter?.chapter_number ?? 1,
     subchapterTitle: activeSubchapter?.title || "Latar Belakang",
@@ -144,9 +144,14 @@ export function useAiGeneration({
         }
       }
 
+      let prevText = introText || "";
       for (let i = 0; i < descendants.length; i++) {
         const child = descendants[i];
-        if (child.locked) continue;
+        if (child.locked) {
+          const existing = await loadChapterContent(projectId, child.id);
+          if (existing) prevText = existing;
+          continue;
+        }
         setBatchProgress(
           `Menulis ${child.id} ${child.title} (${i + 1}/${descendants.length})…`
         );
@@ -154,9 +159,11 @@ export function useAiGeneration({
           ...baseAiPayload(),
           subchapterTitle: child.title,
           subchapterId: child.id,
+          previousSubchapterText: prevText,
           action: "auto_write",
         });
         if (!childText) continue;
+        prevText = childText;
         if (loadedChapterRef.current === child.id && wordEditorRef.current) {
           captureSnapshot();
           wordEditorRef.current.appendHtml(academicTextToHtml(childText));
@@ -235,30 +242,47 @@ export function useAiGeneration({
         }
       }
 
-      const queue = (targetChapter.subchapters ?? []).filter(
-        (s) => !s.locked && s.enabled !== false
+      const enabledSubs = (targetChapter.subchapters ?? []).filter(
+        (s) => s.enabled !== false
       );
-      if (queue.length === 0) {
+      if (enabledSubs.every((s) => s.locked)) {
         setAiNotice("Semua sub-bab pada bab ini terkunci atau belum tersedia.");
         return;
       }
 
       let prevText = "";
-      for (let i = 0; i < queue.length; i += 1) {
-        const sub = queue[i];
+      let writtenCount = 0;
+      const totalWritable = enabledSubs.filter((s) => !s.locked).length;
+      for (let i = 0; i < enabledSubs.length; i += 1) {
+        const sub = enabledSubs[i];
+        if (sub.locked) {
+          const existing = await loadChapterContent(projectId, sub.id);
+          if (existing) prevText = existing;
+          continue;
+        }
+        writtenCount += 1;
         setBatchProgress(
-          `Menulis ${sub.id} ${sub.title} (${i + 1}/${queue.length})…`
+          `Menulis ${sub.id} ${sub.title} (${writtenCount}/${totalWritable})…`
         );
+        const childSubs = collectDescendantSubchapters(
+          targetChapter.subchapters ?? [],
+          sub.id
+        );
+        const introPrompt =
+          childSubs.length > 0
+            ? `Sub-bab ini memiliki anak sub-bab berikut: ${childSubs.map((d) => `${d.id} ${d.title}`).join(", ")}. Tulis HANYA 1 paragraf pengantar singkat (2–4 kalimat) sebagai deskripsi pembuka sebelum masuk ke anak sub-bab tersebut. Jangan membahas detail isi anak sub-babnya.`
+            : undefined;
         const res = await authFetch("/api/ai/generate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             projectId,
-            chapterTitle: `BAB ${toRomanNumeral(targetChapter.chapter_number)}`,
+            chapterTitle: `BAB ${toRomanNumeral(targetChapter.chapter_number)}: ${normalizeChapterTitle(targetChapter.title)}`,
             chapterNumber: targetChapter.chapter_number,
             subchapterTitle: sub.title,
             subchapterId: sub.id,
             previousSubchapterText: prevText,
+            ...(introPrompt ? { prompt: introPrompt } : {}),
             action: "auto_write",
           }),
         });
@@ -276,19 +300,9 @@ export function useAiGeneration({
         }
       }
 
-      setBatchProgress("Memperbarui ringkasan konteks bab…");
-      await authFetch("/api/chapter-context", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          projectId,
-          chapterNumber: targetChapter.chapter_number,
-          blueprint: project?.research_blueprint,
-        }),
-      });
       await refreshReferences();
       setAiNotice(
-        `Bab ${toRomanNumeral(targetChapter.chapter_number)} selesai ditulis (${queue.length} sub-bab).`
+        `Bab ${toRomanNumeral(targetChapter.chapter_number)} selesai ditulis (${totalWritable} sub-bab).`
       );
     } catch (error) {
       setAiError((error as Error).message);

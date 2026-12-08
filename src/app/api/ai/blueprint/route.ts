@@ -72,6 +72,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
           ? `Ringkasan isi bab yang sudah ditulis:\n${existingChaptersText}`
           : "",
         `\nKembalikan objek JSON dengan key berikut (bahasa Indonesia baku, ringkas, presisi):`,
+        `Pastikan jumlah dan urutan tujuanPenelitian selaras 1:1 dengan rumusanMasalah.`,
         `{"topik": "...", "latarBelakangSingkat": "...", "rumusanMasalah": ["..."], "tujuanPenelitian": ["..."], "objekLokasi": "...", "metodePenelitian": "${method || "Kualitatif"}", "sumberData": "...", "teknikAnalisis": "...", "kerangkaTeori": ["..."], ${methodFieldsHint}}`,
       ]
         .filter(Boolean)
@@ -100,7 +101,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
       body?.chapterTitle || `BAB ${chapterNumber}`,
       200
     );
-    const chapterText = cleanText(body?.chapterText || "", 8000);
+    const chapterText = cleanText(body?.chapterText || "", 20000);
     if (!chapterText) {
       return jsonError("Teks bab aktif masih kosong untuk disinkronkan.", 400);
     }

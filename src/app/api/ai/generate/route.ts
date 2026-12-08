@@ -522,7 +522,9 @@ export const POST = withAuth(async (request, { supabase, user }) => {
         chapterNumber,
         chapterTitle,
         subchapterTitle,
+        blueprintBlock: ai.blueprintBlock,
         prompt: [
+          promptText ? `Instruksi khusus:\n${promptText}` : "",
           recipeBlock,
           formatSectionBlueprint(blueprint),
           hierarchy ? `Hierarki bagian: ${hierarchy}` : "",

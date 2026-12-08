@@ -20,6 +20,7 @@ export interface BuildPromptInput {
   hasData: boolean;
   references: ReferenceContext[];
   rules: ResolvedRule[];
+  blueprintBlock?: string;
 }
 
 export interface PromptBundle {
@@ -44,6 +45,7 @@ export function buildPrompt(input: BuildPromptInput): PromptBundle {
     input.rules
       .map((rule) => `- [${rule.source}/${rule.severity}] ${rule.text}`)
       .join("\n"),
+    ...(input.blueprintBlock?.trim() ? [input.blueprintBlock.trim()] : []),
     "=== PROFIL METODE ===",
     `Metode: ${input.method.label}`,
     `Panduan: ${input.method.aiGuidance}`,

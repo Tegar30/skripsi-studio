@@ -20,21 +20,6 @@ export const POST = withAuth(async (request, { supabase, user }) => {
     }
 
     const currentChapterNumber = clampInt(body.chapterNumber, 1, 10) ?? 1;
-    const blueprint = body.blueprint;
-
-    if (blueprint && typeof blueprint === "object") {
-      const { error: bpErr } = await supabase
-        .from("projects")
-        .update({
-          research_blueprint: blueprint,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", projectId)
-        .eq("user_id", user.id);
-      if (bpErr && !/column .* does not exist/i.test(bpErr.message || "")) {
-        console.warn("Blueprint update warning:", bpErr.message);
-      }
-    }
 
     const project = await createSupabaseProjectRepository(supabase).get(
       projectId,

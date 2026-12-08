@@ -29,7 +29,7 @@ test("blueprint block carries the ADR-0001 source-of-truth header", () => {
     blueprintAction: "write",
   });
   assert.ok(ctx.blueprintBlock.includes("SUMBER KEBENARAN"));
-  assert.ok(ctx.blueprintBlock.includes("BAB IV"));
+  assert.ok(ctx.blueprintBlock.includes("ATURAN BAB HASIL & PEMBAHASAN"));
 });
 
 test("rules block merges resolved rules and chapter rules", () => {
