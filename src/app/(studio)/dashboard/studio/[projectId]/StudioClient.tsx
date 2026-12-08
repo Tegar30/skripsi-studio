@@ -49,7 +49,15 @@ import {
   collectDescendantSubchapters,
 } from "@/lib/project-store";
 import { exportProjectToDocx } from "@/lib/exportDocx";
-import { createClient, authFetch } from "@/lib/supabase";
+import { authFetch } from "@/lib/supabase";
+import {
+  useReferences,
+  readRefSettings,
+  type RefSettings,
+  type ReferenceSourceType,
+} from "./hooks/useReferences";
+import { useBlueprintSync } from "./hooks/useBlueprintSync";
+import { useAiGeneration } from "./hooks/useAiGeneration";
 import type { Project, Chapter } from "@/lib/types";
 import { ChapterTree } from "@/components/structure/ChapterTree";
 import {
@@ -59,14 +67,8 @@ import {
 } from "@/components/studio/WordEditor";
 import BlueprintDrawer from "@/components/studio/BlueprintDrawer";
 import PreExportAuditModal from "@/components/studio/PreExportAuditModal";
-import {
-  runPreExportAudit,
-  type PreExportAuditReport,
-} from "@/lib/pre-export-audit";
-import {
-  evaluateBlueprintStatus,
-  type ResearchBlueprint,
-} from "@/lib/research-blueprint";
+import type { PreExportAuditReport } from "@/lib/pre-export-audit";
+import { runPreExportAudit } from "@/lib/pre-export-audit";
 import {
   academicTextToHtml,
   htmlToAcademicText,
@@ -88,45 +90,6 @@ import { PaperMarginSection } from "@/components/settings/PaperMarginSection";
 import { PageNumberSection } from "@/components/settings/PageNumberSection";
 import { SpacingSection } from "@/components/settings/SpacingSection";
 import { HierarchyCitationSection } from "@/components/settings/HierarchyCitationSection";
-
-type ReferenceItem = {
-  id: string;
-  file_url: string;
-  metadata: {
-    title?: string;
-    authors?: string[];
-    year?: number;
-    sourceType?: string;
-    fileName?: string;
-    doi?: string;
-    url?: string;
-    journal?: string;
-  };
-  is_verified: boolean;
-  created_at: string;
-};
-
-type ReferenceSourceType = "journal" | "book" | "regulation" | "web";
-
-type RefSettings = {
-  minYear: number;
-  refOrigin: string;
-  refSource: string;
-  refSources: string[];
-  language: string;
-};
-
-function safeHttpUrl(raw?: string | null): string | null {
-  if (!raw) return null;
-  try {
-    const parsed = new URL(raw);
-    return parsed.protocol === "https:" || parsed.protocol === "http:"
-      ? parsed.toString()
-      : null;
-  } catch {
-    return null;
-  }
-}
 
 function parseCsvRows(text: string): string[][] {
   const rows: string[][] = [];
@@ -173,38 +136,16 @@ const REF_ORIGINS = [
 const REF_SOURCES = ["Umum", "Terindeks Sinta", "Terindeks Scopus"];
 const REF_LANGUAGES = ["Indonesia", "Inggris", "Indonesia + Inggris"];
 
-function readRefSettings(
-  raw: Record<string, unknown> | undefined,
-  sumberReferensi?: string[]
-): RefSettings {
-  const value = raw ?? {};
-  const year = Number(value.minYear);
-  const fromProject =
-    Array.isArray(sumberReferensi) && sumberReferensi.length > 0
-      ? sumberReferensi
+function safeHttpUrl(raw?: string | null): string | null {
+  if (!raw) return null;
+  try {
+    const u = new URL(raw);
+    return u.protocol === "http:" || u.protocol === "https:"
+      ? u.toString()
       : null;
-  const fromRaw =
-    Array.isArray(value.refSources) && value.refSources.length > 0
-      ? value.refSources.map(String)
-      : null;
-  const single =
-    typeof value.refSource === "string" && value.refSource
-      ? value.refSource
-      : "Umum";
-  const refSources = fromProject ?? fromRaw ?? [single];
-  return {
-    minYear: Number.isFinite(year) && year > 0 ? year : 2015,
-    refOrigin:
-      typeof value.refOrigin === "string" && value.refOrigin
-        ? value.refOrigin
-        : REF_ORIGINS[0],
-    refSource: refSources[0] || single,
-    refSources,
-    language:
-      typeof value.language === "string" && value.language
-        ? value.language
-        : REF_LANGUAGES[0],
-  };
+  } catch {
+    return null;
+  }
 }
 
 function escapeHtml(text: string): string {
@@ -253,33 +194,12 @@ function EditorContent() {
   const [rightOpen, setRightOpen] = useState(false);
   const [saved, setSaved] = useState(true);
   const [saveTime, setSaveTime] = useState("");
-  const [aiInstruction, setAiInstruction] = useState("");
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiError, setAiError] = useState("");
-  const [aiNotice, setAiNotice] = useState("");
-  const [batchProgress, setBatchProgress] = useState<string | null>(null);
-  const [selectedText, setSelectedText] = useState("");
-  const [aiSnapshot, setAiSnapshot] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
   const [auditReport, setAuditReport] = useState<PreExportAuditReport | null>(
     null
   );
-  const [references, setReferences] = useState<ReferenceItem[]>([]);
-  const [referenceBusy, setReferenceBusy] = useState(false);
-  const [referenceSearching, setReferenceSearching] = useState(false);
-  const [referenceError, setReferenceError] = useState("");
-  const [referenceType, setReferenceType] =
-    useState<ReferenceSourceType>("journal");
-  const [refSettings, setRefSettings] = useState<RefSettings>(
-    readRefSettings(undefined)
-  );
-  const [showRefFilterEdit, setShowRefFilterEdit] = useState(false);
   const [formatOpen, setFormatOpen] = useState(false);
-  const [blueprintOpen, setBlueprintOpen] = useState(false);
-  const [blueprintSaving, setBlueprintSaving] = useState(false);
-  const [pendingDraftBlueprint, setPendingDraftBlueprint] =
-    useState<ResearchBlueprint | null>(null);
   const [fullDocSections, setFullDocSections] = useState<FullScrollSection[]>(
     []
   );
@@ -434,21 +354,6 @@ function EditorContent() {
     syncHistoryFlags();
     markDirty();
     el.focus();
-  };
-
-  const refreshReferences = async () => {
-    try {
-      const res = await authFetch(
-        `/api/references?projectId=${encodeURIComponent(projectId)}`
-      );
-      const data = await res.json();
-      if (!res.ok) return [];
-      const list = (data.references || []) as ReferenceItem[];
-      setReferences(list);
-      return list;
-    } catch {
-      return [];
-    }
   };
 
   const setEditorContent = (text: string) => {
@@ -667,156 +572,90 @@ function EditorContent() {
     }
   };
 
-  const handleSaveBlueprint = async (nextBlueprint: ResearchBlueprint) => {
-    if (!project) return;
-    setBlueprintSaving(true);
-    try {
-      const updatedProject: Project = {
-        ...project,
-        research_blueprint: nextBlueprint,
-      };
-      setProject(updatedProject);
-      await saveProject(updatedProject);
+  const {
+    references,
+    referenceBusy,
+    referenceSearching,
+    referenceError,
+    referenceType,
+    setReferenceType,
+    refSettings,
+    setRefSettings,
+    showRefFilterEdit,
+    setShowRefFilterEdit,
+    pendingDeleteRefId,
+    setPendingDeleteRefId,
+    refreshReferences,
+    handleReferenceSearch,
+    handleReferenceUpload,
+    handleReferenceDelete,
+    confirmReferenceDelete,
+  } = useReferences({
+    projectId,
+    project,
+    activeChapter,
+    activeSubchapter,
+  });
+
+  const {
+    aiInstruction,
+    setAiInstruction,
+    aiLoading,
+    aiError,
+    setAiError,
+    aiNotice,
+    setAiNotice,
+    batchProgress,
+    selectedText,
+    setSelectedText,
+    aiSnapshot,
+    setAiSnapshot,
+    handleAutoWrite,
+    handleWriteChapter,
+    handleRevise,
+    undoAi,
+  } = useAiGeneration({
+    projectId,
+    project,
+    chapters,
+    setChapters,
+    activeChapter,
+    activeSubchapter,
+    activeChapterId,
+    sectionLocked,
+    wordEditorRef,
+    loadedChapterRef,
+    setContent,
+    markDirty,
+    updateFullDocSection,
+    refreshReferences,
+  });
+
+  const {
+    blueprintOpen,
+    setBlueprintOpen,
+    blueprintSaving,
+    pendingDraftBlueprint,
+    setPendingDraftBlueprint,
+    blueprintStatus,
+    handleSaveBlueprint,
+    handleGenerateBlueprintDraft,
+    handleQuickDraftBlueprint,
+    handleSyncBlueprintFromChapter,
+  } = useBlueprintSync({
+    projectId,
+    project,
+    setProject,
+    chapters,
+    activeChapter,
+    activeChapterId,
+    readEditorText,
+    onSaved: (time) => {
       setSaved(true);
-      setSaveTime(
-        new Date().toLocaleTimeString("id-ID", {
-          hour: "2-digit",
-          minute: "2-digit",
-        })
-      );
-      setPendingDraftBlueprint(null);
-      setBlueprintOpen(false);
-    } finally {
-      setBlueprintSaving(false);
-    }
-  };
-
-  const handleGenerateBlueprintDraft =
-    async (): Promise<ResearchBlueprint | null> => {
-      if (!project) return null;
-      setBlueprintSaving(true);
-      setAiError("");
-      try {
-        const liveText = readEditorText();
-        const chapterSummaries = await Promise.all(
-          chapters.map(async (ch) => {
-            const localContents: Record<string, string> = {};
-            await Promise.all(
-              ch.subchapters.map(async (sub) => {
-                localContents[sub.id] =
-                  sub.id === activeChapterId
-                    ? liveText
-                    : await loadChapterContent(projectId, sub.id);
-              })
-            );
-            const mergedText = mergeChapterContent(
-              ch,
-              activeChapterId,
-              liveText,
-              localContents
-            ).trim();
-            return mergedText
-              ? `BAB ${toRomanNumeral(ch.chapter_number)} ${ch.title}: ${mergedText.slice(0, 800)}`
-              : "";
-          })
-        );
-        const existingChaptersText = chapterSummaries
-          .filter(Boolean)
-          .join("\n\n")
-          .slice(0, 5000);
-
-        const res = await authFetch("/api/ai/blueprint", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            action: "draft",
-            title: project.title,
-            method: project.method,
-            initialDataText:
-              project.data_awal || project.initial_data_text || "",
-            existingChaptersText,
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok || !data.blueprint) {
-          setAiError(data.error || "Gagal membuat draf Research Blueprint.");
-          return null;
-        }
-        // Kembalikan draf untuk ditinjau pengguna (ADR-0001: tidak langsung menimpa Blueprint tersimpan).
-        return data.blueprint as ResearchBlueprint;
-      } catch (err) {
-        setAiError(
-          (err as Error).message || "Gagal membuat draf Research Blueprint."
-        );
-        return null;
-      } finally {
-        setBlueprintSaving(false);
-      }
-    };
-
-  const handleQuickDraftBlueprint = async () => {
-    const draft = await handleGenerateBlueprintDraft();
-    if (!draft) return;
-    setPendingDraftBlueprint(draft);
-    setBlueprintOpen(true);
-  };
-
-  const handleSyncBlueprintFromChapter = async (): Promise<Record<
-    string,
-    unknown
-  > | null> => {
-    if (!project || !activeChapter) return null;
-    setAiError("");
-    try {
-      const localContents: Record<string, string> = {};
-      await Promise.all(
-        activeChapter.subchapters.map(async (sub) => {
-          localContents[sub.id] =
-            sub.id === activeChapterId
-              ? readEditorText()
-              : await loadChapterContent(projectId, sub.id);
-        })
-      );
-      const chapterText = mergeChapterContent(
-        activeChapter,
-        activeChapterId,
-        readEditorText(),
-        localContents
-      );
-
-      const res = await authFetch("/api/ai/blueprint", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "sync",
-          method: project.method,
-          chapterNumber: activeChapter.chapter_number,
-          chapterTitle: activeChapter.title,
-          chapterText,
-          currentBlueprint: project.research_blueprint,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.proposed) {
-        setAiError(
-          data.error || "Gagal mengekstrak usulan sinkronisasi Blueprint."
-        );
-        return null;
-      }
-      return data.proposed as Record<string, unknown>;
-    } catch (err) {
-      setAiError(
-        (err as Error).message ||
-          "Gagal mengekstrak usulan sinkronisasi Blueprint."
-      );
-      return null;
-    }
-  };
-
-  const blueprintStatus = evaluateBlueprintStatus(
-    project?.research_blueprint,
-    project?.method
-  );
+      setSaveTime(time);
+    },
+    onError: setAiError,
+  });
 
   const collectMergedChapters = async () => {
     const liveText = readEditorText();
@@ -962,299 +801,6 @@ function EditorContent() {
     }
   };
 
-  const callAi = async (payload: Record<string, unknown>): Promise<string> => {
-    setAiLoading(true);
-    setAiError("");
-    setAiNotice("");
-    try {
-      const res = await authFetch("/api/ai/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Gagal menghasilkan teks");
-      const warnings = Array.isArray(data.warnings)
-        ? data.warnings.map(String).join(" ")
-        : "";
-      if (warnings) setAiNotice(warnings);
-      return String(data.text || "");
-    } catch (error) {
-      setAiError((error as Error).message);
-      return "";
-    } finally {
-      setAiLoading(false);
-    }
-  };
-
-  const baseAiPayload = () => ({
-    projectId,
-    chapterTitle: activeChapter
-      ? `BAB ${toRomanNumeral(activeChapter.chapter_number)}`
-      : "BAB I",
-    chapterNumber: activeChapter?.chapter_number ?? 1,
-    subchapterTitle: activeSubchapter?.title || "Latar Belakang",
-    subchapterId: activeSubchapter?.id,
-  });
-
-  const captureSnapshot = () => {
-    if (wordEditorRef.current) setAiSnapshot(wordEditorRef.current.getHtml());
-  };
-
-  const handleAutoWrite = async () => {
-    if (sectionLocked) return;
-    const targetSubId = activeChapterId;
-    const descendants = activeChapter
-      ? collectDescendantSubchapters(
-          activeChapter.subchapters ?? [],
-          targetSubId
-        )
-      : [];
-
-    if (descendants.length === 0) {
-      const text = await callAi({ ...baseAiPayload(), action: "auto_write" });
-      if (!text) return;
-      if (loadedChapterRef.current !== targetSubId) {
-        const prev = await loadChapterContent(projectId, targetSubId);
-        const nextText = prev ? `${prev}\n\n${text}` : text;
-        await saveChapterContent(projectId, targetSubId, nextText);
-        updateFullDocSection(targetSubId, nextText);
-        await refreshReferences();
-        return;
-      }
-      captureSnapshot();
-      wordEditorRef.current?.appendHtml(academicTextToHtml(text));
-      markDirty();
-      await refreshReferences();
-      return;
-    }
-
-    try {
-      const childSummary = descendants
-        .map((d) => `${d.id} ${d.title}`)
-        .join(", ");
-      setBatchProgress(
-        `Menulis pengantar ${activeSubchapter?.title || targetSubId}…`
-      );
-      const introText = await callAi({
-        ...baseAiPayload(),
-        action: "auto_write",
-        prompt: `Sub-bab ini memiliki anak sub-bab berikut: ${childSummary}. Tulis HANYA 1 paragraf pengantar singkat (2–4 kalimat) sebagai deskripsi pembuka sebelum masuk ke anak sub-bab tersebut. Jangan membahas detail isi anak sub-babnya.`,
-      });
-      if (introText) {
-        if (loadedChapterRef.current === targetSubId && wordEditorRef.current) {
-          captureSnapshot();
-          wordEditorRef.current.appendHtml(academicTextToHtml(introText));
-          markDirty();
-        } else {
-          const prev = await loadChapterContent(projectId, targetSubId);
-          const nextText = prev ? `${prev}\n\n${introText}` : introText;
-          await saveChapterContent(projectId, targetSubId, nextText);
-          updateFullDocSection(targetSubId, nextText);
-        }
-      }
-
-      for (let i = 0; i < descendants.length; i++) {
-        const child = descendants[i];
-        if (child.locked) continue;
-        setBatchProgress(
-          `Menulis ${child.id} ${child.title} (${i + 1}/${descendants.length})…`
-        );
-        const childText = await callAi({
-          ...baseAiPayload(),
-          subchapterTitle: child.title,
-          subchapterId: child.id,
-          action: "auto_write",
-        });
-        if (!childText) continue;
-        if (loadedChapterRef.current === child.id && wordEditorRef.current) {
-          captureSnapshot();
-          wordEditorRef.current.appendHtml(academicTextToHtml(childText));
-          markDirty();
-        } else {
-          const prevChild = await loadChapterContent(projectId, child.id);
-          const nextChild = prevChild
-            ? `${prevChild}\n\n${childText}`
-            : childText;
-          await saveChapterContent(projectId, child.id, nextChild);
-          updateFullDocSection(child.id, nextChild);
-        }
-      }
-
-      await refreshReferences();
-    } finally {
-      setBatchProgress("");
-    }
-  };
-
-  const handleWriteChapter = async () => {
-    if (!activeChapter || activeChapter.is_locked || aiLoading) return;
-    setAiLoading(true);
-    setAiError("");
-    setAiNotice("");
-    try {
-      let targetChapter = activeChapter;
-      if (
-        targetChapter.chapter_number >= 2 &&
-        (targetChapter.subchapters ?? []).length === 0
-      ) {
-        setBatchProgress("Menyusun struktur sub-bab…");
-        const sugRes = await authFetch("/api/ai/suggest-subchapters", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            projectId,
-            chapterId: targetChapter.id,
-            chapterNumber: targetChapter.chapter_number,
-            title: targetChapter.title,
-            chapterTitle: `BAB ${toRomanNumeral(targetChapter.chapter_number)}: ${normalizeChapterTitle(targetChapter.title)}`,
-            targetLevel: 2,
-            method: project?.method,
-            researchType: project?.title,
-            guidelineNote: targetChapter.guidelineNote,
-            blueprint: project?.research_blueprint,
-          }),
-        });
-        const sugData = await sugRes.json();
-        if (
-          sugRes.ok &&
-          Array.isArray(sugData.suggestions) &&
-          sugData.suggestions.length > 0
-        ) {
-          const { chapter: renumbered } = renumberChapterSubchapters({
-            ...targetChapter,
-            subchapters: sugData.suggestions.map(
-              (s: Record<string, unknown>, idx: number) => ({
-                id: String(s.id || crypto.randomUUID()),
-                title: String(s.title || "Sub-bab"),
-                parent_id: null,
-                level: 2 as const,
-                enabled: true,
-                order: idx + 1,
-                locked: false,
-              })
-            ),
-          });
-          targetChapter = renumbered;
-          const nextChapters = chapters.map((ch) =>
-            ch.id === renumbered.id ? renumbered : ch
-          );
-          setChapters(nextChapters);
-          if (project)
-            await saveProject({ ...project, chapters: nextChapters });
-        }
-      }
-
-      const queue = (targetChapter.subchapters ?? []).filter(
-        (s) => !s.locked && s.enabled !== false
-      );
-      if (queue.length === 0) {
-        setAiNotice("Semua sub-bab pada bab ini terkunci atau belum tersedia.");
-        return;
-      }
-
-      let prevText = "";
-      for (let i = 0; i < queue.length; i += 1) {
-        const sub = queue[i];
-        setBatchProgress(
-          `Menulis ${sub.id} ${sub.title} (${i + 1}/${queue.length})…`
-        );
-        const res = await authFetch("/api/ai/generate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            projectId,
-            chapterTitle: `BAB ${toRomanNumeral(targetChapter.chapter_number)}`,
-            chapterNumber: targetChapter.chapter_number,
-            subchapterTitle: sub.title,
-            subchapterId: sub.id,
-            previousSubchapterText: prevText,
-            action: "auto_write",
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || `Gagal menulis ${sub.id}`);
-        const generated = String(data.text || "");
-        if (generated) {
-          await saveChapterContent(projectId, sub.id, generated);
-          updateFullDocSection(sub.id, generated);
-          prevText = generated;
-          if (sub.id === activeSubchapter?.id) {
-            setContent(generated);
-            wordEditorRef.current?.setHtml(academicTextToHtml(generated));
-          }
-        }
-      }
-
-      setBatchProgress("Memperbarui ringkasan konteks bab…");
-      await authFetch("/api/chapter-context", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          projectId,
-          chapterNumber: targetChapter.chapter_number,
-          blueprint: project?.research_blueprint,
-        }),
-      });
-      await refreshReferences();
-      setAiNotice(
-        `Bab ${toRomanNumeral(targetChapter.chapter_number)} selesai ditulis (${queue.length} sub-bab).`
-      );
-    } catch (error) {
-      setAiError((error as Error).message);
-    } finally {
-      setBatchProgress(null);
-      setAiLoading(false);
-    }
-  };
-
-  const handleRevise = async () => {
-    if (!aiInstruction.trim() || sectionLocked) return;
-    if (!wordEditorRef.current) return;
-    const targetSubId = activeChapterId;
-
-    if (selectedText) {
-      const surrounding = htmlToAcademicText(wordEditorRef.current.getHtml());
-      const text = await callAi({
-        ...baseAiPayload(),
-        action: "revise_selection",
-        instruction: aiInstruction,
-        selectedText,
-        surroundingText: surrounding,
-      });
-      if (!text || loadedChapterRef.current !== targetSubId) return;
-      captureSnapshot();
-      wordEditorRef.current.replaceSelection(text);
-      markDirty();
-      setSelectedText("");
-      return;
-    }
-
-    const current = htmlToAcademicText(wordEditorRef.current.getHtml());
-    if (!current.trim()) {
-      setAiError("Tulis atau pilih teks terlebih dahulu untuk direvisi.");
-      return;
-    }
-    const text = await callAi({
-      ...baseAiPayload(),
-      action: "revise_instruction",
-      instruction: aiInstruction,
-      currentContent: current,
-    });
-    if (!text || loadedChapterRef.current !== targetSubId) return;
-    captureSnapshot();
-    wordEditorRef.current.setHtml(academicTextToHtml(text));
-    markDirty();
-  };
-
-  const undoAi = () => {
-    if (wordEditorRef.current && aiSnapshot !== null) {
-      wordEditorRef.current.setHtml(aiSnapshot);
-      markDirty();
-      setAiSnapshot(null);
-    }
-  };
-
   const handleExcelImport = (file: File) => {
     if (sectionLocked) return;
     const reader = new FileReader();
@@ -1336,135 +882,6 @@ function EditorContent() {
     manuscriptText,
     layoutDraft.numbering_style
   );
-
-  const handleReferenceSearch = async () => {
-    if (referenceSearching) return;
-    setReferenceSearching(true);
-    setReferenceError("");
-    try {
-      const query = [
-        project?.title,
-        activeChapter?.title,
-        activeSubchapter?.title,
-      ]
-        .filter(Boolean)
-        .join(" ");
-      const res = await authFetch("/api/references/search", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          projectId,
-          query,
-          minYear: refSettings.minYear,
-          language: refSettings.language,
-          refOrigin: refSettings.refOrigin,
-          refSource: refSettings.refSource,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Gagal mencari referensi");
-      setReferences((data.references || []) as ReferenceItem[]);
-    } catch (error) {
-      setReferenceError((error as Error).message);
-    } finally {
-      setReferenceSearching(false);
-    }
-  };
-
-  const handleReferenceUpload = async (file?: File) => {
-    if (!file) return;
-    setReferenceBusy(true);
-    setReferenceError("");
-    try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const extractRes = await authFetch("/api/references/extract", {
-        method: "POST",
-        body: fd,
-      });
-      const extracted = await extractRes.json();
-      const extractedText = String(extracted.extractedText || "");
-      if (!extractRes.ok || !extractedText) {
-        throw new Error(extracted.error || "Gagal mengekstrak referensi");
-      }
-
-      const suggested = extracted.suggestedMetadata ?? {};
-      const supabase = createClient();
-      const { data: auth } = await supabase.auth.getUser();
-      let fileUrl: string | undefined;
-      if (auth.user) {
-        const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, "-");
-        const path = `${auth.user.id}/${projectId}/${crypto.randomUUID()}-${safeName}`;
-        const { error } = await supabase.storage
-          .from("reference-docs")
-          .upload(path, file, {
-            contentType: file.type,
-            upsert: false,
-          });
-        if (!error) fileUrl = path;
-      }
-
-      const res = await authFetch("/api/references", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          projectId,
-          fileUrl,
-          extractedText,
-          metadata: {
-            title: String(
-              suggested.title || file.name.replace(/\.[^.]+$/, "")
-            ).slice(0, 300),
-            authors: Array.isArray(suggested.authors)
-              ? suggested.authors.map(String).slice(0, 20)
-              : [],
-            year:
-              typeof suggested.year === "number"
-                ? suggested.year
-                : new Date().getFullYear(),
-            sourceType: referenceType,
-            fileName: file.name,
-          },
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Gagal menyimpan referensi");
-      await refreshReferences();
-    } catch (error) {
-      setReferenceError((error as Error).message);
-    } finally {
-      setReferenceBusy(false);
-    }
-  };
-
-  const [pendingDeleteRefId, setPendingDeleteRefId] = useState<string | null>(
-    null
-  );
-
-  const handleReferenceDelete = (id: string) => {
-    setPendingDeleteRefId(id);
-  };
-
-  const confirmReferenceDelete = async () => {
-    const id = pendingDeleteRefId;
-    setPendingDeleteRefId(null);
-    if (!id) return;
-    setReferenceBusy(true);
-    setReferenceError("");
-    try {
-      const res = await authFetch(
-        `/api/references?id=${encodeURIComponent(id)}&projectId=${encodeURIComponent(projectId)}`,
-        { method: "DELETE" }
-      );
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Gagal menghapus referensi");
-      await refreshReferences();
-    } catch (error) {
-      setReferenceError((error as Error).message);
-    } finally {
-      setReferenceBusy(false);
-    }
-  };
 
   if (loading) {
     return (

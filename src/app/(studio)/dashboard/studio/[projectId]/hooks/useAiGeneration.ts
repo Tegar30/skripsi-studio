@@ -1,0 +1,366 @@
+import { useState, type MutableRefObject, type RefObject } from "react";
+import { authFetch } from "@/lib/supabase";
+import {
+  collectDescendantSubchapters,
+  loadChapterContent,
+  normalizeChapterTitle,
+  renumberChapterSubchapters,
+  saveChapterContent,
+  saveProject,
+  toRomanNumeral,
+} from "@/lib/project-store";
+import { academicTextToHtml, htmlToAcademicText } from "@/lib/rich-text";
+import type { WordEditorHandle } from "@/components/studio/WordEditor";
+import type { Chapter, Project, SubChapter } from "@/lib/types";
+
+export function useAiGeneration({
+  projectId,
+  project,
+  chapters,
+  setChapters,
+  activeChapter,
+  activeSubchapter,
+  activeChapterId,
+  sectionLocked,
+  wordEditorRef,
+  loadedChapterRef,
+  setContent,
+  markDirty,
+  updateFullDocSection,
+  refreshReferences,
+}: {
+  projectId: string;
+  project: Project | null;
+  chapters: Chapter[];
+  setChapters: (chapters: Chapter[]) => void;
+  activeChapter?: Chapter;
+  activeSubchapter?: SubChapter;
+  activeChapterId: string;
+  sectionLocked: boolean;
+  wordEditorRef: RefObject<WordEditorHandle | null>;
+  loadedChapterRef: MutableRefObject<string | null>;
+  setContent: (text: string) => void;
+  markDirty: () => void;
+  updateFullDocSection: (subId: string, text: string) => void;
+  refreshReferences: () => Promise<unknown>;
+}) {
+  const [aiInstruction, setAiInstruction] = useState("");
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState("");
+  const [aiNotice, setAiNotice] = useState("");
+  const [batchProgress, setBatchProgress] = useState<string | null>(null);
+  const [selectedText, setSelectedText] = useState("");
+  const [aiSnapshot, setAiSnapshot] = useState<string | null>(null);
+
+  const callAi = async (payload: Record<string, unknown>): Promise<string> => {
+    setAiLoading(true);
+    setAiError("");
+    setAiNotice("");
+    try {
+      const res = await authFetch("/api/ai/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Gagal menghasilkan teks");
+      const warnings = Array.isArray(data.warnings)
+        ? data.warnings.map(String).join(" ")
+        : "";
+      if (warnings) setAiNotice(warnings);
+      return String(data.text || "");
+    } catch (error) {
+      setAiError((error as Error).message);
+      return "";
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const baseAiPayload = () => ({
+    projectId,
+    chapterTitle: activeChapter
+      ? `BAB ${toRomanNumeral(activeChapter.chapter_number)}`
+      : "BAB I",
+    chapterNumber: activeChapter?.chapter_number ?? 1,
+    subchapterTitle: activeSubchapter?.title || "Latar Belakang",
+    subchapterId: activeSubchapter?.id,
+  });
+
+  const captureSnapshot = () => {
+    if (wordEditorRef.current) setAiSnapshot(wordEditorRef.current.getHtml());
+  };
+
+  const handleAutoWrite = async () => {
+    if (sectionLocked) return;
+    const targetSubId = activeChapterId;
+    const descendants = activeChapter
+      ? collectDescendantSubchapters(
+          activeChapter.subchapters ?? [],
+          targetSubId
+        )
+      : [];
+
+    if (descendants.length === 0) {
+      const text = await callAi({ ...baseAiPayload(), action: "auto_write" });
+      if (!text) return;
+      if (loadedChapterRef.current !== targetSubId) {
+        const prev = await loadChapterContent(projectId, targetSubId);
+        const nextText = prev ? `${prev}\n\n${text}` : text;
+        await saveChapterContent(projectId, targetSubId, nextText);
+        updateFullDocSection(targetSubId, nextText);
+        await refreshReferences();
+        return;
+      }
+      captureSnapshot();
+      wordEditorRef.current?.appendHtml(academicTextToHtml(text));
+      markDirty();
+      await refreshReferences();
+      return;
+    }
+
+    try {
+      const childSummary = descendants
+        .map((d) => `${d.id} ${d.title}`)
+        .join(", ");
+      setBatchProgress(
+        `Menulis pengantar ${activeSubchapter?.title || targetSubId}…`
+      );
+      const introText = await callAi({
+        ...baseAiPayload(),
+        action: "auto_write",
+        prompt: `Sub-bab ini memiliki anak sub-bab berikut: ${childSummary}. Tulis HANYA 1 paragraf pengantar singkat (2–4 kalimat) sebagai deskripsi pembuka sebelum masuk ke anak sub-bab tersebut. Jangan membahas detail isi anak sub-babnya.`,
+      });
+      if (introText) {
+        if (loadedChapterRef.current === targetSubId && wordEditorRef.current) {
+          captureSnapshot();
+          wordEditorRef.current.appendHtml(academicTextToHtml(introText));
+          markDirty();
+        } else {
+          const prev = await loadChapterContent(projectId, targetSubId);
+          const nextText = prev ? `${prev}\n\n${introText}` : introText;
+          await saveChapterContent(projectId, targetSubId, nextText);
+          updateFullDocSection(targetSubId, nextText);
+        }
+      }
+
+      for (let i = 0; i < descendants.length; i++) {
+        const child = descendants[i];
+        if (child.locked) continue;
+        setBatchProgress(
+          `Menulis ${child.id} ${child.title} (${i + 1}/${descendants.length})…`
+        );
+        const childText = await callAi({
+          ...baseAiPayload(),
+          subchapterTitle: child.title,
+          subchapterId: child.id,
+          action: "auto_write",
+        });
+        if (!childText) continue;
+        if (loadedChapterRef.current === child.id && wordEditorRef.current) {
+          captureSnapshot();
+          wordEditorRef.current.appendHtml(academicTextToHtml(childText));
+          markDirty();
+        } else {
+          const prevChild = await loadChapterContent(projectId, child.id);
+          const nextChild = prevChild
+            ? `${prevChild}\n\n${childText}`
+            : childText;
+          await saveChapterContent(projectId, child.id, nextChild);
+          updateFullDocSection(child.id, nextChild);
+        }
+      }
+
+      await refreshReferences();
+    } finally {
+      setBatchProgress("");
+    }
+  };
+
+  const handleWriteChapter = async () => {
+    if (!activeChapter || activeChapter.is_locked || aiLoading) return;
+    setAiLoading(true);
+    setAiError("");
+    setAiNotice("");
+    try {
+      let targetChapter = activeChapter;
+      if (
+        targetChapter.chapter_number >= 2 &&
+        (targetChapter.subchapters ?? []).length === 0
+      ) {
+        setBatchProgress("Menyusun struktur sub-bab…");
+        const sugRes = await authFetch("/api/ai/suggest-subchapters", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            projectId,
+            chapterId: targetChapter.id,
+            chapterNumber: targetChapter.chapter_number,
+            title: targetChapter.title,
+            chapterTitle: `BAB ${toRomanNumeral(targetChapter.chapter_number)}: ${normalizeChapterTitle(targetChapter.title)}`,
+            targetLevel: 2,
+            method: project?.method,
+            researchType: project?.title,
+            guidelineNote: targetChapter.guidelineNote,
+            blueprint: project?.research_blueprint,
+          }),
+        });
+        const sugData = await sugRes.json();
+        if (
+          sugRes.ok &&
+          Array.isArray(sugData.suggestions) &&
+          sugData.suggestions.length > 0
+        ) {
+          const { chapter: renumbered } = renumberChapterSubchapters({
+            ...targetChapter,
+            subchapters: sugData.suggestions.map(
+              (s: Record<string, unknown>, idx: number) => ({
+                id: String(s.id || crypto.randomUUID()),
+                title: String(s.title || "Sub-bab"),
+                parent_id: null,
+                level: 2 as const,
+                enabled: true,
+                order: idx + 1,
+                locked: false,
+              })
+            ),
+          });
+          targetChapter = renumbered;
+          const nextChapters = chapters.map((ch) =>
+            ch.id === renumbered.id ? renumbered : ch
+          );
+          setChapters(nextChapters);
+          if (project)
+            await saveProject({ ...project, chapters: nextChapters });
+        }
+      }
+
+      const queue = (targetChapter.subchapters ?? []).filter(
+        (s) => !s.locked && s.enabled !== false
+      );
+      if (queue.length === 0) {
+        setAiNotice("Semua sub-bab pada bab ini terkunci atau belum tersedia.");
+        return;
+      }
+
+      let prevText = "";
+      for (let i = 0; i < queue.length; i += 1) {
+        const sub = queue[i];
+        setBatchProgress(
+          `Menulis ${sub.id} ${sub.title} (${i + 1}/${queue.length})…`
+        );
+        const res = await authFetch("/api/ai/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            projectId,
+            chapterTitle: `BAB ${toRomanNumeral(targetChapter.chapter_number)}`,
+            chapterNumber: targetChapter.chapter_number,
+            subchapterTitle: sub.title,
+            subchapterId: sub.id,
+            previousSubchapterText: prevText,
+            action: "auto_write",
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `Gagal menulis ${sub.id}`);
+        const generated = String(data.text || "");
+        if (generated) {
+          await saveChapterContent(projectId, sub.id, generated);
+          updateFullDocSection(sub.id, generated);
+          prevText = generated;
+          if (sub.id === activeSubchapter?.id) {
+            setContent(generated);
+            wordEditorRef.current?.setHtml(academicTextToHtml(generated));
+          }
+        }
+      }
+
+      setBatchProgress("Memperbarui ringkasan konteks bab…");
+      await authFetch("/api/chapter-context", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId,
+          chapterNumber: targetChapter.chapter_number,
+          blueprint: project?.research_blueprint,
+        }),
+      });
+      await refreshReferences();
+      setAiNotice(
+        `Bab ${toRomanNumeral(targetChapter.chapter_number)} selesai ditulis (${queue.length} sub-bab).`
+      );
+    } catch (error) {
+      setAiError((error as Error).message);
+    } finally {
+      setBatchProgress(null);
+      setAiLoading(false);
+    }
+  };
+
+  const handleRevise = async () => {
+    if (!aiInstruction.trim() || sectionLocked) return;
+    if (!wordEditorRef.current) return;
+    const targetSubId = activeChapterId;
+
+    if (selectedText) {
+      const surrounding = htmlToAcademicText(wordEditorRef.current.getHtml());
+      const text = await callAi({
+        ...baseAiPayload(),
+        action: "revise_selection",
+        instruction: aiInstruction,
+        selectedText,
+        surroundingText: surrounding,
+      });
+      if (!text || loadedChapterRef.current !== targetSubId) return;
+      captureSnapshot();
+      wordEditorRef.current.replaceSelection(text);
+      markDirty();
+      setSelectedText("");
+      return;
+    }
+
+    const current = htmlToAcademicText(wordEditorRef.current.getHtml());
+    if (!current.trim()) {
+      setAiError("Tulis atau pilih teks terlebih dahulu untuk direvisi.");
+      return;
+    }
+    const text = await callAi({
+      ...baseAiPayload(),
+      action: "revise_instruction",
+      instruction: aiInstruction,
+      currentContent: current,
+    });
+    if (!text || loadedChapterRef.current !== targetSubId) return;
+    captureSnapshot();
+    wordEditorRef.current.setHtml(academicTextToHtml(text));
+    markDirty();
+  };
+
+  const undoAi = () => {
+    if (wordEditorRef.current && aiSnapshot !== null) {
+      wordEditorRef.current.setHtml(aiSnapshot);
+      markDirty();
+      setAiSnapshot(null);
+    }
+  };
+
+  return {
+    aiInstruction,
+    setAiInstruction,
+    aiLoading,
+    aiError,
+    setAiError,
+    aiNotice,
+    setAiNotice,
+    batchProgress,
+    selectedText,
+    setSelectedText,
+    aiSnapshot,
+    setAiSnapshot,
+    handleAutoWrite,
+    handleWriteChapter,
+    handleRevise,
+    undoAi,
+  };
+}
