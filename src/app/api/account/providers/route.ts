@@ -1,5 +1,5 @@
-import { NextResponse, type NextRequest } from "next/server";
-import { getRouteAuth } from "@/lib/supabase";
+import { NextResponse } from "next/server";
+import { withAuth } from "@/lib/route-auth";
 import {
   assertSafeExternalUrl,
   cleanText,
@@ -7,19 +7,19 @@ import {
   parseJsonObject,
 } from "@/lib/server-validation";
 import { encryptApiKeyIfConfigured } from "@/lib/crypto-key";
-import { serializeProviderRow, validateProviderCreateInput } from "@/lib/provider-payload";
+import {
+  serializeProviderRow,
+  validateProviderCreateInput,
+} from "@/lib/provider-payload";
 import { isProviderType, parseProviderModels } from "@/lib/account";
 
-export async function GET(request: NextRequest) {
+export const GET = withAuth(async (request, { supabase, user }) => {
   try {
-    const { supabase, user } = await getRouteAuth(request);
-    if (!user) {
-      return NextResponse.json({ error: "Sesi login tidak ditemukan" }, { status: 401 });
-    }
-
     const { data, error } = await supabase
       .from("user_api_providers")
-      .select("id, label, provider_type, preset, base_url, api_key, models, is_active, priority")
+      .select(
+        "id, label, provider_type, preset, base_url, api_key, models, is_active, priority"
+      )
       .eq("user_id", user.id)
       .order("priority", { ascending: true });
 
@@ -29,25 +29,29 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ providers });
   } catch (error) {
     console.error("Providers GET error:", error);
-    return NextResponse.json({ error: "Gagal memuat daftar penyedia" }, { status: 502 });
+    return NextResponse.json(
+      { error: "Gagal memuat daftar penyedia" },
+      { status: 502 }
+    );
   }
-}
+});
 
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (request, { supabase, user }) => {
   try {
-    const { supabase, user } = await getRouteAuth(request);
-    if (!user) {
-      return NextResponse.json({ error: "Sesi login tidak ditemukan" }, { status: 401 });
-    }
-
     const body = await parseJsonObject(request);
     if (!body) {
-      return NextResponse.json({ error: "Body JSON tidak valid" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Body JSON tidak valid" },
+        { status: 400 }
+      );
     }
 
     const validated = validateProviderCreateInput(body);
     if (!validated.ok) {
-      return NextResponse.json({ error: validated.error }, { status: validated.status });
+      return NextResponse.json(
+        { error: validated.error },
+        { status: validated.status }
+      );
     }
 
     const { data: existing } = await supabase
@@ -56,7 +60,8 @@ export async function POST(request: NextRequest) {
       .eq("user_id", user.id)
       .order("priority", { ascending: false })
       .limit(1);
-    const nextPriority = existing && existing.length > 0 ? existing[0].priority + 1 : 0;
+    const nextPriority =
+      existing && existing.length > 0 ? existing[0].priority + 1 : 0;
 
     const { data, error } = await supabase
       .from("user_api_providers")
@@ -66,49 +71,67 @@ export async function POST(request: NextRequest) {
         is_active: true,
         priority: nextPriority,
       })
-      .select("id, label, provider_type, preset, base_url, api_key, models, is_active, priority")
+      .select(
+        "id, label, provider_type, preset, base_url, api_key, models, is_active, priority"
+      )
       .single();
 
     if (error) throw error;
 
-    return NextResponse.json({ provider: serializeProviderRow(data) }, { status: 201 });
+    return NextResponse.json(
+      { provider: serializeProviderRow(data) },
+      { status: 201 }
+    );
   } catch (error) {
     console.error("Providers POST error:", error);
-    return NextResponse.json({ error: "Gagal menambah penyedia" }, { status: 502 });
+    return NextResponse.json(
+      { error: "Gagal menambah penyedia" },
+      { status: 502 }
+    );
   }
-}
+});
 
-export async function PATCH(request: NextRequest) {
+export const PATCH = withAuth(async (request, { supabase, user }) => {
   try {
-    const { supabase, user } = await getRouteAuth(request);
-    if (!user) {
-      return NextResponse.json({ error: "Sesi login tidak ditemukan" }, { status: 401 });
-    }
-
     const body = await parseJsonObject(request);
     if (!body) {
-      return NextResponse.json({ error: "Body JSON tidak valid" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Body JSON tidak valid" },
+        { status: 400 }
+      );
     }
 
     const id = body.id;
     if (!isUuid(id)) {
-      return NextResponse.json({ error: "ID penyedia wajib valid" }, { status: 400 });
+      return NextResponse.json(
+        { error: "ID penyedia wajib valid" },
+        { status: 400 }
+      );
     }
 
-    const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    const updates: Record<string, unknown> = {
+      updated_at: new Date().toISOString(),
+    };
 
     if (body.label !== undefined) updates.label = cleanText(body.label, 100);
-    if (body.provider_type !== undefined && isProviderType(body.provider_type)) {
+    if (
+      body.provider_type !== undefined &&
+      isProviderType(body.provider_type)
+    ) {
       updates.provider_type = body.provider_type;
     }
-    if (body.preset !== undefined) updates.preset = cleanText(body.preset, 50) || null;
+    if (body.preset !== undefined)
+      updates.preset = cleanText(body.preset, 50) || null;
     if (body.base_url !== undefined) {
       const rawBaseUrl = cleanText(body.base_url, 500);
       if (rawBaseUrl) {
         try {
           updates.base_url = assertSafeExternalUrl(rawBaseUrl);
         } catch (e) {
-          return NextResponse.json({ error: (e as Error).message }, { status: 400 });
+          return NextResponse.json(
+            { error: (e as Error).message },
+            { status: 400 }
+          );
         }
       } else {
         updates.base_url = null;
@@ -117,7 +140,8 @@ export async function PATCH(request: NextRequest) {
     if (body.api_key !== undefined) {
       updates.api_key = encryptApiKeyIfConfigured(cleanText(body.api_key, 500));
     }
-    if (body.is_active !== undefined) updates.is_active = Boolean(body.is_active);
+    if (body.is_active !== undefined)
+      updates.is_active = Boolean(body.is_active);
     if (typeof body.priority === "number" && Number.isFinite(body.priority)) {
       updates.priority = Math.round(body.priority);
     }
@@ -130,31 +154,40 @@ export async function PATCH(request: NextRequest) {
       .update(updates)
       .eq("id", id)
       .eq("user_id", user.id)
-      .select("id, label, provider_type, preset, base_url, api_key, models, is_active, priority")
+      .select(
+        "id, label, provider_type, preset, base_url, api_key, models, is_active, priority"
+      )
       .maybeSingle();
 
     if (error) throw error;
     if (!data) {
-      return NextResponse.json({ error: "Penyedia tidak ditemukan" }, { status: 404 });
+      return NextResponse.json(
+        { error: "Penyedia tidak ditemukan" },
+        { status: 404 }
+      );
     }
 
-    return NextResponse.json({ success: true, provider: serializeProviderRow(data) });
+    return NextResponse.json({
+      success: true,
+      provider: serializeProviderRow(data),
+    });
   } catch (error) {
     console.error("Providers PATCH error:", error);
-    return NextResponse.json({ error: "Gagal memperbarui penyedia" }, { status: 502 });
+    return NextResponse.json(
+      { error: "Gagal memperbarui penyedia" },
+      { status: 502 }
+    );
   }
-}
+});
 
-export async function DELETE(request: NextRequest) {
+export const DELETE = withAuth(async (request, { supabase, user }) => {
   try {
-    const { supabase, user } = await getRouteAuth(request);
-    if (!user) {
-      return NextResponse.json({ error: "Sesi login tidak ditemukan" }, { status: 401 });
-    }
-
     const id = request.nextUrl.searchParams.get("id");
     if (!isUuid(id)) {
-      return NextResponse.json({ error: "ID penyedia wajib valid" }, { status: 400 });
+      return NextResponse.json(
+        { error: "ID penyedia wajib valid" },
+        { status: 400 }
+      );
     }
 
     const { data, error } = await supabase
@@ -167,12 +200,18 @@ export async function DELETE(request: NextRequest) {
 
     if (error) throw error;
     if (!data) {
-      return NextResponse.json({ error: "Penyedia tidak ditemukan" }, { status: 404 });
+      return NextResponse.json(
+        { error: "Penyedia tidak ditemukan" },
+        { status: 404 }
+      );
     }
 
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Providers DELETE error:", error);
-    return NextResponse.json({ error: "Gagal menghapus penyedia" }, { status: 502 });
+    return NextResponse.json(
+      { error: "Gagal menghapus penyedia" },
+      { status: 502 }
+    );
   }
-}
+});

@@ -1,26 +1,20 @@
-import { NextResponse, type NextRequest } from "next/server";
-import { getRouteAuth } from "@/lib/supabase";
-import {
-  cleanText,
-  isUuid,
-  parseJsonObject,
-} from "@/lib/server-validation";
+import { NextResponse } from "next/server";
+import { withAuth } from "@/lib/route-auth";
+import { cleanText, isUuid, parseJsonObject } from "@/lib/server-validation";
 import { assertSafeExternalUrlWithDns } from "@/lib/server-ssrf";
 import { decryptApiKey } from "@/lib/crypto-key";
 import { normalizeGeminiModel } from "@/lib/ai-client";
 import type { ProviderType } from "@/lib/account";
 import { isProviderType } from "@/lib/account";
 
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (request, { supabase, user }) => {
   try {
-    const { supabase, user } = await getRouteAuth(request);
-    if (!user) {
-      return NextResponse.json({ error: "Sesi login tidak ditemukan" }, { status: 401 });
-    }
-
     const body = await parseJsonObject(request);
     if (!body) {
-      return NextResponse.json({ error: "Body JSON tidak valid" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Body JSON tidak valid" },
+        { status: 400 }
+      );
     }
 
     const providerId = body.providerId;
@@ -48,7 +42,10 @@ export async function POST(request: NextRequest) {
           apiKey = decryptApiKey(saved.api_key).trim();
         } catch {
           return NextResponse.json(
-            { error: "Kunci API tersimpan tidak dapat didekripsi. Silakan simpan ulang kunci API." },
+            {
+              error:
+                "Kunci API tersimpan tidak dapat didekripsi. Silakan simpan ulang kunci API.",
+            },
             { status: 400 }
           );
         }
@@ -104,7 +101,10 @@ export async function POST(request: NextRequest) {
     try {
       safeBase = await assertSafeExternalUrlWithDns(baseUrl);
     } catch (e) {
-      return NextResponse.json({ error: (e as Error).message }, { status: 400 });
+      return NextResponse.json(
+        { error: (e as Error).message },
+        { status: 400 }
+      );
     }
 
     const url = `${safeBase}/chat/completions`;
@@ -126,7 +126,9 @@ export async function POST(request: NextRequest) {
 
     if (!response.ok) {
       return NextResponse.json(
-        { error: `Gagal terhubung ke penyedia AI (HTTP ${response.status}). Periksa Base URL, kunci API, dan nama model.` },
+        {
+          error: `Gagal terhubung ke penyedia AI (HTTP ${response.status}). Periksa Base URL, kunci API, dan nama model.`,
+        },
         { status: 502 }
       );
     }
@@ -150,4 +152,4 @@ export async function POST(request: NextRequest) {
       { status: 502 }
     );
   }
-}
+});

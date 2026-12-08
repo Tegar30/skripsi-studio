@@ -1,5 +1,5 @@
-import { NextResponse, type NextRequest } from "next/server";
-import { getRouteAuth } from "@/lib/supabase";
+import { NextResponse } from "next/server";
+import { withAuth } from "@/lib/route-auth";
 import { runAiGeneration } from "@/lib/ai-client";
 import { cleanText, jsonError } from "@/lib/server-validation";
 import {
@@ -20,11 +20,8 @@ function extractJsonObject(raw: string): Record<string, unknown> {
   return JSON.parse(cleaned.slice(start, end + 1)) as Record<string, unknown>;
 }
 
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (request, { supabase, user }) => {
   try {
-    const { supabase, user } = await getRouteAuth(request);
-    if (!user) return jsonError("Sesi login tidak ditemukan", 401);
-
     const body = await request.json();
     const action = body?.action === "sync" ? "sync" : "draft";
     const method = cleanText(body?.method || "", 120);
@@ -32,14 +29,21 @@ export async function POST(request: NextRequest) {
 
     if (action === "draft") {
       const title = cleanText(body?.title || "", 500);
-      if (!title) return jsonError("Judul penelitian wajib diisi untuk membuat draft Blueprint.", 400);
+      if (!title)
+        return jsonError(
+          "Judul penelitian wajib diisi untuk membuat draft Blueprint.",
+          400
+        );
 
       const description = cleanText(body?.description || "", 1500);
       const topic = cleanText(body?.topic || "", 400);
       const field = cleanText(body?.field || "", 200);
       const location = cleanText(body?.location || "", 300);
       const initialDataText = cleanText(body?.initialDataText || "", 3000);
-      const existingChaptersText = cleanText(body?.existingChaptersText || "", 6000);
+      const existingChaptersText = cleanText(
+        body?.existingChaptersText || "",
+        6000
+      );
 
       const methodFieldsHint =
         group === "mixed"
@@ -64,7 +68,9 @@ export async function POST(request: NextRequest) {
         location ? `Lokasi/Objek: ${location}` : "",
         description ? `Deskripsi ide: ${description}` : "",
         initialDataText ? `Data awal pengguna:\n${initialDataText}` : "",
-        existingChaptersText ? `Ringkasan isi bab yang sudah ditulis:\n${existingChaptersText}` : "",
+        existingChaptersText
+          ? `Ringkasan isi bab yang sudah ditulis:\n${existingChaptersText}`
+          : "",
         `\nKembalikan objek JSON dengan key berikut (bahasa Indonesia baku, ringkas, presisi):`,
         `{"topik": "...", "latarBelakangSingkat": "...", "rumusanMasalah": ["..."], "tujuanPenelitian": ["..."], "objekLokasi": "...", "metodePenelitian": "${method || "Kualitatif"}", "sumberData": "...", "teknikAnalisis": "...", "kerangkaTeori": ["..."], ${methodFieldsHint}}`,
       ]
@@ -90,13 +96,19 @@ export async function POST(request: NextRequest) {
 
     // action === "sync"
     const chapterNumber = Number(body?.chapterNumber) || 1;
-    const chapterTitle = cleanText(body?.chapterTitle || `BAB ${chapterNumber}`, 200);
+    const chapterTitle = cleanText(
+      body?.chapterTitle || `BAB ${chapterNumber}`,
+      200
+    );
     const chapterText = cleanText(body?.chapterText || "", 8000);
     if (!chapterText) {
       return jsonError("Teks bab aktif masih kosong untuk disinkronkan.", 400);
     }
 
-    const currentBlueprint = normalizeResearchBlueprint(body?.currentBlueprint, method);
+    const currentBlueprint = normalizeResearchBlueprint(
+      body?.currentBlueprint,
+      method
+    );
     const systemInstruction =
       "Anda adalah asisten ekstraksi konsistensi penelitian. Bandingkan teks bab aktif dengan Research Blueprint saat ini, lalu kembalikan HANYA JSON berisi field yang perlu diperbarui atau ditambahkan. Jangan ubah field yang tidak ada di teks bab atau sudah sama. Jangan tulis penjelasan di luar JSON.";
 
@@ -124,8 +136,10 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("AI blueprint error:", error);
     return jsonError(
-      error instanceof Error ? error.message : "Gagal memproses Research Blueprint.",
+      error instanceof Error
+        ? error.message
+        : "Gagal memproses Research Blueprint.",
       500
     );
   }
-}
+});

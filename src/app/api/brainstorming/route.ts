@@ -1,8 +1,11 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse } from "next/server";
 import { runAiGeneration } from "@/lib/ai-client";
-import { getRouteAuth } from "@/lib/supabase";
+import { withAuth } from "@/lib/route-auth";
 import { cleanText, jsonError, parseJsonObject } from "@/lib/server-validation";
-import { searchAcademicSources, type SourceSearchResult } from "@/lib/academic/source-search";
+import {
+  searchAcademicSources,
+  type SourceSearchResult,
+} from "@/lib/academic/source-search";
 import { loadPreferenceInstruction } from "@/lib/preference-prompt";
 import {
   BRAINSTORM_METHODS,
@@ -35,7 +38,10 @@ interface BrainstormRecommendation {
 function parseJsonArray(raw: string): BrainstormRecommendation[] {
   let text = raw.trim();
   // Buang pembungkus code block markdown.
-  text = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  text = text
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
   const start = text.indexOf("[");
   const end = text.lastIndexOf("]");
   if (start === -1 || end === -1) return [];
@@ -44,13 +50,19 @@ function parseJsonArray(raw: string): BrainstormRecommendation[] {
     const parsed = JSON.parse(jsonText);
     if (!Array.isArray(parsed)) return [];
     return parsed
-      .filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null)
+      .filter(
+        (item): item is Record<string, unknown> =>
+          typeof item === "object" && item !== null
+      )
       .map((item) => ({
         title: String(item.title ?? "").trim(),
         description: String(item.description ?? "").trim(),
-        method: typeof item.method === "string" ? item.method.trim() : undefined,
+        method:
+          typeof item.method === "string" ? item.method.trim() : undefined,
         sourceIds: Array.isArray(item.sourceIds)
-          ? item.sourceIds.filter((s): s is string => typeof s === "string").slice(0, 6)
+          ? item.sourceIds
+              .filter((s): s is string => typeof s === "string")
+              .slice(0, 6)
           : [],
       }))
       .filter((item) => item.title);
@@ -59,12 +71,8 @@ function parseJsonArray(raw: string): BrainstormRecommendation[] {
   }
 }
 
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (request, { supabase, user }) => {
   try {
-    const { supabase, user } = await getRouteAuth(request);
-    if (!user) {
-      return NextResponse.json({ error: "Sesi login tidak ditemukan" }, { status: 401 });
-    }
     const prefsInstruction = await loadPreferenceInstruction(supabase, user.id);
 
     const body = await parseJsonObject(request);
@@ -107,7 +115,10 @@ export async function POST(request: NextRequest) {
         return {
           title: rec.title,
           description: rec.description || "Deskripsi tidak tersedia.",
-          method: normalizeRecommendedMethod(rec.method, autoMethod ? undefined : method),
+          method: normalizeRecommendedMethod(
+            rec.method,
+            autoMethod ? undefined : method
+          ),
           isCombined,
           sourceIds,
           sources: finalSources.map((s): BrainstormSource => ({
@@ -127,18 +138,25 @@ export async function POST(request: NextRequest) {
       const validation = validateCombineInput(body.selected, body.count);
       if (!validation.ok) return jsonError(validation.error, 400);
 
-      const rawSelected = (body.selected as Array<Record<string, unknown>>).slice(0, 5);
+      const rawSelected = (
+        body.selected as Array<Record<string, unknown>>
+      ).slice(0, 5);
       const selectedItems = rawSelected
         .map((item) => ({
           title: cleanText(item.title, 400),
           description: cleanText(item.description, 1000),
           method: cleanText(item.method, 80),
-          sources: Array.isArray(item.sources) ? (item.sources as BrainstormSource[]) : [],
+          sources: Array.isArray(item.sources)
+            ? (item.sources as BrainstormSource[])
+            : [],
         }))
         .filter((item) => item.title);
 
       if (selectedItems.length < 2) {
-        return jsonError("Minimal 2 judul valid diperlukan untuk digabungkan.", 400);
+        return jsonError(
+          "Minimal 2 judul valid diperlukan untuk digabungkan.",
+          400
+        );
       }
 
       const focusNote = cleanText(body.focusNote, 500);
@@ -151,7 +169,10 @@ export async function POST(request: NextRequest) {
       let freshSources: SourceSearchResult[] = [];
       try {
         if (searchQuery) {
-          freshSources = await searchAcademicSources(searchQuery, { minYear: 2010, limit: 12 });
+          freshSources = await searchAcademicSources(searchQuery, {
+            minYear: 2010,
+            limit: 12,
+          });
         }
       } catch {
         freshSources = [];
@@ -176,12 +197,16 @@ export async function POST(request: NextRequest) {
         (source, index) =>
           `[S${index + 1}] ${source.title} — ${source.authors.slice(0, 3).join(", ")} (${source.year})${source.journal ? `. ${source.journal}` : ""}${source.doi ? `. DOI: ${source.doi}` : source.url ? `. ${source.url}` : ""}`
       );
-      const sourceBlock = sourceLines.length > 0
-        ? `\n\n=== SUMBER ARTIKEL ILMIAH GABUNGAN & TERBARU ===\n${sourceLines.join("\n")}\n`
-        : "";
+      const sourceBlock =
+        sourceLines.length > 0
+          ? `\n\n=== SUMBER ARTIKEL ILMIAH GABUNGAN & TERBARU ===\n${sourceLines.join("\n")}\n`
+          : "";
 
       const selectedLines = selectedItems
-        .map((it, idx) => `${idx + 1}. "${it.title}"${it.method ? ` [${it.method}]` : ""}\n   Ringkasan: ${it.description || "-"}`)
+        .map(
+          (it, idx) =>
+            `${idx + 1}. "${it.title}"${it.method ? ` [${it.method}]` : ""}\n   Ringkasan: ${it.description || "-"}`
+        )
         .join("\n");
 
       const methodInstruction = autoMethod
@@ -199,11 +224,19 @@ export async function POST(request: NextRequest) {
 
       const recommendations = parseJsonArray(result.text);
       if (recommendations.length === 0) {
-        return jsonError("Format respons AI tidak valid. Silakan coba lagi.", 502);
+        return jsonError(
+          "Format respons AI tidak valid. Silakan coba lagi.",
+          502
+        );
       }
 
       return NextResponse.json({
-        recommendations: mapSourcesForRecs(recommendations, combinedPool, validation.count, true),
+        recommendations: mapSourcesForRecs(
+          recommendations,
+          combinedPool,
+          validation.count,
+          true
+        ),
         activeProvider: result.activeProvider,
         usedModel: result.usedModel,
       });
@@ -218,16 +251,20 @@ export async function POST(request: NextRequest) {
 
     // Cari 12-15 artikel ilmiah nyata dari OpenAlex + Crossref.
     const searchQuery = [topic, field, location].filter(Boolean).join(" ");
-    const sources = await searchAcademicSources(searchQuery, { minYear: 2010, limit: 15 });
+    const sources = await searchAcademicSources(searchQuery, {
+      minYear: 2010,
+      limit: 15,
+    });
 
     const sourceLines = sources.map(
       (source, index) =>
         `[S${index + 1}] ${source.title} — ${source.authors.slice(0, 3).join(", ")} (${source.year})${source.journal ? `. ${source.journal}` : ""}${source.doi ? `. DOI: ${source.doi}` : source.url ? `. ${source.url}` : ""}`
     );
 
-    const sourceBlock = sourceLines.length > 0
-      ? `\n\n=== SUMBER ARTIKEL ILMIAH ===\n${sourceLines.join("\n")}\n`
-      : "";
+    const sourceBlock =
+      sourceLines.length > 0
+        ? `\n\n=== SUMBER ARTIKEL ILMIAH ===\n${sourceLines.join("\n")}\n`
+        : "";
 
     const methodPromptPart = autoMethod
       ? `metode penelitian belum ditentukan — tentukan metode yang PALING TEPAT untuk setiap judul (pilih satu dari: ${BRAINSTORM_METHODS.join(", ")})`
@@ -244,7 +281,10 @@ export async function POST(request: NextRequest) {
 
     const recommendations = parseJsonArray(result.text);
     if (recommendations.length === 0) {
-      return jsonError("Format respons AI tidak valid. Silakan coba lagi.", 502);
+      return jsonError(
+        "Format respons AI tidak valid. Silakan coba lagi.",
+        502
+      );
     }
 
     return NextResponse.json({
@@ -254,11 +294,14 @@ export async function POST(request: NextRequest) {
     });
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
-    const status = typeof (error as { status?: unknown })?.status === "number" ? (error as { status: number }).status : 502;
+    const status =
+      typeof (error as { status?: unknown })?.status === "number"
+        ? (error as { status: number }).status
+        : 502;
     console.error("Brainstorming API error:", msg);
     return NextResponse.json(
       { error: msg || "Gagal mengakses layanan AI" },
       { status }
     );
   }
-}
+});

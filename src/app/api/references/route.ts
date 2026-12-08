@@ -1,5 +1,5 @@
-import { NextResponse, type NextRequest } from "next/server";
-import { getRouteAuth } from "@/lib/supabase";
+import { NextResponse } from "next/server";
+import { withAuth } from "@/lib/route-auth";
 import {
   cleanText,
   clampInt,
@@ -32,7 +32,11 @@ function parseMetadata(value: unknown): ReferenceMetadata | null {
   const title = cleanText(raw.title, 300);
   if (!year || !title) return null;
 
-  const authorsValue = Array.isArray(raw.authors) ? raw.authors : raw.authors ? [raw.authors] : [];
+  const authorsValue = Array.isArray(raw.authors)
+    ? raw.authors
+    : raw.authors
+      ? [raw.authors]
+      : [];
   const authors = authorsValue
     .map((author) => cleanText(author, 200))
     .filter(Boolean)
@@ -50,11 +54,8 @@ function parseMetadata(value: unknown): ReferenceMetadata | null {
   };
 }
 
-export async function GET(request: NextRequest) {
+export const GET = withAuth(async (request, { supabase }) => {
   try {
-    const { supabase, user } = await getRouteAuth(request);
-    if (!user) return jsonError("Sesi login tidak ditemukan", 401);
-
     const projectId = request.nextUrl.searchParams.get("projectId");
     if (!isUuid(projectId)) return jsonError("projectId tidak valid", 400);
 
@@ -73,7 +74,11 @@ export async function GET(request: NextRequest) {
         .order("created_at", { ascending: false })
         .limit(100);
       error = fb.error;
-      data = (fb.data ?? []).map((r) => ({ ...r, url: null, source_type: null }));
+      data = (fb.data ?? []).map((r) => ({
+        ...r,
+        url: null,
+        source_type: null,
+      }));
     }
 
     if (error) throw error;
@@ -82,13 +87,10 @@ export async function GET(request: NextRequest) {
     console.error("References GET error:", error);
     return jsonError("Gagal memuat referensi", 502);
   }
-}
+});
 
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (request, { supabase }) => {
   try {
-    const { supabase, user } = await getRouteAuth(request);
-    if (!user) return jsonError("Sesi login tidak ditemukan", 401);
-
     const body = await request.json();
     const projectId = body?.projectId;
     if (!isUuid(projectId)) return jsonError("projectId tidak valid", 400);
@@ -102,9 +104,12 @@ export async function POST(request: NextRequest) {
     const fileUrl =
       optionalCleanText(body?.fileUrl, 1000) ||
       `upload://${metadata.fileName || "referensi"}`;
-    const isVerified = Boolean(metadata.title && metadata.year && extractedText);
+    const isVerified = Boolean(
+      metadata.title && metadata.year && extractedText
+    );
 
-    const refUrl = metadata.url || (fileUrl.startsWith("http") ? fileUrl : null);
+    const refUrl =
+      metadata.url || (fileUrl.startsWith("http") ? fileUrl : null);
 
     let { data, error } = await supabase
       .from("project_references")
@@ -133,7 +138,9 @@ export async function POST(request: NextRequest) {
         .select("id,file_url,metadata,is_verified,created_at")
         .single();
       error = fb.error;
-      data = fb.data ? { ...fb.data, url: refUrl, source_type: metadata.sourceType } : null;
+      data = fb.data
+        ? { ...fb.data, url: refUrl, source_type: metadata.sourceType }
+        : null;
     }
 
     if (error) throw error;
@@ -142,13 +149,10 @@ export async function POST(request: NextRequest) {
     console.error("References POST error:", error);
     return jsonError("Gagal menyimpan referensi", 502);
   }
-}
+});
 
-export async function DELETE(request: NextRequest) {
+export const DELETE = withAuth(async (request, { supabase }) => {
   try {
-    const { supabase, user } = await getRouteAuth(request);
-    if (!user) return jsonError("Sesi login tidak ditemukan", 401);
-
     const id = request.nextUrl.searchParams.get("id");
     const projectId = request.nextUrl.searchParams.get("projectId");
     if (!isUuid(id) || !isUuid(projectId)) {
@@ -170,4 +174,4 @@ export async function DELETE(request: NextRequest) {
     console.error("References DELETE error:", error);
     return jsonError("Gagal menghapus referensi", 502);
   }
-}
+});

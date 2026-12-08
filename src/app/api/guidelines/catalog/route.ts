@@ -1,14 +1,13 @@
-import { NextResponse, type NextRequest } from "next/server";
-import { getRouteAuth } from "@/lib/supabase";
-import { getCatalogDetail, listCatalog, listLogos } from "@/lib/guidelines/campus-catalog";
+import { NextResponse } from "next/server";
+import { withAuth } from "@/lib/route-auth";
+import {
+  getCatalogDetail,
+  listCatalog,
+  listLogos,
+} from "@/lib/guidelines/campus-catalog";
 
-export async function GET(request: NextRequest) {
+export const GET = withAuth(async (request) => {
   try {
-    const { user } = await getRouteAuth(request);
-    if (!user) {
-      return NextResponse.json({ error: "Sesi login tidak ditemukan" }, { status: 401 });
-    }
-
     const sp = request.nextUrl.searchParams;
     const slug = sp.get("slug");
     const id = sp.get("id");
@@ -24,7 +23,10 @@ export async function GET(request: NextRequest) {
     if (slug || id) {
       const detail = getCatalogDetail({ slug, id });
       if (!detail) {
-        return NextResponse.json({ error: "Pedoman kampus tidak ditemukan" }, { status: 404 });
+        return NextResponse.json(
+          { error: "Pedoman kampus tidak ditemukan" },
+          { status: 404 }
+        );
       }
       return NextResponse.json(detail);
     }
@@ -37,6 +39,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(listCatalog({ q, jenjang, limit }));
   } catch (error) {
     console.error("Guidelines catalog GET error:", error);
-    return NextResponse.json({ error: "Gagal memuat katalog pedoman" }, { status: 502 });
+    return NextResponse.json(
+      { error: "Gagal memuat katalog pedoman" },
+      { status: 502 }
+    );
   }
-}
+});
