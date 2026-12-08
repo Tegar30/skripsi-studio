@@ -55,6 +55,14 @@ function countWords(text: string): number {
   return text.split(/\s+/).filter(Boolean).length;
 }
 
+function stripHeadingLines(plain: string): string {
+  return plain
+    .split("\n")
+    .filter((line) => !/^(?:#{1,4}\s*)?\d+(?:\.\d+)+\s+\S/.test(line.trim()))
+    .join("\n")
+    .trim();
+}
+
 const PLACEHOLDER_RE =
   /\[(?:PERLU DATA LAPANGAN|MASUKKAN DATA(?: HASIL OLAH)?|BUTUH REFERENSI)[^\]]*\]/gi;
 const UNRESOLVED_REF_RE = /\[REF-\d+\]/g;
@@ -140,7 +148,8 @@ export function runPreExportAudit(input: {
   for (const ch of chapters) {
     const plain = stripHtml(ch.content || "");
     plainByChapter.set(ch.chapter_number, plain);
-    const words = countWords(plain);
+    const bodyPlain = stripHeadingLines(plain);
+    const words = countWords(bodyPlain);
     totalWords += words;
     if (words >= 20) filledChapters += 1;
     else emptyChapters.push(ch.chapter_number);
@@ -179,7 +188,9 @@ export function runPreExportAudit(input: {
     chapters.find((c) => c.chapter_number === 4);
   const resultsChapterNumber = bab4?.chapter_number ?? 4;
   if (bab4) {
-    const bab4Plain = plainByChapter.get(resultsChapterNumber) ?? "";
+    const bab4Plain = stripHeadingLines(
+      plainByChapter.get(resultsChapterNumber) ?? ""
+    );
     const bab4Placeholders = bab4Plain.match(PLACEHOLDER_RE) ?? [];
     if (countWords(bab4Plain) < 20) {
       items.push({
@@ -232,7 +243,8 @@ export function runPreExportAudit(input: {
     bp.produkTarget,
   ]
     .flatMap((s) => s.split(/[,;\n]+/))
-    .map((s) => s.replace(/\([A-Za-z]\d*\)/g, "").trim())
+    .flatMap((s) => s.split(/\s+(?:dan|serta)\s+/i))
+    .map((s) => s.replace(/\([^)]*\)/g, "").trim())
     .filter((s) => s.length >= 3);
   const hasBlueprint =
     bp.rumusanMasalah.length > 0 ||

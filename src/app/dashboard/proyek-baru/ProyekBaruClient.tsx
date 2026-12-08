@@ -100,7 +100,20 @@ const CITATIONS = [
   "Chicago Fullnote",
   "Turabian",
 ];
-const REF_SOURCES = ["Umum", "Terindeks Sinta", "Terindeks Scopus"] as const;
+const REF_SOURCES = [
+  "Umum",
+  "Terindeks Sinta",
+  "Terindeks Scopus",
+  "Artikel Jurnal Ilmiah",
+  "Buku & Bab Buku",
+  "Prosiding Konferensi/Seminar",
+  "Skripsi, Tesis & Disertasi",
+  "Laporan Penelitian & Instansi (BPS)",
+  "Halaman Situs Web",
+  "Peraturan Perundang-undangan & Dokumen Hukum",
+  "Artikel Surat Kabar & Majalah",
+  "Paten, Program Komputer & Working Paper",
+] as const;
 
 const freshChapters = () => buildUniversalChapters();
 
@@ -1099,9 +1112,7 @@ function NewProjectForm() {
 
         {/* Bagian 4 */}
         <section className="space-y-4 lg:col-span-5">
-          <h2 className="text-base font-bold text-ink">
-            4. Data Awal &amp; Pengaturan
-          </h2>
+          <h2 className="text-base font-bold text-ink">4. Ringkasan Proyek</h2>
           <div className="grid grid-cols-2 gap-x-5 gap-y-3.5 rounded-lg border border-accent/25 bg-accent-soft p-4">
             <div className="col-span-2">
               <p className="mb-0.5 text-xs font-semibold text-muted">Judul</p>

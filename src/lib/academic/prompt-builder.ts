@@ -78,7 +78,7 @@ export function buildPrompt(input: BuildPromptInput): PromptBundle {
     input.prompt.slice(0, 24000),
     isSuggest
       ? "Berikan 5 judul sub-bab yang relevan. Jawab hanya daftar, satu judul per baris, tanpa penomoran dan tanpa pengantar."
-      : "Hasilkan langsung isi paragraf untuk sub-bab di atas. Jangan mengulang judul atau nomor sub-bab di baris pertama dan jangan menambahkan pengantar meta.",
+      : "Hasilkan langsung isi paragraf untuk sub-bab di atas. Jangan mengulang judul atau nomor sub-bab di baris pertama dan jangan menambahkan pengantar meta. Jika sub-bab ini belum memiliki anak sub-bab dan bahasannya memang terbagi menjadi beberapa teori atau aspek berbeda, awali dengan 1 paragraf pengantar singkat lalu pecah setiap bagian dengan heading `### Judul Sub-bagian`; jika cukup satu alur utuh, tulis paragraf mengalir biasa.",
   ].filter(Boolean);
 
   return {

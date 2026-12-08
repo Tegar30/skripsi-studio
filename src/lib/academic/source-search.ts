@@ -124,10 +124,13 @@ export async function searchOpenAlex(
   }
 }
 
+let crossrefCooldownUntil = 0;
+
 export async function searchCrossref(
   query: string,
   options: SourceSearchOptions = {}
 ): Promise<SourceSearchResult[]> {
+  if (Date.now() < crossrefCooldownUntil) return [];
   const { minYear, limit = 5 } = options;
   const params = new URLSearchParams({
     query,
@@ -145,6 +148,9 @@ export async function searchCrossref(
       signal: AbortSignal.timeout(SOURCE_SEARCH_TIMEOUT_MS),
     });
     if (!response.ok) {
+      if (response.status === 429) {
+        crossrefCooldownUntil = Date.now() + 60_000;
+      }
       console.warn("Crossref request failed:", response.status);
       return [];
     }
@@ -200,17 +206,21 @@ function normalizeKey(text: string): string {
     .slice(0, 200);
 }
 
-/** Gabungkan hasil OpenAlex dan Crossref, hapus duplikasi berdasarkan DOI atau judul. */
+/** Prioritaskan OpenAlex; panggil Crossref hanya sebagai cadangan jika hasil masih kurang. */
 export async function searchAcademicSources(
   query: string,
   options: SourceSearchOptions = {}
 ): Promise<SourceSearchResult[]> {
   const limit = options.limit ?? 8;
   const perSource = Math.ceil(limit * 1.5);
-  const [openAlex, crossref] = await Promise.all([
-    searchOpenAlex(query, { ...options, limit: perSource }),
-    searchCrossref(query, { ...options, limit: perSource }),
-  ]);
+  const openAlex = await searchOpenAlex(query, {
+    ...options,
+    limit: perSource,
+  });
+  const crossref =
+    openAlex.length < limit
+      ? await searchCrossref(query, { ...options, limit: perSource })
+      : [];
 
   const seen = new Set<string>();
   const merged: SourceSearchResult[] = [];

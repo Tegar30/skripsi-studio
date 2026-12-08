@@ -603,7 +603,6 @@ function EditorContent() {
     pendingDeleteRefId,
     setPendingDeleteRefId,
     refreshReferences,
-    handleReferenceSearch,
     handleReferenceUpload,
     handleReferenceDelete,
     confirmReferenceDelete,
@@ -630,6 +629,7 @@ function EditorContent() {
     handleAutoWrite,
     handleWriteChapter,
     handleRevise,
+    handleCancelAi,
     undoAi,
   } = useAiGeneration({
     projectId,
@@ -646,6 +646,7 @@ function EditorContent() {
     markDirty,
     updateFullDocSection,
     refreshReferences,
+    onSaveNow: handleSave,
   });
 
   const {
@@ -1226,6 +1227,15 @@ function EditorContent() {
                 )}
                 {activeChapter?.is_locked ? "Bab terkunci" : "Tulis Satu Bab"}
               </button>
+              {aiLoading && (
+                <button
+                  type="button"
+                  onClick={handleCancelAi}
+                  className="mt-2 inline-flex min-h-9 w-full items-center justify-center rounded-md border border-danger/40 bg-danger/5 px-3 text-xs font-semibold text-danger hover:bg-danger/10"
+                >
+                  Batalkan Proses AI
+                </button>
+              )}
               {batchProgress && (
                 <p
                   role="status"
@@ -1445,22 +1455,6 @@ function EditorContent() {
                 ]}
                 className="min-h-9 text-xs"
               />
-              <button
-                type="button"
-                onClick={handleReferenceSearch}
-                disabled={referenceSearching}
-                className="flex min-h-10 w-full items-center justify-center gap-2 rounded-md border border-accent/40 bg-accent-soft px-3 text-xs font-semibold text-accent hover:border-accent disabled:opacity-50"
-              >
-                {referenceSearching ? (
-                  <Loader2
-                    className="h-3.5 w-3.5 animate-spin"
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <Search className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                Cari Referensi Otomatis
-              </button>
               <label className="flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-line bg-paper px-3 text-xs font-semibold text-muted hover:border-accent hover:text-accent">
                 {referenceBusy ? (
                   <Loader2
@@ -1618,9 +1612,12 @@ function EditorContent() {
       {/* Format project modal */}
       <Modal
         isOpen={formatOpen}
-        onClose={() => setFormatOpen(false)}
+        onClose={() => {
+          void handleSave();
+          setFormatOpen(false);
+        }}
         title="Pengaturan Format Proyek"
-        actionLabel="Tutup"
+        actionLabel="Simpan & Tutup"
       >
         <div className="space-y-5">
           <TypographySection

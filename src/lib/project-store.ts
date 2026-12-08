@@ -618,3 +618,42 @@ export function sortSubchaptersHierarchically(
   visit("");
   return result;
 }
+
+/**
+ * Pecah hasil AI yang memuat sub-bagian markdown (`### Judul`) menjadi
+ * paragraf pengantar + daftar anak sub-bab (minimal 2 sub-bagian berisi).
+ */
+export function splitGeneratedSubsections(text: string): {
+  intro: string;
+  subsections: Array<{ title: string; body: string }>;
+} | null {
+  const lines = text.split(/\r?\n/);
+  const introLines: string[] = [];
+  const subsections: Array<{ title: string; bodyLines: string[] }> = [];
+
+  for (const line of lines) {
+    const match = line.match(/^#{2,4}\s+(.+)$/);
+    if (match) {
+      const cleanTitle = match[1].replace(/^\d+(?:\.\d+)*\.?\s+/, "").trim();
+      if (cleanTitle) {
+        subsections.push({ title: cleanTitle, bodyLines: [] });
+        continue;
+      }
+    }
+    if (subsections.length === 0) {
+      introLines.push(line);
+    } else {
+      subsections[subsections.length - 1].bodyLines.push(line);
+    }
+  }
+
+  const valid = subsections
+    .map((s) => ({ title: s.title, body: s.bodyLines.join("\n").trim() }))
+    .filter((s) => s.body.length > 0);
+
+  if (valid.length < 2) return null;
+  return {
+    intro: introLines.join("\n").trim(),
+    subsections: valid,
+  };
+}

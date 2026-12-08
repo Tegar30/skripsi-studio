@@ -155,7 +155,7 @@ export function WritingPreferencesTab() {
         <div
           role={notice.type === "error" ? "alert" : "status"}
           aria-live="polite"
-          className={`flex items-center gap-2 rounded-md border px-4 py-3 text-sm ${
+          className={`fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-md border px-4 py-3 text-sm shadow-lg ${
             notice.type === "success"
               ? "border-green-200 bg-green-50 text-green-800"
               : "border-red-200 bg-red-50 text-red-800"

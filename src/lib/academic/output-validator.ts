@@ -131,12 +131,27 @@ export function validateOutput(input: ValidateOutputInput): ValidationResult {
     }
   }
 
-  // Deteksi sitasi mentah (Nama, Tahun) yang ditulis AI di luar format [REF-N].
+  // Deteksi sitasi mentah (Nama, Tahun) yang ditulis AI di luar format [REF-N],
+  // kecuali jika penulis dan tahunnya memang cocok dengan korpus referensi terverifikasi.
   const rawInlineMatches = Array.from(
     cleanedText.matchAll(
       /\(([A-Z][A-Za-z.'-]+(?:\s+(?:&|dan)\s+[A-Z][A-Za-z.'-]+|\s+et al\.?)?),\s*((?:19|20)\d{2})\)/g
     )
-  );
+  ).filter((match) => {
+    const rawAuthor = match[1]
+      .toLowerCase()
+      .replace(/\s+et al\.?$/, "")
+      .trim();
+    const firstSurname =
+      rawAuthor.split(/\s+(?:&|dan)\s+/)[0]?.trim() || rawAuthor;
+    const matchYear = Number(match[2]);
+    return !input.usedReferences.some((ref) => {
+      if (ref.year !== null && ref.year !== matchYear) return false;
+      return ref.authors.some((author) =>
+        author.toLowerCase().includes(firstSurname)
+      );
+    });
+  });
   if (rawInlineMatches.length > 0) {
     warnings.push(
       `Ditemukan ${rawInlineMatches.length} sitasi mentah (${rawInlineMatches[0][1]}, ${rawInlineMatches[0][2]}) di luar korpus referensi terverifikasi.`

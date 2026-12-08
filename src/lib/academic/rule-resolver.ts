@@ -52,7 +52,7 @@ function integrityRules(input: ResolveRulesInput): ResolvedRule[] {
       severity: "locked",
       locked: true,
       text: input.hasReferences
-        ? "Mode closed-corpus: kutip hanya referensi yang diberikan pada blok referensi. Setiap klaim teoretis wajib memakai cite key terdaftar."
+        ? "Mode closed-corpus: kutip hanya referensi yang diberikan pada blok referensi. Setiap klaim teoretis wajib memakai cite key terdaftar. Jika perlu menyebut peraturan perundang-undangan (UU/PP/Perda), hanya boleh menyebut peraturan yang memang dibahas di dalam artikel terverifikasi tersebut (kutip melalui artikelnya), jangan mengarang nomor peraturan baru."
         : "Belum ada referensi tersimpan. Jangan mengarang penulis atau tahun. Gunakan penanda [BUTUH REFERENSI: topik].",
     },
     {

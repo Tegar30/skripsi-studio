@@ -1,12 +1,14 @@
-import { useState, type MutableRefObject, type RefObject } from "react";
+import { useRef, useState, type MutableRefObject, type RefObject } from "react";
 import { authFetch } from "@/lib/supabase";
 import {
   collectDescendantSubchapters,
   loadChapterContent,
+  mergeChapterContent,
   normalizeChapterTitle,
   renumberChapterSubchapters,
   saveChapterContent,
   saveProject,
+  splitGeneratedSubsections,
   toRomanNumeral,
 } from "@/lib/project-store";
 import { academicTextToHtml, htmlToAcademicText } from "@/lib/rich-text";
@@ -28,6 +30,7 @@ export function useAiGeneration({
   markDirty,
   updateFullDocSection,
   refreshReferences,
+  onSaveNow,
 }: {
   projectId: string;
   project: Project | null;
@@ -43,6 +46,7 @@ export function useAiGeneration({
   markDirty: () => void;
   updateFullDocSection: (subId: string, text: string) => void;
   refreshReferences: () => Promise<unknown>;
+  onSaveNow?: () => Promise<void>;
 }) {
   const [aiInstruction, setAiInstruction] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
@@ -51,8 +55,25 @@ export function useAiGeneration({
   const [batchProgress, setBatchProgress] = useState<string | null>(null);
   const [selectedText, setSelectedText] = useState("");
   const [aiSnapshot, setAiSnapshot] = useState<string | null>(null);
+  const aiAbortRef = useRef<AbortController | null>(null);
+  const abortReasonRef = useRef<"timeout" | "user" | null>(null);
+
+  const handleCancelAi = () => {
+    if (!aiAbortRef.current) return;
+    abortReasonRef.current = "user";
+    aiAbortRef.current.abort();
+  };
 
   const callAi = async (payload: Record<string, unknown>): Promise<string> => {
+    aiAbortRef.current?.abort();
+    const controller = new AbortController();
+    aiAbortRef.current = controller;
+    abortReasonRef.current = null;
+    const timeoutId = window.setTimeout(() => {
+      abortReasonRef.current = "timeout";
+      controller.abort();
+    }, 120_000);
+
     setAiLoading(true);
     setAiError("");
     setAiNotice("");
@@ -61,6 +82,7 @@ export function useAiGeneration({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
+        signal: controller.signal,
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Gagal menghasilkan teks");
@@ -70,9 +92,23 @@ export function useAiGeneration({
       if (warnings) setAiNotice(warnings);
       return String(data.text || "");
     } catch (error) {
+      if ((error as Error).name === "AbortError") {
+        if (abortReasonRef.current === "timeout") {
+          setAiError(
+            "Permintaan AI melebihi batas waktu 120 detik. Silakan coba lagi."
+          );
+        } else {
+          setAiNotice("Proses AI dibatalkan.");
+        }
+        return "";
+      }
       setAiError((error as Error).message);
       return "";
     } finally {
+      window.clearTimeout(timeoutId);
+      if (aiAbortRef.current === controller) {
+        aiAbortRef.current = null;
+      }
       setAiLoading(false);
     }
   };
@@ -112,6 +148,75 @@ export function useAiGeneration({
         action: "auto_write",
       });
       if (!text) return;
+      const split = splitGeneratedSubsections(text);
+      if (split && activeChapter && project) {
+        const existingSubs = activeChapter.subchapters ?? [];
+        const baseOrder = existingSubs.filter(
+          (s) => s.parent_id === targetSubId
+        ).length;
+        const tempChildren: SubChapter[] = split.subsections.map((sub, i) => ({
+          id: `${targetSubId}.__auto_${Date.now()}_${i}`,
+          title: sub.title,
+          order: baseOrder + i,
+          parent_id: targetSubId,
+          enabled: true,
+        }));
+        const { chapter: renumberedChapter, idMap } =
+          renumberChapterSubchapters({
+            ...activeChapter,
+            subchapters: [...existingSubs, ...tempChildren],
+          });
+        const renumbered = renumberedChapter.subchapters;
+        const finalTargetId = idMap[targetSubId] ?? targetSubId;
+        const childEntries = tempChildren.map((c, i) => ({
+          id: idMap[c.id] ?? c.id,
+          body: split.subsections[i].body,
+        }));
+
+        const localContents: Record<string, string> = {};
+        await Promise.all(
+          childEntries.map(async ({ id, body }) => {
+            localContents[id] = body;
+            await saveChapterContent(projectId, id, body);
+          })
+        );
+
+        const introText = split.intro;
+        if (introText) {
+          if (
+            loadedChapterRef.current === targetSubId &&
+            wordEditorRef.current
+          ) {
+            captureSnapshot();
+            wordEditorRef.current.appendHtml(academicTextToHtml(introText));
+            markDirty();
+          } else {
+            await saveChapterContent(projectId, finalTargetId, introText);
+          }
+          localContents[finalTargetId] = introText;
+        }
+
+        const updatedChapter: Chapter = {
+          ...activeChapter,
+          subchapters: renumbered,
+          content: mergeChapterContent(
+            { ...activeChapter, subchapters: renumbered },
+            finalTargetId,
+            introText,
+            localContents
+          ),
+        };
+        const updatedChapters = chapters.map((ch) =>
+          ch.id === activeChapter.id ? updatedChapter : ch
+        );
+        setChapters(updatedChapters);
+        await saveProject({ ...project, chapters: updatedChapters });
+        setAiNotice(
+          `Dibuat ${childEntries.length} anak sub-bab otomatis di bawah ${finalTargetId}.`
+        );
+        await refreshReferences();
+        return;
+      }
       if (loadedChapterRef.current !== targetSubId) {
         const prev = await loadChapterContent(projectId, targetSubId);
         const nextText = prev ? `${prev}\n\n${text}` : text;
@@ -123,6 +228,7 @@ export function useAiGeneration({
       captureSnapshot();
       wordEditorRef.current?.appendHtml(academicTextToHtml(text));
       markDirty();
+      await onSaveNow?.();
       await refreshReferences();
       return;
     }
@@ -385,6 +491,7 @@ export function useAiGeneration({
     handleAutoWrite,
     handleWriteChapter,
     handleRevise,
+    handleCancelAi,
     undoAi,
   };
 }

@@ -44,7 +44,7 @@ const QUICK_LINKS = [
   {
     href: "/dashboard/pedoman",
     title: "Pedoman Kampus",
-    desc: "Unggah atau kelola templat format penulisan kampus.",
+    desc: "Atur font, margin, spasi, penomoran, dan format ekspor dokumen.",
     icon: BookMarked,
   },
   {

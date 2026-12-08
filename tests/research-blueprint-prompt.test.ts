@@ -31,7 +31,7 @@ test("quantitative contract lists numbered problems, variables, hypotheses and n
     chapterNumber: 1,
     method: "Kuantitatif",
   });
-  assert.match(out, /KONTRAK RESEARCH BLUEPRINT/);
+  assert.match(out, /ACUAN PENELITIAN/);
   assert.match(out, /1\. Apakah literasi digital/);
   assert.match(out, /2\. Apakah dukungan pimpinan/);
   assert.match(out, /Literasi Digital/);

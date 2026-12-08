@@ -35,11 +35,11 @@ function chapterRule(
 ): string {
   switch (chapterNumber) {
     case 1:
-      return "ATURAN BAB I: Kunci rumusan masalah dan tujuan penelitian persis seperti kontrak (jumlah, urutan, dan makna sama). Latar belakang harus bermuara pada rumusan masalah tersebut.";
+      return "ATURAN BAB I: Kunci rumusan masalah dan tujuan penelitian persis seperti acuan penelitian (jumlah, urutan, dan makna sama). Latar belakang harus bermuara pada rumusan masalah tersebut.";
     case 2:
-      return "ATURAN BAB II: Bedah hanya variabel, teori, dan kerangka yang tercantum di kontrak. Jangan menambah variabel atau teori inti baru di luar kontrak.";
+      return "ATURAN BAB II: Bedah hanya variabel, teori, dan kerangka yang tercantum di acuan penelitian. Jangan menambah variabel atau teori inti baru di luar acuan tersebut.";
     case 3:
-      return "ATURAN BAB III: Gunakan persis metode, objek/lokasi, sumber data, dan teknik analisis yang tercantum di kontrak. Jangan mengganti desain penelitian.";
+      return "ATURAN BAB III: Gunakan persis metode, objek/lokasi, sumber data, dan teknik analisis yang tercantum di acuan penelitian. Jangan mengganti desain penelitian.";
     default:
       if (
         isClosingChapter ||
@@ -48,12 +48,12 @@ function chapterRule(
           chapterNumber === totalChapters) ||
         (chapterNumber === 5 && (!totalChapters || totalChapters <= 5))
       ) {
-        return "ATURAN BAB PENUTUP: Simpulan menjawab setiap rumusan masalah sesuai nomor di kontrak dan konsisten dengan ringkasan temuan; saran harus berpijak pada temuan tersebut.";
+        return "ATURAN BAB PENUTUP: Simpulan menjawab setiap rumusan masalah sesuai nomor di acuan penelitian dan konsisten dengan ringkasan temuan; saran harus berpijak pada temuan tersebut.";
       }
       if (chapterNumber !== undefined && chapterNumber >= 4) {
-        return "ATURAN BAB HASIL & PEMBAHASAN: Jawab setiap rumusan masalah dan hipotesis satu per satu sesuai nomor di kontrak. Jangan mengarang temuan di luar data pengguna atau ringkasan temuan.";
+        return "ATURAN BAB HASIL & PEMBAHASAN: Jawab setiap rumusan masalah dan hipotesis satu per satu sesuai nomor di acuan penelitian. Jangan mengarang temuan di luar data pengguna atau ringkasan temuan.";
       }
-      return "ATURAN UMUM: Isi harus selaras dengan kontrak ini dan tidak boleh bertentangan dengannya.";
+      return "ATURAN UMUM: Isi harus selaras dengan acuan penelitian ini dan tidak boleh bertentangan dengannya.";
   }
 }
 
@@ -69,7 +69,8 @@ export function formatBlueprintContract(
   const qual = group === "qualitative" || group === "mixed";
 
   const lines: string[] = [
-    "=== KONTRAK RESEARCH BLUEPRINT (SUMBER KEBENARAN, JANGAN DIUBAH) ===",
+    "=== ACUAN PENELITIAN (SUMBER KEBENARAN, JANGAN DIUBAH) ===",
+    "Jangan pernah menyebut frasa internal seperti 'kontrak penelitian', 'acuan penelitian ini', atau 'research blueprint' di dalam naskah.",
   ];
   const field = (label: string, value: string) => {
     if (value) lines.push(`${label}: ${clip(value, MAX_FIELD)}`);
