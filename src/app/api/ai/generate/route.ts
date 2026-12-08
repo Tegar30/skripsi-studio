@@ -297,6 +297,9 @@ export const POST = withAuth(async (request, { supabase, user }) => {
         });
 
         if (fresh.length > 0 && project) {
+          if (request.signal.aborted) {
+            throw new Error("Request aborted before DB write");
+          }
           const rows = fresh.map((item) => ({
             project_id: project.id,
             file_url:
@@ -613,6 +616,9 @@ export const POST = withAuth(async (request, { supabase, user }) => {
           .filter((g) => g.url && !existingUrls.has(g.url))
           .slice(0, 5);
         if (newGround.length > 0) {
+          if (request.signal.aborted) {
+            throw new Error("Request aborted before DB write");
+          }
           const groundRows = newGround.map((g) => ({
             project_id: project.id,
             file_url: g.url,
