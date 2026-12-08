@@ -761,148 +761,18 @@ export async function buildDocxDocument(
       ? NumberFormat.DECIMAL
       : NumberFormat.LOWER_ROMAN;
 
-  const titleText = (project.title ?? "SKRIPSI").toUpperCase();
-  const researchTypeText = (project.research_type ?? "SKRIPSI").toUpperCase();
-  const studentNameText = (project.student_name ?? "").toUpperCase();
-  const studentNimText = project.student_nim ?? "";
-  const majorText = (project.major ?? "").toUpperCase();
-  const facultyText = (project.faculty ?? "").toUpperCase();
-  const universityText = (project.university_name ?? "").toUpperCase();
-
-  const coverChildren: Paragraph[] = [
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 240, line: lineSpacing },
-      children: [
-        new TextRun({
-          text: titleText,
-          font,
-          size: coverTitleSizeHalfPt,
-          bold: true,
-        }),
-      ],
-    }),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { before: 240, after: 480, line: lineSpacing },
-      children: [
-        new TextRun({
-          text: researchTypeText,
-          font,
-          size: bodySizeHalfPt,
-          bold: true,
-        }),
-      ],
-    }),
-  ];
-
-  const logo = await fetchLogoBuffer(project.logo_url);
-  if (logo) {
-    coverChildren.push(
-      new Paragraph({
-        alignment: AlignmentType.CENTER,
-        spacing: { before: 120, after: 360 },
-        children: [
-          new ImageRun({
-            data: logo.data,
-            type: logo.type,
-            transformation: { width: 110, height: 110 },
-          }),
-        ],
-      })
-    );
-  }
-
-  coverChildren.push(
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { before: 240, after: 80, line: lineSpacing },
-      children: [new TextRun({ text: "Oleh:", font, size: bodySizeHalfPt })],
-    }),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 60, line: lineSpacing },
-      children: [
-        new TextRun({
-          text: studentNameText,
-          font,
-          size: bodySizeHalfPt,
-          bold: true,
-        }),
-      ],
-    }),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 480, line: lineSpacing },
-      children: [
-        new TextRun({
-          text: `NPM/NIM: ${studentNimText}`,
-          font,
-          size: bodySizeHalfPt,
-          bold: true,
-        }),
-      ],
-    }),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { before: 360, after: 60, line: lineSpacing },
-      children: [
-        new TextRun({
-          text: `PROGRAM STUDI ${majorText}`,
-          font,
-          size: bodySizeHalfPt,
-          bold: true,
-        }),
-      ],
-    }),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 60, line: lineSpacing },
-      children: [
-        new TextRun({
-          text: `FAKULTAS ${facultyText}`,
-          font,
-          size: bodySizeHalfPt,
-          bold: true,
-        }),
-      ],
-    }),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 60, line: lineSpacing },
-      children: [
-        new TextRun({
-          text: universityText,
-          font,
-          size: bodySizeHalfPt,
-          bold: true,
-        }),
-      ],
-    }),
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { after: 120, line: lineSpacing },
-      children: [
-        new TextRun({
-          text: String(new Date().getFullYear()),
-          font,
-          size: bodySizeHalfPt,
-          bold: true,
-        }),
-      ],
-    })
-  );
-
-  const coverSection: ISectionOptions = {
-    properties: {
-      titlePage: true,
-      page: {
-        size: { width: paperWidth, height: paperHeight },
-        margin: marginSetup,
-      },
-    },
-    children: coverChildren,
-  };
+  const coverSection = await buildCoverSection({
+    project,
+    font,
+    bodySizeHalfPt,
+    coverTitleSizeHalfPt,
+    lineSpacing,
+    paragraphAfter,
+    bodyAlign,
+    paperWidth,
+    paperHeight,
+    marginSetup,
+  });
 
   const rawChapters = chaptersArg ?? project.chapters ?? [];
   const sortedChapters = [...rawChapters].sort(
@@ -910,6 +780,201 @@ export async function buildDocxDocument(
   );
   const syncedCaptions = extractSyncedCaptions(sortedChapters);
   const includeAbstract = areAllChaptersComplete(sortedChapters);
+  const frontMatterSection = buildFrontMatterSection({
+    project,
+    sortedChapters,
+    syncedCaptions,
+    includeAbstract,
+    layout,
+    page,
+    font,
+    bodySizeHalfPt,
+    headingSizeHalfPt,
+    lineSpacing,
+    paragraphAfter,
+    bodyAlign,
+    paperWidth,
+    paperHeight,
+    marginSetup,
+    frontMatterFormat,
+    hideFrontMatterNumbers,
+  });
+
+  // Body: format mengikuti layout_preferences (di atas)
+  const pageNumPos = layout?.page_number_position ?? "bottom_center_top_right";
+  const useArabicChapter = layout?.chapter_number_format === "arab";
+
+  const chapterSections: ISectionOptions[] = sortedChapters.map(
+    (chapter, index) => {
+      const chapterNumLabel = useArabicChapter
+        ? String(chapter.chapter_number)
+        : toRomanNumeral(chapter.chapter_number);
+      const chTitle = normalizeChapterTitle(chapter.title ?? "").toUpperCase();
+
+      const headerParagraph = new Paragraph({
+        heading: HeadingLevel.HEADING_1,
+        alignment: AlignmentType.CENTER,
+        spacing: { after: 240, line: lineSpacing },
+        children: [
+          new TextRun({
+            text: `BAB ${chapterNumLabel}`,
+            font,
+            size: headingSizeHalfPt,
+            bold: boldHeading,
+          }),
+          new TextRun({
+            text: chTitle,
+            font,
+            size: headingSizeHalfPt,
+            bold: boldHeading,
+            break: 1,
+          }),
+        ],
+      });
+
+      const bodyParagraphs = buildChapterParagraphs(
+        chapter.content ?? "",
+        font,
+        bodySizeHalfPt,
+        subchapterSizeHalfPt,
+        captionSizeHalfPt,
+        lineSpacing,
+        paragraphAfter,
+        firstLineTwip,
+        boldHeading,
+        bodyAlign,
+        tableSizeHalfPt,
+        layout?.source_prefix ?? "Sumber:"
+      );
+
+      const pageNumParagraph = (alignment: DocxAlign) =>
+        new Paragraph({
+          alignment,
+          children: [
+            new TextRun({
+              font,
+              size: bodySizeHalfPt,
+              children: [PageNumber.CURRENT],
+            }),
+          ],
+        });
+
+      const emptyHeader = new Header({ children: [] });
+      const emptyFooter = new Footer({ children: [] });
+      const bottomCenterFooter = new Footer({
+        children: [pageNumParagraph(AlignmentType.CENTER)],
+      });
+      const bottomRightFooter = new Footer({
+        children: [pageNumParagraph(AlignmentType.RIGHT)],
+      });
+      const topRightHeader = new Header({
+        children: [pageNumParagraph(AlignmentType.RIGHT)],
+      });
+
+      const headers =
+        pageNumPos === "bottom_center_all" || pageNumPos === "bottom_right_all"
+          ? { first: emptyHeader, default: emptyHeader }
+          : { first: emptyHeader, default: topRightHeader };
+
+      const footers =
+        pageNumPos === "bottom_center_all"
+          ? { first: bottomCenterFooter, default: bottomCenterFooter }
+          : pageNumPos === "bottom_right_all"
+            ? { first: bottomRightFooter, default: bottomRightFooter }
+            : { first: bottomCenterFooter, default: emptyFooter };
+
+      return {
+        properties: {
+          type: SectionType.NEXT_PAGE,
+          titlePage: true,
+          page: {
+            size: { width: paperWidth, height: paperHeight },
+            margin: marginSetup,
+            pageNumbers: {
+              start: index === 0 ? 1 : undefined,
+              formatType: bodyFormat,
+            },
+          },
+        },
+        headers,
+        footers,
+        children: [headerParagraph, ...bodyParagraphs],
+      };
+    }
+  );
+
+  const sections: ISectionOptions[] = [
+    coverSection,
+    frontMatterSection,
+    ...chapterSections,
+  ];
+
+  const refs = (referencesArg ?? []).filter(
+    (r) => r && (r.title || (r.authors && r.authors.length > 0))
+  );
+  if (refs.length > 0) {
+    const refParagraphs = buildBibliographyParagraphs({
+      references: refs,
+      font,
+      bodySizeHalfPt,
+      headingSizeHalfPt,
+      lineSpacing,
+    });
+    sections.push({
+      properties: {
+        type: SectionType.NEXT_PAGE,
+        page: {
+          size: { width: paperWidth, height: paperHeight },
+          margin: marginSetup,
+        },
+      },
+      children: refParagraphs,
+    });
+  }
+
+  return new Document({
+    features: { updateFields: true },
+    sections,
+  });
+}
+
+export function buildFrontMatterSection({
+  project,
+  sortedChapters,
+  syncedCaptions,
+  includeAbstract,
+  layout = null,
+  page = { first_line_indent: 1.27 },
+  font = "Times New Roman",
+  bodySizeHalfPt = 24,
+  headingSizeHalfPt = 28,
+  lineSpacing = 360,
+  paragraphAfter = 0,
+  bodyAlign = AlignmentType.JUSTIFIED,
+  paperWidth = 11906,
+  paperHeight = 16838,
+  marginSetup = { top: 1701, bottom: 1701, left: 2268, right: 1701 },
+  frontMatterFormat = NumberFormat.LOWER_ROMAN,
+  hideFrontMatterNumbers = false,
+}: {
+  project: Project;
+  sortedChapters: Chapter[];
+  syncedCaptions: { tables: string[]; figures: string[] };
+  includeAbstract: boolean;
+  layout?: ReturnType<typeof parseLayoutPreferences> | null;
+  page?: { first_line_indent?: number };
+  font?: string;
+  bodySizeHalfPt?: number;
+  headingSizeHalfPt?: number;
+  lineSpacing?: number;
+  paragraphAfter?: number;
+  bodyAlign?: (typeof AlignmentType)[keyof typeof AlignmentType];
+  paperWidth?: number;
+  paperHeight?: number;
+  marginSetup?: { top: number; bottom: number; left: number; right: number };
+  frontMatterFormat?: (typeof NumberFormat)[keyof typeof NumberFormat];
+  hideFrontMatterNumbers?: boolean;
+}): ISectionOptions {
   const abstractLineSpacing = spacingToLineValue(
     layout ? layout.abstract_bibliography_spacing : 1.0
   );
@@ -1214,179 +1279,238 @@ export async function buildDocxDocument(
     },
     children: frontMatterChildren,
   };
+  return frontMatterSection;
+}
 
-  // Body: format mengikuti layout_preferences (di atas)
-  const pageNumPos = layout?.page_number_position ?? "bottom_center_top_right";
-  const useArabicChapter = layout?.chapter_number_format === "arab";
+export async function buildCoverSection({
+  project,
+  font = "Times New Roman",
+  bodySizeHalfPt = 24,
+  coverTitleSizeHalfPt = 28,
+  lineSpacing = 360,
+  paragraphAfter = 0,
+  bodyAlign = AlignmentType.JUSTIFIED,
+  paperWidth = 11906,
+  paperHeight = 16838,
+  marginSetup = { top: 1701, bottom: 1701, left: 2268, right: 1701 },
+}: {
+  project: Project;
+  font?: string;
+  bodySizeHalfPt?: number;
+  coverTitleSizeHalfPt?: number;
+  lineSpacing?: number;
+  paragraphAfter?: number;
+  bodyAlign?: (typeof AlignmentType)[keyof typeof AlignmentType];
+  paperWidth?: number;
+  paperHeight?: number;
+  marginSetup?: { top: number; bottom: number; left: number; right: number };
+}): Promise<ISectionOptions> {
+  const titleText = (project.title ?? "SKRIPSI").toUpperCase();
+  const researchTypeText = (project.research_type ?? "SKRIPSI").toUpperCase();
+  const studentNameText = (project.student_name ?? "").toUpperCase();
+  const studentNimText = project.student_nim ?? "";
+  const majorText = (project.major ?? "").toUpperCase();
+  const facultyText = (project.faculty ?? "").toUpperCase();
+  const universityText = (project.university_name ?? "").toUpperCase();
 
-  const chapterSections: ISectionOptions[] = sortedChapters.map(
-    (chapter, index) => {
-      const chapterNumLabel = useArabicChapter
-        ? String(chapter.chapter_number)
-        : toRomanNumeral(chapter.chapter_number);
-      const chTitle = normalizeChapterTitle(chapter.title ?? "").toUpperCase();
-
-      const headerParagraph = new Paragraph({
-        heading: HeadingLevel.HEADING_1,
-        alignment: AlignmentType.CENTER,
-        spacing: { after: 240, line: lineSpacing },
-        children: [
-          new TextRun({
-            text: `BAB ${chapterNumLabel}`,
-            font,
-            size: headingSizeHalfPt,
-            bold: boldHeading,
-          }),
-          new TextRun({
-            text: chTitle,
-            font,
-            size: headingSizeHalfPt,
-            bold: boldHeading,
-            break: 1,
-          }),
-        ],
-      });
-
-      const bodyParagraphs = buildChapterParagraphs(
-        chapter.content ?? "",
-        font,
-        bodySizeHalfPt,
-        subchapterSizeHalfPt,
-        captionSizeHalfPt,
-        lineSpacing,
-        paragraphAfter,
-        firstLineTwip,
-        boldHeading,
-        bodyAlign,
-        tableSizeHalfPt,
-        layout?.source_prefix ?? "Sumber:"
-      );
-
-      const pageNumParagraph = (alignment: DocxAlign) =>
-        new Paragraph({
-          alignment,
-          children: [
-            new TextRun({
-              font,
-              size: bodySizeHalfPt,
-              children: [PageNumber.CURRENT],
-            }),
-          ],
-        });
-
-      const emptyHeader = new Header({ children: [] });
-      const emptyFooter = new Footer({ children: [] });
-      const bottomCenterFooter = new Footer({
-        children: [pageNumParagraph(AlignmentType.CENTER)],
-      });
-      const bottomRightFooter = new Footer({
-        children: [pageNumParagraph(AlignmentType.RIGHT)],
-      });
-      const topRightHeader = new Header({
-        children: [pageNumParagraph(AlignmentType.RIGHT)],
-      });
-
-      const headers =
-        pageNumPos === "bottom_center_all" || pageNumPos === "bottom_right_all"
-          ? { first: emptyHeader, default: emptyHeader }
-          : { first: emptyHeader, default: topRightHeader };
-
-      const footers =
-        pageNumPos === "bottom_center_all"
-          ? { first: bottomCenterFooter, default: bottomCenterFooter }
-          : pageNumPos === "bottom_right_all"
-            ? { first: bottomRightFooter, default: bottomRightFooter }
-            : { first: bottomCenterFooter, default: emptyFooter };
-
-      return {
-        properties: {
-          type: SectionType.NEXT_PAGE,
-          titlePage: true,
-          page: {
-            size: { width: paperWidth, height: paperHeight },
-            margin: marginSetup,
-            pageNumbers: {
-              start: index === 0 ? 1 : undefined,
-              formatType: bodyFormat,
-            },
-          },
-        },
-        headers,
-        footers,
-        children: [headerParagraph, ...bodyParagraphs],
-      };
-    }
-  );
-
-  const sections: ISectionOptions[] = [
-    coverSection,
-    frontMatterSection,
-    ...chapterSections,
+  const coverChildren: Paragraph[] = [
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 240, line: lineSpacing },
+      children: [
+        new TextRun({
+          text: titleText,
+          font,
+          size: coverTitleSizeHalfPt,
+          bold: true,
+        }),
+      ],
+    }),
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 240, after: 480, line: lineSpacing },
+      children: [
+        new TextRun({
+          text: researchTypeText,
+          font,
+          size: bodySizeHalfPt,
+          bold: true,
+        }),
+      ],
+    }),
   ];
 
-  const refs = (referencesArg ?? []).filter(
-    (r) => r && (r.title || (r.authors && r.authors.length > 0))
-  );
-  if (refs.length > 0) {
-    const sortedRefs = [...refs].sort((a, b) => {
-      const keyA = (a.authors?.[0] || a.title || "").toLowerCase();
-      const keyB = (b.authors?.[0] || b.title || "").toLowerCase();
-      return keyA.localeCompare(keyB, "id");
-    });
-    const refParagraphs: Paragraph[] = [
+  const logo = await fetchLogoBuffer(project.logo_url);
+  if (logo) {
+    coverChildren.push(
       new Paragraph({
-        heading: HeadingLevel.HEADING_1,
         alignment: AlignmentType.CENTER,
-        spacing: { after: 240, line: lineSpacing },
+        spacing: { before: 120, after: 360 },
         children: [
-          new TextRun({
-            text: "DAFTAR PUSTAKA",
-            font,
-            size: headingSizeHalfPt,
-            bold: true,
+          new ImageRun({
+            data: logo.data,
+            type: logo.type,
+            transformation: { width: 110, height: 110 },
           }),
         ],
-      }),
-      ...sortedRefs.map((ref) => {
-        const authors = ref.authors?.length ? ref.authors.join(", ") : "Anonim";
-        const year = ref.year ? `(${ref.year}).` : "(n.d.).";
-        const title = ref.title ? ` ${ref.title}.` : "";
-        const journal = ref.journal ? ` ${ref.journal}.` : "";
-        const link = ref.doi
-          ? ` https://doi.org/${ref.doi}`
-          : ref.url
-            ? ` ${ref.url}`
-            : "";
-        return new Paragraph({
-          alignment: AlignmentType.JUSTIFIED,
-          indent: { left: cmToTwip(1.25), hanging: cmToTwip(1.25) },
-          spacing: { after: 120, line: lineSpacing },
-          children: [
-            new TextRun({
-              text: `${authors} ${year}${title}${journal}${link}`,
-              font,
-              size: bodySizeHalfPt,
-            }),
-          ],
-        });
-      }),
-    ];
-    sections.push({
-      properties: {
-        type: SectionType.NEXT_PAGE,
-        page: {
-          size: { width: paperWidth, height: paperHeight },
-          margin: marginSetup,
-        },
-      },
-      children: refParagraphs,
-    });
+      })
+    );
   }
 
-  return new Document({
-    features: { updateFields: true },
-    sections,
+  coverChildren.push(
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 240, after: 80, line: lineSpacing },
+      children: [new TextRun({ text: "Oleh:", font, size: bodySizeHalfPt })],
+    }),
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 60, line: lineSpacing },
+      children: [
+        new TextRun({
+          text: studentNameText,
+          font,
+          size: bodySizeHalfPt,
+          bold: true,
+        }),
+      ],
+    }),
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 480, line: lineSpacing },
+      children: [
+        new TextRun({
+          text: `NPM/NIM: ${studentNimText}`,
+          font,
+          size: bodySizeHalfPt,
+          bold: true,
+        }),
+      ],
+    }),
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 360, after: 60, line: lineSpacing },
+      children: [
+        new TextRun({
+          text: `PROGRAM STUDI ${majorText}`,
+          font,
+          size: bodySizeHalfPt,
+          bold: true,
+        }),
+      ],
+    }),
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 60, line: lineSpacing },
+      children: [
+        new TextRun({
+          text: `FAKULTAS ${facultyText}`,
+          font,
+          size: bodySizeHalfPt,
+          bold: true,
+        }),
+      ],
+    }),
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 60, line: lineSpacing },
+      children: [
+        new TextRun({
+          text: universityText,
+          font,
+          size: bodySizeHalfPt,
+          bold: true,
+        }),
+      ],
+    }),
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 120, line: lineSpacing },
+      children: [
+        new TextRun({
+          text: String(new Date().getFullYear()),
+          font,
+          size: bodySizeHalfPt,
+          bold: true,
+        }),
+      ],
+    })
+  );
+
+  return {
+    properties: {
+      titlePage: true,
+      page: {
+        size: { width: paperWidth, height: paperHeight },
+        margin: marginSetup,
+      },
+    },
+    children: coverChildren,
+  };
+}
+
+export function buildBibliographyParagraphs({
+  references,
+  font = "Times New Roman",
+  bodySizeHalfPt = 24,
+  headingSizeHalfPt = 28,
+  lineSpacing = 360,
+}: {
+  references: DocxReferenceItem[];
+  font?: string;
+  bodySizeHalfPt?: number;
+  headingSizeHalfPt?: number;
+  lineSpacing?: number;
+}): Paragraph[] {
+  const refs = references.filter(
+    (r) => r && (r.title || (r.authors && r.authors.length > 0))
+  );
+  if (refs.length === 0) return [];
+
+  const sortedRefs = [...refs].sort((a, b) => {
+    const keyA = (a.authors?.[0] || a.title || "").toLowerCase();
+    const keyB = (b.authors?.[0] || b.title || "").toLowerCase();
+    return keyA.localeCompare(keyB, "id");
   });
+
+  return [
+    new Paragraph({
+      heading: HeadingLevel.HEADING_1,
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 240, line: lineSpacing },
+      children: [
+        new TextRun({
+          text: "DAFTAR PUSTAKA",
+          font,
+          size: headingSizeHalfPt,
+          bold: true,
+        }),
+      ],
+    }),
+    ...sortedRefs.map((ref) => {
+      const authors = ref.authors?.length ? ref.authors.join(", ") : "Anonim";
+      const year = ref.year ? `(${ref.year}).` : "(n.d.).";
+      const title = ref.title ? ` ${ref.title}.` : "";
+      const journal = ref.journal ? ` ${ref.journal}.` : "";
+      const link = ref.doi
+        ? ` https://doi.org/${ref.doi}`
+        : ref.url
+          ? ` ${ref.url}`
+          : "";
+      return new Paragraph({
+        alignment: AlignmentType.JUSTIFIED,
+        indent: { left: cmToTwip(1.25), hanging: cmToTwip(1.25) },
+        spacing: { after: 120, line: lineSpacing },
+        children: [
+          new TextRun({
+            text: `${authors} ${year}${title}${journal}${link}`,
+            font,
+            size: bodySizeHalfPt,
+          }),
+        ],
+      });
+    }),
+  ];
 }
 
 function downloadBlob(blob: Blob, filename: string) {

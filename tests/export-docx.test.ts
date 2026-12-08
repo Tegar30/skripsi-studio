@@ -5,7 +5,10 @@ import {
   areAllChaptersComplete,
   buildAutoAbstractLines,
   buildAutoEnglishAbstractLines,
+  buildBibliographyParagraphs,
+  buildCoverSection,
   buildDocxDocument,
+  buildFrontMatterSection,
   extractSyncedCaptions,
   formatAutoSourceLine,
   hasFollowingSourceLine,
@@ -208,4 +211,44 @@ test("formatAutoSourceLine and hasFollowingSourceLine handle Sumber:/Source: bel
     hasFollowingSourceLine(["| A | B |", "Source: BPS (2025)"], 0),
     true
   );
+});
+
+test("buildBibliographyParagraphs returns empty for no valid refs and formats sorted refs", () => {
+  assert.deepEqual(buildBibliographyParagraphs({ references: [] }), []);
+  assert.deepEqual(buildBibliographyParagraphs({ references: [{}] }), []);
+
+  const paragraphs = buildBibliographyParagraphs({
+    references: [
+      { authors: ["Zainal"], year: 2022, title: "Buku Z" },
+      { authors: ["Andi"], year: 2024, title: "Artikel A", doi: "10.1234/a" },
+    ],
+  });
+  // 1 heading ("DAFTAR PUSTAKA") + 2 sorted reference paragraphs
+  assert.equal(paragraphs.length, 3);
+});
+
+test("buildCoverSection produces a titlePage section with cover paragraphs", async () => {
+  const section = await buildCoverSection({
+    project: {
+      id: "p1",
+      title: "Analisis Sistem",
+      student_name: "Budi",
+      student_nim: "12345",
+      major: "Informatika",
+      faculty: "Teknik",
+      university_name: "Universitas Nusantara",
+    } as Project,
+  });
+  assert.equal(section.properties?.titlePage, true);
+  assert.ok(Array.isArray(section.children) && section.children.length >= 9);
+});
+
+test("buildFrontMatterSection produces front matter children with ToC", () => {
+  const section = buildFrontMatterSection({
+    project: { id: "p1", title: "Skripsi" } as Project,
+    sortedChapters: [],
+    syncedCaptions: { tables: [], figures: [] },
+    includeAbstract: false,
+  });
+  assert.ok(Array.isArray(section.children) && section.children.length > 0);
 });
