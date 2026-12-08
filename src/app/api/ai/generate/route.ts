@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
-import { runParagraphAiGeneration, getMethodProfile } from "@/lib/ai-client";
+import {
+  getBrowsingProviderId,
+  getMethodProfile,
+  runAiGeneration,
+  runParagraphAiGeneration,
+} from "@/lib/ai-client";
 import { withAuth } from "@/lib/route-auth";
 import { cleanText, isUuid } from "@/lib/server-validation";
 import { parseRefSettings } from "@/lib/preferences";
@@ -543,6 +548,29 @@ export const POST = withAuth(async (request, { supabase, user }) => {
           ? "Belum ada data lapangan pribadi. Gunakan referensi terverifikasi dan data sekunder; dilarang menyelipkan penanda [PERLU DATA LAPANGAN: ...] atau mengarang angka."
           : "Belum ada data lapangan pribadi. Jangan mengarang angka atau temuan fiktif; sajikan kerangka analisis yang terstruktur.";
 
+      let webGroundingNote = "";
+      const browsingProviderId = await getBrowsingProviderId(supabase, user.id);
+      if (
+        browsingProviderId ||
+        parseRefSettings(project?.ref_settings, project?.sumber_referensi)
+          .internetSearch
+      ) {
+        try {
+          const searchRes = await runAiGeneration({
+            supabase,
+            userId: user.id,
+            useGoogleSearch: true,
+            temperature: 0.2,
+            prompt: `Cari fakta, data resmi (BPS/pemerintah), peraturan perundang-undangan, atau berita tepercaya yang relevan untuk topik skripsi "${project?.title || ""}" khusus bagian "${subchapterTitle || chapterTitle}". Ringkas maksimal 5 poin singkat beserta sumber/tahun/URL-nya. Jika tidak ada hasil valid, jawab kosong.`,
+          });
+          if (searchRes.groundingUsed && searchRes.text.trim()) {
+            webGroundingNote = `Temuan browsing web terverifikasi (Google Search):\n${searchRes.text.trim().slice(0, 2500)}`;
+          }
+        } catch {
+          // Browsing bersifat opsional; jangan blokir penulisan jika gagal.
+        }
+      }
+
       const bundle = buildPrompt({
         project: project || ({} as Project),
         chapterNumber,
@@ -555,6 +583,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
           formatSectionBlueprint(blueprint),
           hierarchy ? `Hierarki bagian: ${hierarchy}` : "",
           dataBlock,
+          webGroundingNote,
           previousContext ? `Konteks antarbab:\n${previousContext}` : "",
         ]
           .filter(Boolean)

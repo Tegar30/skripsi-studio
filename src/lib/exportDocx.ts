@@ -1423,6 +1423,32 @@ export async function buildCoverSection({
         }),
       ],
     }),
+    ...(typeof (
+      project.layout_preferences as Record<string, unknown> | undefined
+    )?.campus_city === "string" &&
+    String(
+      (project.layout_preferences as Record<string, unknown>).campus_city
+    ).trim()
+      ? [
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { after: 60, line: lineSpacing },
+            children: [
+              new TextRun({
+                text: String(
+                  (project.layout_preferences as Record<string, unknown>)
+                    .campus_city
+                )
+                  .trim()
+                  .toUpperCase(),
+                font,
+                size: bodySizeHalfPt,
+                bold: true,
+              }),
+            ],
+          }),
+        ]
+      : []),
     new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { after: 120, line: lineSpacing },

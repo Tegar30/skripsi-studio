@@ -201,6 +201,25 @@ async function executeOpenAiCompatibleCall(
   return json.choices?.[0]?.message?.content || "";
 }
 
+export async function getBrowsingProviderId(
+  supabase: SupabaseClient,
+  userId: string
+): Promise<string | null> {
+  try {
+    const { data, error } = await supabase
+      .from("user_profiles")
+      .select("layout_preferences")
+      .eq("id", userId)
+      .maybeSingle();
+    if (error || !data) return null;
+    const prefs = data.layout_preferences as Record<string, unknown> | null;
+    const id = prefs?.browsing_provider_id;
+    return typeof id === "string" && id.trim() ? id.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function runAiGeneration(options: {
   supabase: SupabaseClient;
   userId: string;
@@ -217,7 +236,23 @@ export async function runAiGeneration(options: {
     useGoogleSearch,
     temperature,
   } = options;
-  const userProviders = await getUserProviders(supabase, userId);
+  const [userProviders, browsingProviderId] = await Promise.all([
+    getUserProviders(supabase, userId),
+    getBrowsingProviderId(supabase, userId),
+  ]);
+
+  const orderedProviders = [...userProviders].sort((a, b) => {
+    if (useGoogleSearch) {
+      const aMatch =
+        a.id === browsingProviderId ? 0 : a.provider_type === "gemini" ? 1 : 2;
+      const bMatch =
+        b.id === browsingProviderId ? 0 : b.provider_type === "gemini" ? 1 : 2;
+      return aMatch - bMatch;
+    }
+    const aBrowsing = a.id === browsingProviderId ? 1 : 0;
+    const bBrowsing = b.id === browsingProviderId ? 1 : 0;
+    return aBrowsing - bBrowsing;
+  });
 
   const candidates: Array<{
     label: string;
@@ -242,8 +277,8 @@ export async function runAiGeneration(options: {
     candidates.push({ ...c, model });
   };
 
-  if (userProviders.length > 0) {
-    for (const p of userProviders) {
+  if (orderedProviders.length > 0) {
+    for (const p of orderedProviders) {
       let plainKey = "";
       try {
         plainKey = decryptApiKey(p.api_key || "").trim();

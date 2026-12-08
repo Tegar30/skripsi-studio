@@ -97,6 +97,31 @@ export default function SettingsPage() {
     router.replace("/login?redirect=%2Fdashboard%2Fpengaturan");
   };
 
+  const [browsingProviderId, setBrowsingProviderId] = useState<string | null>(
+    null
+  );
+  const [layoutPrefs, setLayoutPrefs] = useState<Record<string, unknown>>({});
+  const [campusCity, setCampusCity] = useState("");
+
+  const toggleBrowsingProvider = async (
+    providerId: string,
+    checked: boolean
+  ) => {
+    const nextId = checked ? providerId : null;
+    const nextLayout = { ...layoutPrefs, browsing_provider_id: nextId };
+    setBrowsingProviderId(nextId);
+    setLayoutPrefs(nextLayout);
+    try {
+      await authFetch("/api/account/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ layout_preferences: nextLayout }),
+      });
+    } catch {
+      // Abaikan error jaringan sementara
+    }
+  };
+
   useEffect(() => {
     let redirected = false;
     const load = async () => {
@@ -116,7 +141,21 @@ export default function SettingsPage() {
         }
         if (res.ok) {
           const data = await res.json();
-          if (data.settings) setProfile((p) => ({ ...p, ...data.settings }));
+          if (data.settings) {
+            setProfile((p) => ({ ...p, ...data.settings }));
+            const lp =
+              (data.settings.layout_preferences as Record<string, unknown>) ||
+              {};
+            setLayoutPrefs(lp);
+            setBrowsingProviderId(
+              typeof lp.browsing_provider_id === "string"
+                ? lp.browsing_provider_id
+                : null
+            );
+            setCampusCity(
+              typeof lp.campus_city === "string" ? lp.campus_city : ""
+            );
+          }
         }
         const pRes = await authFetch("/api/account/providers");
         if (pRes.status === 401) {
@@ -153,7 +192,13 @@ export default function SettingsPage() {
       const res = await authFetch("/api/account/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(profile),
+        body: JSON.stringify({
+          ...profile,
+          layout_preferences: {
+            ...layoutPrefs,
+            campus_city: campusCity.trim(),
+          },
+        }),
       });
       if (res.status === 401) {
         redirectToLogin();
@@ -288,6 +333,13 @@ export default function SettingsPage() {
 
   const testProvider = async (p: UiProvider) => {
     setTesting(p.id);
+    const enabledModels = p.models.filter((m) => m.enabled).map((m) => m.id);
+    const models =
+      enabledModels.length > 0
+        ? enabledModels
+        : p.models[0]?.id
+          ? [p.models[0].id]
+          : [];
     try {
       const res = await authFetch("/api/ai/test-provider", {
         method: "POST",
@@ -297,11 +349,27 @@ export default function SettingsPage() {
           providerType: p.provider_type,
           baseUrl: p.base_url || undefined,
           apiKey: p.api_key?.trim() || undefined,
-          model: p.models.find((m) => m.enabled)?.id || p.models[0]?.id,
+          model: models[0],
+          models,
         }),
       });
       const data = await res.json();
-      if (res.ok) {
+      const results = Array.isArray(data.results)
+        ? (data.results as Array<{
+            model: string;
+            ok: boolean;
+            error?: string;
+          }>)
+        : null;
+      if (results && results.length > 0) {
+        const summary = results
+          .map((r) => (r.ok ? `✓ ${r.model}` : `✗ ${r.model}`))
+          .join(" · ");
+        setTestResult((r) => ({
+          ...r,
+          [p.id]: { ok: Boolean(data.ok), msg: summary },
+        }));
+      } else if (res.ok) {
         setTestResult((r) => ({
           ...r,
           [p.id]: {
@@ -539,6 +607,19 @@ export default function SettingsPage() {
                       setProfile({ ...profile, major: e.target.value })
                     }
                     placeholder="Nama program studi"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="campus_city" className={labelCls}>
+                    Kota
+                  </label>
+                  <input
+                    id="campus_city"
+                    autoComplete="off"
+                    className={inputCls}
+                    value={campusCity}
+                    onChange={(e) => setCampusCity(e.target.value)}
+                    placeholder="Contoh: Pekanbaru"
                   />
                 </div>
               </div>
@@ -896,6 +977,23 @@ export default function SettingsPage() {
                             className="h-4 w-4 rounded border-line text-accent focus-visible:ring-accent"
                           />
                           Aktif
+                        </label>
+                        <label
+                          className="inline-flex items-center gap-2 text-sm text-ink"
+                          title="Pakai API key Gemini ini khusus untuk browsing Google Search Grounding; saat menulis naskah otomatis beralih ke API key lain."
+                        >
+                          <input
+                            type="checkbox"
+                            checked={browsingProviderId === p.id}
+                            onChange={(e) =>
+                              void toggleBrowsingProvider(
+                                p.id,
+                                e.target.checked
+                              )
+                            }
+                            className="h-4 w-4 rounded border-line text-accent focus-visible:ring-accent"
+                          />
+                          Khusus Browsing Google
                         </label>
                         <button
                           type="button"

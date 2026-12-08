@@ -22,6 +22,11 @@ export const POST = withAuth(async (request, { supabase, user }) => {
     let baseUrl = cleanText(body.baseUrl, 500);
     let apiKey = cleanText(body.apiKey, 500);
     const model = cleanText(body.model, 200);
+    const modelsRaw = Array.isArray(body.models)
+      ? body.models.map((m) => cleanText(m, 200)).filter(Boolean)
+      : [];
+    const modelsToTest =
+      modelsRaw.length > 0 ? modelsRaw : model ? [model] : [];
 
     if (!isProviderType(providerType)) {
       return NextResponse.json(
@@ -62,7 +67,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
       );
     }
 
-    if (!model) {
+    if (modelsToTest.length === 0) {
       return NextResponse.json(
         { error: "Model wajib diisi untuk pengujian." },
         { status: 400 }
@@ -73,21 +78,38 @@ export const POST = withAuth(async (request, { supabase, user }) => {
     const type = providerType as ProviderType;
 
     if (type === "gemini") {
-      const normalizedModel = normalizeGeminiModel(model);
       const { GoogleGenAI } = await import("@google/genai");
       const client = new GoogleGenAI({ apiKey });
-      const response = await client.models.generateContent({
-        model: normalizedModel,
-        contents: testPrompt,
-      });
-      const text = response.text || "";
-      return NextResponse.json({
-        ok: true,
-        model: normalizedModel,
-        usedModel: normalizedModel,
-        provider: type,
-        response: text.slice(0, 200),
-      });
+      const results = await Promise.all(
+        modelsToTest.map(async (m) => {
+          const normalizedModel = normalizeGeminiModel(m);
+          try {
+            await client.models.generateContent({
+              model: normalizedModel,
+              contents: testPrompt,
+            });
+            return { model: normalizedModel, ok: true };
+          } catch (err) {
+            return {
+              model: normalizedModel,
+              ok: false,
+              error: ((err as Error).message || "Gagal").slice(0, 120),
+            };
+          }
+        })
+      );
+      const firstOk = results.find((r) => r.ok);
+      return NextResponse.json(
+        {
+          ok: Boolean(firstOk),
+          model: firstOk?.model || results[0].model,
+          usedModel: firstOk?.model,
+          provider: type,
+          results,
+          error: firstOk ? undefined : results[0]?.error || "Semua model gagal",
+        },
+        { status: firstOk ? 200 : 400 }
+      );
     }
 
     if (!baseUrl) {

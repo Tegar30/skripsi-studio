@@ -223,6 +223,7 @@ function NewProjectForm() {
   const [universityName, setUniversityName] = useState("");
   const [major, setMajor] = useState("");
   const [faculty, setFaculty] = useState("");
+  const [campusCity, setCampusCity] = useState("");
   const [campusLogo, setCampusLogo] = useState<string | null>(null);
   const [manualLogo, setManualLogo] = useState(false);
   const [citationStyle, setCitationStyle] = useState("APA 7th");
@@ -392,10 +393,13 @@ function NewProjectForm() {
             if (s.faculty) setFaculty((prev) => prev || s.faculty);
             if (s.major) setMajor((prev) => prev || s.major);
             if (s.citation_style) setCitationStyle(s.citation_style);
-            if (s.layout_preferences)
-              setLayoutPreferences(
-                s.layout_preferences as Record<string, unknown>
-              );
+            if (s.layout_preferences) {
+              const lp = s.layout_preferences as Record<string, unknown>;
+              setLayoutPreferences(lp);
+              if (typeof lp.campus_city === "string" && lp.campus_city) {
+                setCampusCity((prev) => prev || String(lp.campus_city));
+              }
+            }
             if (s.writing_style_prompts)
               setWritingStylePrompts(
                 s.writing_style_prompts as Record<string, unknown>
@@ -452,6 +456,9 @@ function NewProjectForm() {
             proj.research_blueprint as Record<string, unknown>
           );
         setLayoutPreferences(proj.layout_preferences ?? null);
+        const lp = proj.layout_preferences as
+          Record<string, unknown> | undefined;
+        if (typeof lp?.campus_city === "string") setCampusCity(lp.campus_city);
         setWritingStylePrompts(proj.writing_style_prompts ?? null);
         const loaded =
           proj.chapters && proj.chapters.length > 0
@@ -657,7 +664,10 @@ function NewProjectForm() {
       initialDataFile,
       pedoman_snapshot: effectivePedomanSnapshot,
       research_blueprint: researchBlueprint,
-      layout_preferences: layoutPreferences,
+      layout_preferences: {
+        ...(layoutPreferences ?? {}),
+        campus_city: campusCity.trim(),
+      },
       writing_style_prompts: writingStylePrompts,
       refFiles: refFiles.map(({ name, size }) => ({ name, size })),
       updated_at: new Date().toISOString(),
@@ -691,7 +701,10 @@ function NewProjectForm() {
       sumber_referensi: activeSources,
       pedoman_snapshot: effectivePedomanSnapshot,
       research_blueprint: researchBlueprint,
-      layout_preferences: layoutPreferences,
+      layout_preferences: {
+        ...(layoutPreferences ?? {}),
+        campus_city: campusCity.trim(),
+      },
       writing_style_prompts: writingStylePrompts,
       updated_at: payload.updated_at,
     };
@@ -887,6 +900,7 @@ function NewProjectForm() {
                 ["Nama Kampus", universityName, setUniversityName, "kampus"],
                 ["Jurusan / Program Studi", major, setMajor, "jurusan"],
                 ["Fakultas", faculty, setFaculty, "fakultas"],
+                ["Kota", campusCity, setCampusCity, "kota"],
               ] as const
             ).map(([label, value, setter, id]) => (
               <div key={id} className="space-y-1">
