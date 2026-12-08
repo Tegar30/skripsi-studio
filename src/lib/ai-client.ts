@@ -206,9 +206,9 @@ export async function getBrowsingProviderId(
 ): Promise<string | null> {
   try {
     const { data, error } = await supabase
-      .from("user_profiles")
+      .from("user_account_settings")
       .select("layout_preferences")
-      .eq("id", userId)
+      .eq("user_id", userId)
       .maybeSingle();
     if (error || !data) return null;
     const prefs = data.layout_preferences as Record<string, unknown> | null;
