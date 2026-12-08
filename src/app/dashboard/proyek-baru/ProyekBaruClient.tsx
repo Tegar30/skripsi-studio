@@ -350,7 +350,7 @@ function NewProjectForm() {
         if (t) setTitle(t);
         if (m && METHODS.includes(m)) setMethod(m);
       }
-      if (varX || varY) {
+      if ((varX || varY) && !handoff) {
         setResearchBlueprint({ varX: varX || "", varY: varY || "" });
         setInitialDataText(
           (prev) =>
@@ -939,14 +939,6 @@ function NewProjectForm() {
                     onChange={(e) => onLogo(e.target.files?.[0])}
                   />
                 </label>
-                <button
-                  type="button"
-                  onClick={() => setModal("logo")}
-                  className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md border border-line bg-paper px-3 text-xs font-bold text-ink hover:border-accent hover:text-accent"
-                >
-                  <Search className="h-3.5 w-3.5" aria-hidden="true" />
-                  Cari Logo
-                </button>
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line bg-canvas">
                   {campusLogo ? (
                     // eslint-disable-next-line @next/next/no-img-element -- pratinjau logo kampus

@@ -549,9 +549,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
           : "Belum ada data lapangan pribadi. Jangan mengarang angka atau temuan fiktif; sajikan kerangka analisis yang terstruktur.";
 
       let webGroundingNote = "";
-      const browsingProviderId = await getBrowsingProviderId(supabase, user.id);
       if (
-        browsingProviderId ||
         parseRefSettings(project?.ref_settings, project?.sumber_referensi)
           .internetSearch
       ) {
@@ -720,9 +718,11 @@ export const POST = withAuth(async (request, { supabase, user }) => {
         ? (error as { status: number }).status
         : 502;
     console.error("AI Generate error:", msg);
-    return NextResponse.json(
-      { error: msg || "Gagal menghasilkan teks akademik" },
-      { status }
-    );
+    const safeClientError = /kuota|429|RESOURCE_EXHAUSTED/i.test(msg)
+      ? "Kuota penyedia AI sedang penuh. Silakan coba lagi atau ganti penyedia/model di Pengaturan."
+      : /timeout|aborted/i.test(msg)
+        ? "Permintaan ke penyedia AI melebihi batas waktu. Silakan coba lagi."
+        : "Gagal menghasilkan teks akademik. Periksa koneksi atau pengaturan penyedia AI Anda.";
+    return NextResponse.json({ error: safeClientError }, { status });
   }
 });

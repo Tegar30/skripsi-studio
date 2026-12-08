@@ -388,20 +388,35 @@ export function useAiGeneration({
           childSubs.length > 0
             ? `Sub-bab ini memiliki anak sub-bab berikut: ${childSubs.map((d) => `${d.id} ${d.title}`).join(", ")}. Tulis HANYA 1 paragraf pengantar singkat (2–4 kalimat) sebagai deskripsi pembuka sebelum masuk ke anak sub-bab tersebut. Jangan membahas detail isi anak sub-babnya.`
             : undefined;
-        const res = await authFetch("/api/ai/generate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            projectId,
-            chapterTitle: `BAB ${toRomanNumeral(targetChapter.chapter_number)}: ${normalizeChapterTitle(targetChapter.title)}`,
-            chapterNumber: targetChapter.chapter_number,
-            subchapterTitle: sub.title,
-            subchapterId: sub.id,
-            previousSubchapterText: prevText,
-            ...(introPrompt ? { prompt: introPrompt } : {}),
-            action: "auto_write",
-          }),
-        });
+        aiAbortRef.current?.abort();
+        const controller = new AbortController();
+        aiAbortRef.current = controller;
+        abortReasonRef.current = null;
+        const timeoutId = window.setTimeout(() => {
+          abortReasonRef.current = "timeout";
+          controller.abort();
+        }, 120_000);
+        let res: Response;
+        try {
+          res = await authFetch("/api/ai/generate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify({
+              projectId,
+              chapterTitle: `BAB ${toRomanNumeral(targetChapter.chapter_number)}: ${normalizeChapterTitle(targetChapter.title)}`,
+              chapterNumber: targetChapter.chapter_number,
+              subchapterTitle: sub.title,
+              subchapterId: sub.id,
+              previousSubchapterText: prevText,
+              ...(introPrompt ? { prompt: introPrompt } : {}),
+              action: "auto_write",
+            }),
+          });
+        } finally {
+          window.clearTimeout(timeoutId);
+          if (aiAbortRef.current === controller) aiAbortRef.current = null;
+        }
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || `Gagal menulis ${sub.id}`);
         const generated = String(data.text || "");

@@ -665,7 +665,8 @@ export default function BrainstormingPage() {
                                             {source.journal
                                               ? `. ${source.journal}`
                                               : ""}
-                                            {link ? (
+                                            {link &&
+                                            /^https?:\/\//i.test(link) ? (
                                               <>
                                                 {" "}
                                                 <a

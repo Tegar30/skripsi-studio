@@ -21,7 +21,12 @@ export const CAPTION_LINE = /^(Tabel|Gambar)\s+[IVX0-9]+[.\-]?[0-9]*/i;
 const TABLE_ROW = /^\|.*\|$/;
 
 export function escapeHtml(text: string): string {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 /** Atribut gaya inline `[st:color=#rrggbb;size=14pt;font=Arial]` -> style CSS aman. */
@@ -30,9 +35,12 @@ function styleAttrsToCss(raw: string): string {
   for (const part of raw.split(";")) {
     const [key, ...rest] = part.split("=");
     const value = rest.join("=").trim();
-    if (key === "color" && /^#[0-9a-fA-F]{6}$/.test(value)) css.push(`color:${value}`);
-    else if (key === "size" && /^\d{1,2}(\.\d+)?pt$/.test(value)) css.push(`font-size:${value}`);
-    else if (key === "font" && /^[\w \-]{1,60}$/.test(value)) css.push(`font-family:${value}`);
+    if (key === "color" && /^#[0-9a-fA-F]{6}$/.test(value))
+      css.push(`color:${value}`);
+    else if (key === "size" && /^\d{1,2}(\.\d+)?pt$/.test(value))
+      css.push(`font-size:${value}`);
+    else if (key === "font" && /^[\w \-]{1,60}$/.test(value))
+      css.push(`font-family:${value}`);
   }
   return css.join(";");
 }
@@ -57,11 +65,17 @@ function inlineToHtml(text: string): string {
   return escapeHtml(text)
     .replace(/\[sup\](.*?)\[\/sup\]/g, "<sup>$1</sup>")
     .replace(/\[sub\](.*?)\[\/sub\]/g, "<sub>$1</sub>")
-    .replace(/\[st:([^\]]*)\](.*?)\[\/st\]/g, (_m, attrs: string, inner: string) => {
-      const css = styleAttrsToCss(attrs);
-      return css ? `<span style="${css}">${inner}</span>` : inner;
-    })
-    .replace(/\[hl:(#[0-9a-fA-F]{6})\](.*?)\[\/hl\]/g, '<mark style="background-color:$1">$2</mark>')
+    .replace(
+      /\[st:([^\]]*)\](.*?)\[\/st\]/g,
+      (_m, attrs: string, inner: string) => {
+        const css = styleAttrsToCss(attrs);
+        return css ? `<span style="${css}">${inner}</span>` : inner;
+      }
+    )
+    .replace(
+      /\[hl:(#[0-9a-fA-F]{6})\](.*?)\[\/hl\]/g,
+      '<mark style="background-color:$1">$2</mark>'
+    )
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/~~([^~]+)~~/g, "<s>$1</s>")
     .replace(/\*([^*]+)\*/g, "<em>$1</em>")
@@ -83,7 +97,10 @@ function tableToHtml(rows: string[]): string {
   const [header, ...body] = cells;
   const head = `<thead><tr>${header.map((cell) => `<th>${inlineToHtml(cell)}</th>`).join("")}</tr></thead>`;
   const rowsHtml = body
-    .map((row) => `<tr>${row.map((cell) => `<td>${inlineToHtml(cell)}</td>`).join("")}</tr>`)
+    .map(
+      (row) =>
+        `<tr>${row.map((cell) => `<td>${inlineToHtml(cell)}</td>`).join("")}</tr>`
+    )
     .join("");
   return `<table class="academic-table" style="border-collapse:collapse;width:100%">${head}<tbody>${rowsHtml}</tbody></table>`;
 }
@@ -116,11 +133,32 @@ export function academicTextToHtml(text: string): string {
         const [k, ...rest] = part.split("=");
         const val = rest.join("=");
         if (k === "w" && /^\d{1,3}%$/.test(val)) w = val;
-        else if (k === "al" && (val === "left" || val === "center" || val === "right")) al = val;
-        else if (k === "alt") alt = decodeURIComponent(val);
+        else if (
+          k === "al" &&
+          (val === "left" || val === "center" || val === "right")
+        )
+          al = val;
+        else if (k === "alt") {
+          try {
+            alt = decodeURIComponent(val);
+          } catch {
+            alt = val;
+          }
+        }
       }
-      const margin = al === "left" ? "12px auto 12px 0" : al === "right" ? "12px 0 12px auto" : "12px auto";
-      html.push(`<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" style="max-width:100%;width:${w};display:block;margin:${margin};border-radius:4px;cursor:pointer;" />`);
+      const safeSrc = /^(https?:\/\/|data:image\/)/i.test(src.trim())
+        ? src.trim()
+        : "";
+      if (!safeSrc) continue;
+      const margin =
+        al === "left"
+          ? "12px auto 12px 0"
+          : al === "right"
+            ? "12px 0 12px auto"
+            : "12px auto";
+      html.push(
+        `<img src="${escapeHtml(safeSrc)}" alt="${escapeHtml(alt)}" style="max-width:100%;width:${w};display:block;margin:${margin};border-radius:4px;cursor:pointer;" />`
+      );
       continue;
     }
 
@@ -175,7 +213,9 @@ export function academicTextToHtml(text: string): string {
     const dataAlign = align ? ` data-align="${align}"` : "";
 
     if (!align && !pfRaw && CAPTION_LINE.test(line)) {
-      html.push(`<p data-align="center" style="text-align:center">${inlineToHtml(line)}</p>`);
+      html.push(
+        `<p data-align="center" style="text-align:center">${inlineToHtml(line)}</p>`
+      );
       continue;
     }
 
@@ -198,7 +238,8 @@ function rgbToHex(value: string): string | null {
 }
 
 function inlineToText(node: Node): string {
-  if (node.nodeType === 3) return (node.textContent ?? "").replace(/\u00a0/g, " ");
+  if (node.nodeType === 3)
+    return (node.textContent ?? "").replace(/\u00a0/g, " ");
   if (!isElement(node)) return "";
   const tag = node.tagName.toLowerCase();
   const inner = Array.from(node.childNodes).map(inlineToText).join("");
@@ -208,7 +249,9 @@ function inlineToText(node: Node): string {
   if (tag === "s" || tag === "del" || tag === "strike") return `~~${inner}~~`;
   if (tag === "u") return `__${inner}__`;
   if (tag === "mark") {
-    const bg = node.style.backgroundColor ? rgbToHex(node.style.backgroundColor) : "#fef08a";
+    const bg = node.style.backgroundColor
+      ? rgbToHex(node.style.backgroundColor)
+      : "#fef08a";
     return `[hl:${bg || "#fef08a"}]${inner}[/hl]`;
   }
   if (tag === "sup") return `[sup]${inner}[/sup]`;
@@ -219,8 +262,12 @@ function inlineToText(node: Node): string {
     if (color) attrs.push(`color=${color}`);
     const size = node.style.fontSize;
     if (size && /^\d{1,2}(\.\d+)?pt$/.test(size)) attrs.push(`size=${size}`);
-    else if (size && /^\d+(\.\d+)?px$/.test(size)) attrs.push(`size=${Math.round((parseFloat(size) * 0.75) * 2) / 2}pt`);
-    const family = node.style.fontFamily.replace(/["']/g, "").split(",")[0]?.trim();
+    else if (size && /^\d+(\.\d+)?px$/.test(size))
+      attrs.push(`size=${Math.round(parseFloat(size) * 0.75 * 2) / 2}pt`);
+    const family = node.style.fontFamily
+      .replace(/["']/g, "")
+      .split(",")[0]
+      ?.trim();
     if (family && /^[\w \-]{1,60}$/.test(family)) attrs.push(`font=${family}`);
     if (attrs.length > 0) return `[st:${attrs.join(";")}]${inner}[/st]`;
   }
@@ -231,19 +278,28 @@ function textAlignOf(el: HTMLElement): AcademicAlign | null {
   const explicit = el.dataset.align as AcademicAlign | undefined;
   if (explicit) return explicit;
   const style = el.style.textAlign as AcademicAlign | undefined;
-  if (style === "left" || style === "center" || style === "right" || style === "justify") return style;
+  if (
+    style === "left" ||
+    style === "center" ||
+    style === "right" ||
+    style === "justify"
+  )
+    return style;
   const attr = el.getAttribute("align");
-  if (attr === "left" || attr === "center" || attr === "right" || attr === "justify") return attr;
+  if (
+    attr === "left" ||
+    attr === "center" ||
+    attr === "right" ||
+    attr === "justify"
+  )
+    return attr;
   return null;
 }
 
 function tableToText(el: HTMLElement): string {
   const rows = Array.from(el.querySelectorAll("tr")).map((row) =>
     Array.from(row.querySelectorAll("th,td")).map((cell) =>
-      inlineToText(cell)
-        .replace(/\r?\n/g, " ")
-        .replace(/\|/g, "\\|")
-        .trim()
+      inlineToText(cell).replace(/\r?\n/g, " ").replace(/\|/g, "\\|").trim()
     )
   );
   if (rows.length === 0) return "";
@@ -254,7 +310,11 @@ function tableToText(el: HTMLElement): string {
     return `| ${next.join(" | ")} |`;
   };
   const [header, ...body] = rows;
-  return [pad(header), `| ${Array.from({ length: width }, () => "---").join(" | ")} |`, ...body.map(pad)].join("\n");
+  return [
+    pad(header),
+    `| ${Array.from({ length: width }, () => "---").join(" | ")} |`,
+    ...body.map(pad),
+  ].join("\n");
 }
 
 function blockToText(el: HTMLElement): string {
@@ -266,7 +326,12 @@ function blockToText(el: HTMLElement): string {
     const w = el.style.width || "75%";
     const ml = el.style.marginLeft;
     const mr = el.style.marginRight;
-    const al = ml === "0px" || ml === "0" ? "left" : mr === "0px" || mr === "0" ? "right" : "center";
+    const al =
+      ml === "0px" || ml === "0"
+        ? "left"
+        : mr === "0px" || mr === "0"
+          ? "right"
+          : "center";
     const alt = encodeURIComponent(el.getAttribute("alt") || "");
     return `[IMG:w=${w};al=${al};alt=${alt}]${src}[/IMG]`;
   }
@@ -320,10 +385,23 @@ function collectBlocks(node: Node, out: string[]): void {
     const hasBlockChild = Array.from(node.childNodes).some(
       (child) =>
         isElement(child) &&
-        ["div", "p", "h1", "h2", "h3", "h4", "ul", "ol", "table", "img", "hr"].includes(child.tagName.toLowerCase())
+        [
+          "div",
+          "p",
+          "h1",
+          "h2",
+          "h3",
+          "h4",
+          "ul",
+          "ol",
+          "table",
+          "img",
+          "hr",
+        ].includes(child.tagName.toLowerCase())
     );
     if (hasBlockChild) {
-      for (const child of Array.from(node.childNodes)) collectBlocks(child, out);
+      for (const child of Array.from(node.childNodes))
+        collectBlocks(child, out);
       return;
     }
   }
@@ -343,7 +421,10 @@ export function domToAcademicText(root: HTMLElement): string {
 /** HTML contentEditable -> teks akademik (butuh DOMParser di browser). */
 export function htmlToAcademicText(html: string): string {
   if (typeof DOMParser === "undefined") return html.trim();
-  const doc = new DOMParser().parseFromString(`<div id="root">${html}</div>`, "text/html");
+  const doc = new DOMParser().parseFromString(
+    `<div id="root">${html}</div>`,
+    "text/html"
+  );
   const root = doc.getElementById("root");
   return root ? domToAcademicText(root) : "";
 }

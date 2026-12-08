@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -445,28 +445,6 @@ function EditorContent() {
 
   const markDirty = () => setSaved(false);
 
-  const syncSelection = useCallback(() => {
-    const el = editorRef.current;
-    const sel = typeof window !== "undefined" ? window.getSelection() : null;
-    if (!el || !sel || sel.rangeCount === 0) {
-      // eslint-disable-next-line react-hooks/immutability
-      setSelectedText("");
-      return;
-    }
-    const anchor = sel.anchorNode;
-    if (anchor && el.contains(anchor)) {
-      rangeRef.current = sel.getRangeAt(0).cloneRange();
-      setSelectedText(sel.toString().trim());
-    } else {
-      setSelectedText("");
-    }
-  }, []);
-
-  useEffect(() => {
-    document.addEventListener("selectionchange", syncSelection);
-    return () => document.removeEventListener("selectionchange", syncSelection);
-  }, [syncSelection]);
-
   const exec = (command: string, value?: string) => {
     pushSnapshotNow();
     editorRef.current?.focus();
@@ -474,7 +452,6 @@ function EditorContent() {
     if (editorRef.current)
       editorHistoryRef.current.lastHtml = editorRef.current.innerHTML;
     markDirty();
-    syncSelection();
   };
 
   // execCommand fontSize hanya menerima 1–7; bungkus hasilnya lalu ganti ke pt sebenarnya.
@@ -492,7 +469,6 @@ function EditorContent() {
     });
     editorHistoryRef.current.lastHtml = el.innerHTML;
     markDirty();
-    syncSelection();
   };
 
   const insertMarker = (marker: string) => {
@@ -584,6 +560,8 @@ function EditorContent() {
           minute: "2-digit",
         })
       );
+    } catch {
+      setAiError("Gagal menyimpan perubahan. Periksa koneksi Anda.");
     } finally {
       savingRef.current = false;
     }
@@ -785,8 +763,6 @@ function EditorContent() {
         )
       );
     }
-    setActiveChapterId(subId);
-    setLeftOpen(false);
     let c = await loadChapterContent(projectId, subId);
     if (seq !== switchSeqRef.current) return;
     if (!c) {
@@ -795,6 +771,8 @@ function EditorContent() {
       );
       c = chapter ? extractSubchapterContent(chapter, subId) : "";
     }
+    setActiveChapterId(subId);
+    setLeftOpen(false);
     setContent(c);
     setEditorContent(c);
     loadedChapterRef.current = subId;
@@ -889,17 +867,26 @@ function EditorContent() {
     setFormatOpen(false);
   };
 
-  const manuscriptText = [
-    ...chapters
-      .filter((ch) => ch.id !== activeChapter?.id)
-      .map((ch) => ch.content),
-    content,
-  ].join("\n\n");
-  const frontMatter = generateFrontMatter(
+  const frontMatter = useMemo(() => {
+    if (!formatOpen) return { toc: [], lot: [], lof: [] };
+    const manuscriptText = [
+      ...chapters
+        .filter((ch) => ch.id !== activeChapter?.id)
+        .map((ch) => ch.content),
+      content,
+    ].join("\n\n");
+    return generateFrontMatter(
+      chapters,
+      manuscriptText,
+      layoutDraft.numbering_style
+    );
+  }, [
+    formatOpen,
     chapters,
-    manuscriptText,
-    layoutDraft.numbering_style
-  );
+    activeChapter?.id,
+    content,
+    layoutDraft.numbering_style,
+  ]);
 
   if (loading) {
     return (
@@ -1095,7 +1082,10 @@ function EditorContent() {
         ) : null}
 
         {/* Center editor */}
-        <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <main
+          id="main-content"
+          className="flex min-w-0 flex-1 flex-col overflow-hidden"
+        >
           <input
             id="excel-import"
             type="file"

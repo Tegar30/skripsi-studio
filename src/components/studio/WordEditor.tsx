@@ -155,6 +155,12 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
     const paper = getPaperDimensions(paperSize);
     const scrollRef = useRef<HTMLDivElement>(null);
     const sheetRef = useRef<HTMLDivElement>(null);
+    const recalcTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    useEffect(() => {
+      return () => {
+        if (recalcTimerRef.current) clearTimeout(recalcTimerRef.current);
+      };
+    }, []);
     const [pageInfo, setPageInfo] = useState({
       current: 1,
       total: 1,
@@ -205,7 +211,7 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
     }>({ left: 0, right: 0 });
     const editor = useEditor({
       immediatelyRender: false,
-      shouldRerenderOnTransaction: true,
+      shouldRerenderOnTransaction: false,
       editable: !locked,
       extensions: [
         StarterKit.configure({
@@ -1330,7 +1336,15 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
         ) : null}
 
         {chartOpen ? (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Sisipkan Grafik (Chart)"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setChartOpen(false);
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4"
+          >
             <div className="w-full max-w-md rounded-xl border border-line bg-paper p-5 shadow-pop">
               <h3 className="text-sm font-bold text-ink">
                 Sisipkan Grafik (Chart)
@@ -1572,7 +1586,15 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
         ) : null}
 
         {eqOpen ? (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Sisipkan Rumus Matematika"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setEqOpen(false);
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4"
+          >
             <div className="w-full max-w-md rounded-xl border border-line bg-paper p-5 shadow-pop">
               <h3 className="text-sm font-semibold text-ink">
                 Sisipkan Rumus Matematika
@@ -1889,7 +1911,10 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
         {/* Editor Canvas — continuous scroll with visual paper-sheet page breaks */}
         <div
           ref={scrollRef}
-          onScroll={recalcPages}
+          onScroll={() => {
+            if (recalcTimerRef.current) clearTimeout(recalcTimerRef.current);
+            recalcTimerRef.current = setTimeout(recalcPages, 150);
+          }}
           className="flex-1 overflow-y-auto bg-canvas scroll-smooth"
           style={fontFamily ? { fontFamily } : undefined}
         >
