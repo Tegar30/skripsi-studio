@@ -385,10 +385,26 @@ export const POST = withAuth(async (request, { supabase, user }) => {
     ];
 
     // Rak bekal AI: satu seam untuk preferensi, blueprint, aturan, konteks, referensi.
+    const totalChapters = project?.chapters?.length;
+    const activeCh = project?.chapters?.find(
+      (ch) => ch.chapter_number === chapterNumber
+    );
+    const isClosingChapter = Boolean(
+      (totalChapters &&
+        totalChapters >= 5 &&
+        chapterNumber === totalChapters) ||
+      (activeCh && /penutup|kesimpulan|simpulan/i.test(activeCh.title))
+    );
     const ai = buildAiContext({
       project,
       accountSettings,
       chapterNumber,
+      totalChapters,
+      isClosingChapter,
+      blueprintAction:
+        action === "revise_selection" || action === "revise_instruction"
+          ? "revise"
+          : "write",
       previousContext,
       resolvedRules: chapterRules,
       references: selectedRefs,
@@ -404,15 +420,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
       const contextBlock = ai.contextBlock;
       const refBlock = ai.refBlock;
       const rulesBlock = ai.rulesBlock;
-      const blueprintContract = formatBlueprintContract(
-        project?.research_blueprint,
-        {
-          chapterNumber,
-          method: project?.method,
-          action: "revise",
-        }
-      );
-      const contractBlock = blueprintContract ? `\n\n${blueprintContract}` : "";
+      const contractBlock = ai.blueprintBlock ? `\n\n${ai.blueprintBlock}` : "";
 
       if (action === "revise_selection") {
         const result = await runParagraphAiGeneration({

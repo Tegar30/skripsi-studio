@@ -26,9 +26,35 @@ export interface RetrieveReferencesInput {
 }
 
 const STOPWORDS = new Set([
-  "yang", "dan", "di", "ke", "dari", "untuk", "dengan", "pada", "dalam", "adalah", "atau",
-  "ini", "itu", "sebagai", "oleh", "akan", "tidak", "juga", "agar", "karena", "dapat",
-  "tentang", "terhadap", "bab", "sub", "subbab", "penelitian", "skripsi", "tulis",
+  "yang",
+  "dan",
+  "di",
+  "ke",
+  "dari",
+  "untuk",
+  "dengan",
+  "pada",
+  "dalam",
+  "adalah",
+  "atau",
+  "ini",
+  "itu",
+  "sebagai",
+  "oleh",
+  "akan",
+  "tidak",
+  "juga",
+  "agar",
+  "karena",
+  "dapat",
+  "tentang",
+  "terhadap",
+  "bab",
+  "sub",
+  "subbab",
+  "penelitian",
+  "skripsi",
+  "tulis",
 ]);
 
 const SOURCE_TYPES: Record<string, string> = {
@@ -45,7 +71,9 @@ const SOURCE_TYPES: Record<string, string> = {
 };
 
 function sourceTypeOf(metadata: Record<string, unknown>): string {
-  const raw = String(metadata.sourceType ?? metadata.type ?? "web").toLowerCase();
+  const raw = String(
+    metadata.sourceType ?? metadata.type ?? "web"
+  ).toLowerCase();
   return SOURCE_TYPES[raw] ?? "web";
 }
 
@@ -56,7 +84,10 @@ function readMetadata(metadata: Record<string, unknown> | null | undefined) {
     : typeof raw.authors === "string"
       ? raw.authors.split(/[,;]/)
       : [];
-  const authors = authorsValue.map((author) => String(author).trim()).filter(Boolean).slice(0, 6);
+  const authors = authorsValue
+    .map((author) => String(author).trim())
+    .filter(Boolean)
+    .slice(0, 6);
   const yearValue = Number(raw.year);
   return {
     title: String(raw.title ?? "Tanpa judul").slice(0, 300),
@@ -75,7 +106,10 @@ function tokenize(text: string): string[] {
 }
 
 function makeChunks(text: string, maxLength = 1000): string[] {
-  const paragraphs = text.split(/\n{2,}/).map((part) => part.trim()).filter(Boolean);
+  const paragraphs = text
+    .split(/\n{2,}/)
+    .map((part) => part.trim())
+    .filter(Boolean);
   const chunks: string[] = [];
 
   for (const paragraph of paragraphs.length > 0 ? paragraphs : [text]) {
@@ -118,8 +152,12 @@ function scoreChunk(chunk: string, queryTokens: Set<string>): number {
   return score;
 }
 
-export function retrieveReferences(input: RetrieveReferencesInput): ReferenceContext[] {
-  const queryTokens = new Set(tokenize(`${input.chapterTitle} ${input.subchapterTitle} ${input.prompt}`));
+export function retrieveReferences(
+  input: RetrieveReferencesInput
+): ReferenceContext[] {
+  const queryTokens = new Set(
+    tokenize(`${input.chapterTitle} ${input.subchapterTitle} ${input.prompt}`)
+  );
   const maxChars = input.maxChars ?? 6000;
   const candidates: Array<ReferenceContext & { score: number }> = [];
 
@@ -133,16 +171,17 @@ export function retrieveReferences(input: RetrieveReferencesInput): ReferenceCon
     }
 
     const chunks = makeChunks(text);
+    const titleBonus = scoreChunk(metadata.title, queryTokens) * 2;
     let bestChunk = "";
     let bestScore = -1;
     for (const chunk of chunks) {
-      const score = scoreChunk(chunk, queryTokens);
+      const score = scoreChunk(chunk, queryTokens) + titleBonus;
       if (score > bestScore) {
         bestScore = score;
         bestChunk = chunk;
       }
     }
-    if (!bestChunk) continue;
+    if (!bestChunk || bestScore <= 0) continue;
 
     candidates.push({
       citeKey: "",
@@ -191,9 +230,10 @@ export function formatReferenceBlock(references: ReferenceContext[]): string {
   if (references.length === 0) return "";
   return references
     .map((reference) => {
-      const authors = reference.authors.length > 3
-        ? `${reference.authors.slice(0, 3).join(", ")}, et al.`
-        : reference.authors.join(", ") || "Penulis tidak diketahui";
+      const authors =
+        reference.authors.length > 3
+          ? `${reference.authors.slice(0, 3).join(", ")}, et al.`
+          : reference.authors.join(", ") || "Penulis tidak diketahui";
       return `${reference.citeKey} ${authors} (${reference.year ?? "tanpa tahun"}). ${reference.title}. [${reference.sourceType}]\n${reference.snippet}`;
     })
     .join("\n\n");

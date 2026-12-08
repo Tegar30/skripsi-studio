@@ -22,7 +22,7 @@ export interface SourceSearchOptions {
 export interface SourceSearchResult {
   title: string;
   authors: string[];
-  year: number;
+  year: number | null;
   journal?: string;
   doi?: string;
   url?: string;
@@ -74,7 +74,7 @@ export async function searchOpenAlex(
   if (language === "Inggris") filters.push("language:en");
   const url =
     `${OPENALEX_API}?filter=${filters.join(",")}&search=${encoded}` +
-    `&per-page=${limit}&sort=cited_by_count:desc`;
+    `&per-page=${limit}`;
 
   try {
     const response = await fetch(url, {
@@ -92,19 +92,30 @@ export async function searchOpenAlex(
       const doi = normalizeDoi(work.doi);
       return {
         title: work.display_name || work.title || "Tanpa judul",
-        authors: work.authorships?.map((a) => a.author?.display_name).filter(Boolean) || [],
-        year: work.publication_year || new Date().getFullYear(),
+        authors:
+          work.authorships
+            ?.map((a) => a.author?.display_name)
+            .filter(Boolean) || [],
+        year:
+          typeof work.publication_year === "number" && work.publication_year > 0
+            ? work.publication_year
+            : null,
         journal: work.primary_location?.source?.display_name,
         doi,
-        url: work.open_access?.url || (doi ? `https://doi.org/${doi}` : undefined),
+        url:
+          work.open_access?.url || (doi ? `https://doi.org/${doi}` : undefined),
         sourceType: mapOpenAlexType(work.type),
-        snippet: reconstructAbstract(work.abstract_inverted_index) || work.display_name,
+        snippet:
+          reconstructAbstract(work.abstract_inverted_index).slice(0, 1000) ||
+          work.display_name,
         verified: true as const,
       };
     });
 
-    if (sourceType === "Jurnal") results = results.filter((r) => r.sourceType === "journal");
-    if (sourceType === "Buku") results = results.filter((r) => r.sourceType === "book");
+    if (sourceType === "Jurnal")
+      results = results.filter((r) => r.sourceType === "journal");
+    if (sourceType === "Buku")
+      results = results.filter((r) => r.sourceType === "book");
 
     return results.slice(0, limit);
   } catch (error) {
@@ -127,7 +138,10 @@ export async function searchCrossref(
 
   try {
     const response = await fetch(`${CROSSREF_API}?${params.toString()}`, {
-      headers: { Accept: "application/json", "User-Agent": "skripsi-studio/0.1 (mailto:research@example.com)" },
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "skripsi-studio/0.1 (mailto:research@example.com)",
+      },
       signal: AbortSignal.timeout(SOURCE_SEARCH_TIMEOUT_MS),
     });
     if (!response.ok) {
@@ -139,29 +153,39 @@ export async function searchCrossref(
 
     let results = items.map((item) => {
       const titleArr = item.title as string[] | undefined;
-      const authors = (item.author as Array<{ given?: string; family?: string }>)?.map((a) =>
-        [a.given, a.family].filter(Boolean).join(" ")
-      ).filter(Boolean) || [];
+      const authors =
+        (item.author as Array<{ given?: string; family?: string }>)
+          ?.map((a) => [a.given, a.family].filter(Boolean).join(" "))
+          .filter(Boolean) || [];
       const issued = item.issued as { "date-parts"?: number[][] } | undefined;
-      const year = issued?.["date-parts"]?.[0]?.[0] || new Date().getFullYear();
+      const issuedYear = issued?.["date-parts"]?.[0]?.[0];
+      const year =
+        typeof issuedYear === "number" && issuedYear > 0 ? issuedYear : null;
       const container = item["container-title"] as string[] | undefined;
       const doi = normalizeDoi(item.DOI as string | undefined);
-      const abstract = String(item.abstract || "").replace(/<[^>]+>/g, "").trim();
+      const abstract = String(item.abstract || "")
+        .replace(/<[^>]+>/g, "")
+        .trim();
       return {
         title: (titleArr?.[0] || "Tanpa judul").slice(0, 500),
         authors,
         year,
         journal: container?.[0],
         doi,
-        url: (item.URL as string) || (doi ? `https://doi.org/${doi}` : undefined),
-        sourceType: ((item.type as string) || "").includes("book") ? ("book" as const) : ("journal" as const),
-        snippet: abstract.slice(0, 1000) || (titleArr?.[0] || ""),
+        url:
+          (item.URL as string) || (doi ? `https://doi.org/${doi}` : undefined),
+        sourceType: ((item.type as string) || "").includes("book")
+          ? ("book" as const)
+          : ("journal" as const),
+        snippet: abstract.slice(0, 1000) || titleArr?.[0] || "",
         verified: true as const,
       };
     });
 
-    if (options.sourceType === "Jurnal") results = results.filter((r) => r.sourceType === "journal");
-    if (options.sourceType === "Buku") results = results.filter((r) => r.sourceType === "book");
+    if (options.sourceType === "Jurnal")
+      results = results.filter((r) => r.sourceType === "journal");
+    if (options.sourceType === "Buku")
+      results = results.filter((r) => r.sourceType === "book");
     return results.slice(0, limit);
   } catch (error) {
     console.error("Crossref search error:", error);
@@ -170,7 +194,10 @@ export async function searchCrossref(
 }
 
 function normalizeKey(text: string): string {
-  return text.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 200);
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "")
+    .slice(0, 200);
 }
 
 /** Gabungkan hasil OpenAlex dan Crossref, hapus duplikasi berdasarkan DOI atau judul. */
@@ -189,7 +216,9 @@ export async function searchAcademicSources(
   const merged: SourceSearchResult[] = [];
   for (const result of [...openAlex, ...crossref]) {
     const normalizedDoi = normalizeDoi(result.doi);
-    const key = normalizedDoi ? normalizeKey(normalizedDoi) : normalizeKey(result.title);
+    const key = normalizedDoi
+      ? normalizeKey(normalizedDoi)
+      : normalizeKey(result.title);
     if (!key || seen.has(key)) continue;
     seen.add(key);
     merged.push(result);

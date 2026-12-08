@@ -180,16 +180,18 @@ export const POST = withAuth(async (request, { supabase, user }) => {
 
       const combinedPool = mergeAndDeduplicateSources<BrainstormSource>(
         selectedItems.map((i) => i.sources),
-        freshSources.map((s) => ({
-          title: s.title,
-          authors: s.authors,
-          year: s.year,
-          journal: s.journal,
-          doi: s.doi,
-          url: s.url,
-          sourceType: s.sourceType,
-          snippet: s.snippet,
-        })),
+        freshSources
+          .filter((s): s is typeof s & { year: number } => s.year !== null)
+          .map((s) => ({
+            title: s.title,
+            authors: s.authors,
+            year: s.year,
+            journal: s.journal,
+            doi: s.doi,
+            url: s.url,
+            sourceType: s.sourceType,
+            snippet: s.snippet,
+          })),
         20
       );
 

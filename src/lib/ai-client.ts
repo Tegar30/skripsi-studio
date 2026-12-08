@@ -38,6 +38,7 @@ export interface AiRunResult {
   providerType: ProviderType;
   usedModel: string;
   groundingSources?: GroundingSource[];
+  groundingUsed?: boolean;
 }
 
 export interface ProviderCandidate {
@@ -85,14 +86,21 @@ async function executeGeminiCall(
   model: string,
   prompt: string,
   systemInstruction?: string,
-  useGoogleSearch?: boolean
-): Promise<{ text: string; groundingSources: GroundingSource[] }> {
+  useGoogleSearch?: boolean,
+  temperature?: number
+): Promise<{
+  text: string;
+  groundingSources: GroundingSource[];
+  groundingUsed: boolean;
+}> {
   const client = new GoogleGenAI({ apiKey });
   const baseConfig = {
     ...(systemInstruction ? { systemInstruction } : {}),
+    ...(temperature !== undefined ? { temperature } : {}),
     abortSignal: AbortSignal.timeout(AI_TIMEOUT_MS),
   };
   let response;
+  let groundingUsed = Boolean(useGoogleSearch);
   try {
     response = await client.models.generateContent({
       model,
@@ -109,13 +117,11 @@ async function executeGeminiCall(
     if (!isToolUnsupported) {
       throw err;
     }
+    groundingUsed = false;
     response = await client.models.generateContent({
       model,
       contents: prompt,
-      config: {
-        ...(systemInstruction ? { systemInstruction } : {}),
-        abortSignal: AbortSignal.timeout(AI_TIMEOUT_MS),
-      },
+      config: baseConfig,
     });
   }
 
@@ -138,7 +144,7 @@ async function executeGeminiCall(
     }
   }
 
-  return { text: response.text || "", groundingSources };
+  return { text: response.text || "", groundingSources, groundingUsed };
 }
 
 async function executeOpenAiCompatibleCall(
@@ -146,7 +152,8 @@ async function executeOpenAiCompatibleCall(
   apiKey: string,
   model: string,
   prompt: string,
-  systemInstruction?: string
+  systemInstruction?: string,
+  temperature?: number
 ): Promise<string> {
   const safeBase = (await assertSafeExternalUrlWithDns(baseUrl)).replace(
     /\/+$/,
@@ -175,7 +182,7 @@ async function executeOpenAiCompatibleCall(
     body: JSON.stringify({
       model,
       messages,
-      temperature: 0.7,
+      temperature: temperature ?? 0.5,
     }),
   });
 
@@ -200,9 +207,16 @@ export async function runAiGeneration(options: {
   prompt: string;
   systemInstruction?: string;
   useGoogleSearch?: boolean;
+  temperature?: number;
 }): Promise<AiRunResult> {
-  const { supabase, userId, prompt, systemInstruction, useGoogleSearch } =
-    options;
+  const {
+    supabase,
+    userId,
+    prompt,
+    systemInstruction,
+    useGoogleSearch,
+    temperature,
+  } = options;
   const userProviders = await getUserProviders(supabase, userId);
 
   const candidates: Array<{
@@ -286,16 +300,19 @@ export async function runAiGeneration(options: {
     try {
       let text = "";
       let groundingSources: GroundingSource[] = [];
+      let groundingUsed = false;
       if (candidate.type === "gemini") {
         const res = await executeGeminiCall(
           candidate.apiKey,
           candidate.model,
           prompt,
           systemInstruction,
-          useGoogleSearch
+          useGoogleSearch,
+          temperature
         );
         text = res.text;
         groundingSources = res.groundingSources;
+        groundingUsed = res.groundingUsed;
       } else {
         if (!candidate.baseUrl) {
           throw new Error(
@@ -307,7 +324,8 @@ export async function runAiGeneration(options: {
           candidate.apiKey,
           candidate.model,
           prompt,
-          systemInstruction
+          systemInstruction,
+          temperature
         );
       }
 
@@ -317,6 +335,7 @@ export async function runAiGeneration(options: {
         providerType: candidate.type,
         usedModel: candidate.model,
         groundingSources,
+        groundingUsed,
       };
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);

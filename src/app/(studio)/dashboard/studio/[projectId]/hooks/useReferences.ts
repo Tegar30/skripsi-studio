@@ -145,10 +145,7 @@ export function useReferences({
             authors: Array.isArray(suggested.authors)
               ? suggested.authors.map(String).slice(0, 20)
               : [],
-            year:
-              typeof suggested.year === "number"
-                ? suggested.year
-                : new Date().getFullYear(),
+            year: typeof suggested.year === "number" ? suggested.year : null,
             sourceType: referenceType,
             fileName: file.name,
           },

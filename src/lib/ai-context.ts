@@ -20,6 +20,7 @@ export interface AiContextReference {
   authors: string[];
   year?: number | string | null;
   title: string;
+  snippet?: string;
 }
 
 export interface AiContextInput {
@@ -32,6 +33,8 @@ export interface AiContextInput {
   /** Timpa metode proyek (mis. saran subbab memakai metode dari body). */
   method?: string;
   chapterNumber?: number;
+  totalChapters?: number;
+  isClosingChapter?: boolean;
   blueprintAction?: "write" | "revise" | "suggest";
   resolvedRules?: ResolvedRule[];
   chapterRules?: ChapterRule[];
@@ -65,6 +68,8 @@ export function buildAiContext(input: AiContextInput): AiContextBlocks {
     accountSettings,
     method,
     chapterNumber,
+    totalChapters,
+    isClosingChapter,
     blueprintAction,
     resolvedRules = [],
     chapterRules = [],
@@ -76,6 +81,8 @@ export function buildAiContext(input: AiContextInput): AiContextBlocks {
 
   const blueprintBlock = formatBlueprintContract(project?.research_blueprint, {
     chapterNumber,
+    totalChapters,
+    isClosingChapter,
     method: effectiveMethod,
     action: blueprintAction,
   });
@@ -104,7 +111,7 @@ export function buildAiContext(input: AiContextInput): AiContextBlocks {
     ? `\n\n=== REFERENSI ===\n${references
         .map(
           (r) =>
-            `${r.citeKey} ${r.authors.join(", ")} (${r.year ?? "tanpa tahun"}). ${r.title}`
+            `${r.citeKey} ${r.authors.join(", ")} (${r.year ?? "tanpa tahun"}). ${r.title}.${r.snippet ? `\n  ${r.snippet.slice(0, 400)}` : ""}`
         )
         .join("\n")}`
     : "";

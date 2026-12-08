@@ -83,6 +83,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
         userId: user.id,
         systemInstruction,
         prompt,
+        temperature: 0.2,
       });
 
       const parsed = extractJsonObject(result.text);
@@ -126,6 +127,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
       userId: user.id,
       systemInstruction,
       prompt,
+      temperature: 0.2,
     });
 
     const proposed = extractJsonObject(result.text);
