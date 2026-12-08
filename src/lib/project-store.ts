@@ -1,6 +1,6 @@
 import { createClient } from "./supabase";
-import type { Project, Chapter, SubChapter, WritingGuideline } from "./types";
-import { DEFAULT_GUIDELINE, mergeGuideline } from "./format-guidelines";
+import type { Project, Chapter, SubChapter } from "./types";
+import { createSupabaseProjectRepository } from "./project-repository";
 
 const LS_PROJECTS_KEY = "skripsi_projects";
 const LS_PROJECT_PREFIX = "project_";
@@ -99,48 +99,9 @@ async function getSupabaseProject(
   id: string,
   supabase = createClient()
 ): Promise<Project | null> {
-  const { data: row, error } = await supabase
-    .from("projects")
-    .select("*, chapters(*)")
-    .eq("id", id)
-    .single();
-
-  if (error || !row) return null;
-
-  const chapters: Chapter[] = (row.chapters || []).map(
-    (c: Record<string, unknown>) => ({
-      id: c.id as string,
-      chapter_number: c.chapter_number as number,
-      title: c.title as string,
-      subchapters: (c.subchapters as SubChapter[]) || [],
-      content: (c.content as string) || "",
-      is_locked: (c.is_locked as boolean) || false,
-    })
-  );
-
-  let guideline = DEFAULT_GUIDELINE;
-  if (row.guideline_id) {
-    const { data: guidelineRow } = await supabase
-      .from("writing_guidelines")
-      .select(
-        "id,campus_name,is_public_template,typography,page_setup,numbering_rules,chapter_templates"
-      )
-      .eq("id", row.guideline_id as string)
-      .maybeSingle();
-
-    if (guidelineRow) {
-      guideline = mergeGuideline(
-        DEFAULT_GUIDELINE,
-        guidelineRow as Partial<WritingGuideline>
-      );
-    }
-  }
-
-  return {
-    ...row,
-    chapters,
-    guideline,
-  } as Project;
+  return createSupabaseProjectRepository(supabase).get(id, {
+    includeGuideline: true,
+  });
 }
 
 async function saveSupabaseProject(project: Project): Promise<boolean> {
@@ -183,34 +144,13 @@ async function saveSupabaseProject(project: Project): Promise<boolean> {
   }
 
   if (chapters) {
-    if (chapters.length > 0) {
-      const normalized = chapters.map((ch) => ({
-        project_id: project.id,
-        chapter_number: ch.chapter_number,
-        title: ch.title,
-        subchapters: ch.subchapters,
-        content: ch.content,
-        is_locked: ch.is_locked,
-      }));
-      const { error: chError } = await supabase
-        .from("chapters")
-        .upsert(normalized, { onConflict: "project_id,chapter_number" });
-      if (chError) return false;
-
-      // Hapus baris bab yang nomor babnya sudah tidak ada di naskah.
-      const numbers = chapters.map((ch) => ch.chapter_number);
-      const { error: delError } = await supabase
-        .from("chapters")
-        .delete()
-        .eq("project_id", project.id)
-        .not("chapter_number", "in", `(${numbers.join(",")})`);
-      if (delError) return false;
-    } else {
-      const { error: delError } = await supabase
-        .from("chapters")
-        .delete()
-        .eq("project_id", project.id);
-      if (delError) return false;
+    try {
+      await createSupabaseProjectRepository(supabase).saveChapters(
+        project.id,
+        chapters
+      );
+    } catch {
+      return false;
     }
   }
 

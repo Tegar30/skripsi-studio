@@ -1,36 +1,61 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse } from "next/server";
 import { runAiGeneration, getMethodProfile } from "@/lib/ai-client";
-import { getRouteAuth } from "@/lib/supabase";
+import { withAuth } from "@/lib/route-auth";
 import { cleanText, isUuid } from "@/lib/server-validation";
 import { getChapterRules } from "@/lib/academic/chapter-rules";
 import { resolveRules } from "@/lib/academic/rule-resolver";
 import { buildPrompt } from "@/lib/academic/prompt-builder";
-import { retrieveReferences, type ReferenceContext, type ReferenceRecord } from "@/lib/academic/reference-retriever";
+import {
+  retrieveReferences,
+  type ReferenceContext,
+  type ReferenceRecord,
+} from "@/lib/academic/reference-retriever";
 import { validateOutput } from "@/lib/academic/output-validator";
 import { buildAiContext, chapterRulesToResolved } from "@/lib/ai-context";
+import { createSupabaseProjectRepository } from "@/lib/project-repository";
 import { searchAcademicSources } from "@/lib/academic/source-search";
 import { parseChapterNumber } from "@/lib/academic/chapter-number";
-import { formatSectionBlueprint, getSectionBlueprint } from "@/lib/academic/section-prompts";
+import {
+  formatSectionBlueprint,
+  getSectionBlueprint,
+} from "@/lib/academic/section-prompts";
 import { formatBlueprintContract } from "@/lib/research-blueprint-prompt";
 import { buildSectionRecipeBlock } from "@/lib/academic/section-recipes";
-import { buildParagraphSystemInstruction, sanitizeParagraphOutput } from "@/lib/writing-rules";
+import {
+  buildParagraphSystemInstruction,
+  sanitizeParagraphOutput,
+} from "@/lib/writing-rules";
 import { extractPreviousChapterContext } from "@/lib/project-store";
 import type { Project, SubChapter } from "@/lib/types";
 
-type ActionMode = "auto_write" | "revise_selection" | "revise_instruction" | "legacy";
+type ActionMode =
+  "auto_write" | "revise_selection" | "revise_instruction" | "legacy";
 
-function readRefSettings(project: Project | null): { minYear: number; block: string } {
+function readRefSettings(project: Project | null): {
+  minYear: number;
+  block: string;
+} {
   const settings = project?.ref_settings ?? {};
   const rawYear = Number(settings.minYear);
-  const minYear = Number.isFinite(rawYear) && yearValid(rawYear) ? rawYear : 2015;
-  const origin = typeof settings.refOrigin === "string" ? settings.refOrigin : "Campuran";
-  const sources = Array.isArray(project?.sumber_referensi) && project.sumber_referensi.length > 0
-    ? project.sumber_referensi
-    : Array.isArray(settings.refSources) && settings.refSources.length > 0
-      ? settings.refSources.map(String)
-      : [typeof settings.refSource === "string" ? settings.refSource : "Umum"];
-  const language = typeof settings.language === "string" ? settings.language : "Indonesia";
-  const internetSearch = settings.internetSearch !== false ? "aktif" : "nonaktif";
+  const minYear =
+    Number.isFinite(rawYear) && yearValid(rawYear) ? rawYear : 2015;
+  const origin =
+    typeof settings.refOrigin === "string" ? settings.refOrigin : "Campuran";
+  const sources =
+    Array.isArray(project?.sumber_referensi) &&
+    project.sumber_referensi.length > 0
+      ? project.sumber_referensi
+      : Array.isArray(settings.refSources) && settings.refSources.length > 0
+        ? settings.refSources.map(String)
+        : [
+            typeof settings.refSource === "string"
+              ? settings.refSource
+              : "Umum",
+          ];
+  const language =
+    typeof settings.language === "string" ? settings.language : "Indonesia";
+  const internetSearch =
+    settings.internetSearch !== false ? "aktif" : "nonaktif";
   return {
     minYear,
     block: [
@@ -48,7 +73,10 @@ function yearValid(y: number): boolean {
   return Number.isFinite(y) && y > 1900 && y <= new Date().getFullYear() + 1;
 }
 
-function buildHierarchy(subchapters: SubChapter[], subchapterId: string | undefined): string {
+function buildHierarchy(
+  subchapters: SubChapter[],
+  subchapterId: string | undefined
+): string {
   if (!subchapterId) return "";
   const byId = new Map(subchapters.map((sub) => [sub.id, sub]));
   const chain: string[] = [];
@@ -67,7 +95,11 @@ function stripParagraphMarkers(text: string): string {
 }
 
 /** Hapus baris judul sub-bab duplikat di awal output AI (misal "1.1 Latar Belakang" atau "## Latar Belakang"). */
-function stripLeadingSubchapterHeading(text: string, subchapterId: string, subchapterTitle: string): string {
+function stripLeadingSubchapterHeading(
+  text: string,
+  subchapterId: string,
+  subchapterTitle: string
+): string {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   const norm = (s: string) =>
     s
@@ -97,26 +129,31 @@ function stripLeadingSubchapterHeading(text: string, subchapterId: string, subch
 }
 
 function countParagraphs(text: string): number {
-  return text.split(/\n\s*\n|\r?\n/).map((part) => part.trim()).filter(Boolean).length;
+  return text
+    .split(/\n\s*\n|\r?\n/)
+    .map((part) => part.trim())
+    .filter(Boolean).length;
 }
 
 function numberParagraphs(text: string): string {
-  const paragraphs = text.split(/\n\s*\n|\r?\n/).map((part) => part.trim()).filter(Boolean);
-  return paragraphs.map((paragraph, index) => `[P${index + 1}] ${paragraph}`).join("\n\n");
+  const paragraphs = text
+    .split(/\n\s*\n|\r?\n/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return paragraphs
+    .map((paragraph, index) => `[P${index + 1}] ${paragraph}`)
+    .join("\n\n");
 }
 
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (request, { supabase, user }) => {
   try {
-    const { supabase, user } = await getRouteAuth(request);
-    if (!user) {
-      return NextResponse.json({ error: "Sesi login tidak ditemukan" }, { status: 401 });
-    }
-
     const body = await request.json();
     const projectId = body?.projectId;
     const actionRaw = typeof body?.action === "string" ? body.action : "";
     const action: ActionMode =
-      actionRaw === "auto_write" || actionRaw === "revise_selection" || actionRaw === "revise_instruction"
+      actionRaw === "auto_write" ||
+      actionRaw === "revise_selection" ||
+      actionRaw === "revise_instruction"
         ? actionRaw
         : "legacy";
 
@@ -128,32 +165,55 @@ export async function POST(request: NextRequest) {
     const selectedText = cleanText(body?.selectedText, 8000);
     const surroundingText = cleanText(body?.surroundingText, 8000);
     const currentContent = cleanText(body?.currentContent, 40000);
-    const previousSubchapterText = cleanText(body?.previousSubchapterText, 6000);
+    const previousSubchapterText = cleanText(
+      body?.previousSubchapterText,
+      6000
+    );
 
-    if (action === "auto_write" && (!chapterTitle || !subchapterTitle || !isUuid(projectId))) {
-      return NextResponse.json({ error: "projectId, chapterTitle, dan subchapterTitle wajib untuk auto_write" }, { status: 400 });
+    if (
+      action === "auto_write" &&
+      (!chapterTitle || !subchapterTitle || !isUuid(projectId))
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "projectId, chapterTitle, dan subchapterTitle wajib untuk auto_write",
+        },
+        { status: 400 }
+      );
     }
     if (action === "revise_selection" && (!selectedText || !instruction)) {
-      return NextResponse.json({ error: "selectedText dan instruction wajib untuk revise_selection" }, { status: 400 });
+      return NextResponse.json(
+        { error: "selectedText dan instruction wajib untuk revise_selection" },
+        { status: 400 }
+      );
     }
     if (action === "revise_instruction" && (!currentContent || !instruction)) {
-      return NextResponse.json({ error: "currentContent dan instruction wajib untuk revise_instruction" }, { status: 400 });
+      return NextResponse.json(
+        {
+          error:
+            "currentContent dan instruction wajib untuk revise_instruction",
+        },
+        { status: 400 }
+      );
     }
-    if (action === "legacy" && (!chapterTitle || !subchapterTitle || !promptText)) {
+    if (
+      action === "legacy" &&
+      (!chapterTitle || !subchapterTitle || !promptText)
+    ) {
       return NextResponse.json({ error: "Kolom wajib diisi" }, { status: 400 });
     }
 
     let project: Project | null = null;
     if (isUuid(projectId)) {
-      const { data } = await supabase
-        .from("projects")
-        .select("*, chapters(*)")
-        .eq("id", projectId)
-        .single();
-      project = data;
+      project = await createSupabaseProjectRepository(supabase).get(projectId, {
+        userId: user.id,
+      });
     }
 
-    const chapterNumber = parseChapterNumber(body?.chapterNumber ?? chapterTitle);
+    const chapterNumber = parseChapterNumber(
+      body?.chapterNumber ?? chapterTitle
+    );
 
     // Preferensi: milik proyek lebih diutamakan, akun sebagai cadangan.
     const { data: accountSettings } = await supabase
@@ -161,7 +221,7 @@ export async function POST(request: NextRequest) {
       .select("layout_preferences, writing_style_prompts")
       .eq("user_id", user.id)
       .maybeSingle();
- 
+
     // References retrieval
     let dbRefs: ReferenceRecord[] = [];
     if (project) {
@@ -173,7 +233,15 @@ export async function POST(request: NextRequest) {
     }
 
     const { minYear, block: refSettingsBlock } = readRefSettings(project);
-    const refQuery = [chapterTitle, subchapterTitle, promptText, instruction, selectedText].filter(Boolean).join(" ");
+    const refQuery = [
+      chapterTitle,
+      subchapterTitle,
+      promptText,
+      instruction,
+      selectedText,
+    ]
+      .filter(Boolean)
+      .join(" ");
     let selectedRefs: ReferenceContext[] = retrieveReferences({
       references: dbRefs,
       chapterTitle: chapterTitle || `BAB ${chapterNumber}`,
@@ -185,28 +253,64 @@ export async function POST(request: NextRequest) {
     // Pencarian sumber internet terverifikasi untuk semua penyedia AI.
     // Dijalankan otomatis saat korpus referensi proyek kosong dan pengaturan
     // internetSearch tidak dimatikan.
-    const refSettings = (project?.ref_settings ?? {}) as Record<string, unknown>;
+    const refSettings = (project?.ref_settings ?? {}) as Record<
+      string,
+      unknown
+    >;
     const internetSearchOn = refSettings.internetSearch !== false;
-    const refLanguage = typeof refSettings.language === "string" ? refSettings.language : "Indonesia";
-    if (action === "auto_write" && internetSearchOn && selectedRefs.length < 3) {
-      const searchQuery = [project?.title, chapterTitle, subchapterTitle].filter(Boolean).join(" ");
+    const refLanguage =
+      typeof refSettings.language === "string"
+        ? refSettings.language
+        : "Indonesia";
+    if (
+      action === "auto_write" &&
+      internetSearchOn &&
+      selectedRefs.length < 3
+    ) {
+      const searchQuery = [project?.title, chapterTitle, subchapterTitle]
+        .filter(Boolean)
+        .join(" ");
       if (searchQuery.trim()) {
-        let found = await searchAcademicSources(searchQuery, { minYear, language: refLanguage, limit: 5 });
+        let found = await searchAcademicSources(searchQuery, {
+          minYear,
+          language: refLanguage,
+          limit: 5,
+        });
         if (found.length === 0 && project?.title) {
-          const fallbackQuery = [project.title, project.method].filter(Boolean).join(" ");
-          found = await searchAcademicSources(fallbackQuery, { minYear, language: "Indonesia + Inggris", limit: 5 });
+          const fallbackQuery = [project.title, project.method]
+            .filter(Boolean)
+            .join(" ");
+          found = await searchAcademicSources(fallbackQuery, {
+            minYear,
+            language: "Indonesia + Inggris",
+            limit: 5,
+          });
         }
         const existingDoi = new Set(
-          dbRefs.map((r) => String(r.metadata?.doi ?? "").toLowerCase().trim()).filter(Boolean)
+          dbRefs
+            .map((r) =>
+              String(r.metadata?.doi ?? "")
+                .toLowerCase()
+                .trim()
+            )
+            .filter(Boolean)
         );
         const existingTitle = new Set(
-          dbRefs.map((r) =>
-            String(r.metadata?.title ?? "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 200)
-          ).filter(Boolean)
+          dbRefs
+            .map((r) =>
+              String(r.metadata?.title ?? "")
+                .toLowerCase()
+                .replace(/[^a-z0-9]/g, "")
+                .slice(0, 200)
+            )
+            .filter(Boolean)
         );
         const fresh = found.filter((item) => {
           const doi = (item.doi ?? "").toLowerCase().trim();
-          const title = item.title.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 200);
+          const title = item.title
+            .toLowerCase()
+            .replace(/[^a-z0-9]/g, "")
+            .slice(0, 200);
           if (doi && existingDoi.has(doi)) return false;
           if (!doi && title && existingTitle.has(title)) return false;
           return true;
@@ -215,10 +319,17 @@ export async function POST(request: NextRequest) {
         if (fresh.length > 0 && project) {
           const rows = fresh.map((item) => ({
             project_id: project.id,
-            file_url: item.url || (item.doi ? `https://doi.org/${item.doi}` : `search://${encodeURIComponent(item.title)}`),
+            file_url:
+              item.url ||
+              (item.doi
+                ? `https://doi.org/${item.doi}`
+                : `search://${encodeURIComponent(item.title)}`),
             url: item.url || (item.doi ? `https://doi.org/${item.doi}` : null),
             source_type: item.sourceType,
-            extracted_text: `${item.title}\n\n${item.snippet}`.slice(0, 100_000),
+            extracted_text: `${item.title}\n\n${item.snippet}`.slice(
+              0,
+              100_000
+            ),
             metadata: {
               title: item.title,
               authors: item.authors,
@@ -230,11 +341,17 @@ export async function POST(request: NextRequest) {
             },
             is_verified: true,
           }));
-          const { error: insertErr } = await supabase.from("project_references").insert(rows);
-          if (insertErr && /column .* does not exist/i.test(insertErr.message || "")) {
+          const { error: insertErr } = await supabase
+            .from("project_references")
+            .insert(rows);
+          if (
+            insertErr &&
+            /column .* does not exist/i.test(insertErr.message || "")
+          ) {
             await supabase.from("project_references").insert(
               rows.map(({ url: _u, source_type: _st, ...rest }) => {
-                void _u; void _st;
+                void _u;
+                void _st;
                 return rest;
               })
             );
@@ -277,12 +394,14 @@ export async function POST(request: NextRequest) {
     });
     const chapterRules = [
       ...resolvedRuleSet.rules,
-      ...chapterRulesToResolved(getChapterRules({
-        chapterNumber,
-        subchapterTitle,
-        method: methodProfile,
-        hasData,
-      })),
+      ...chapterRulesToResolved(
+        getChapterRules({
+          chapterNumber,
+          subchapterTitle,
+          method: methodProfile,
+          hasData,
+        })
+      ),
     ];
 
     // Rak bekal AI: satu seam untuk preferensi, blueprint, aturan, konteks, referensi.
@@ -298,15 +417,21 @@ export async function POST(request: NextRequest) {
 
     // --- Mode revisi paragraf/seleksi ---
     if (action === "revise_selection" || action === "revise_instruction") {
-      const blueprint = getSectionBlueprint(subchapterTitle || chapterTitle, chapterNumber);
+      const blueprint = getSectionBlueprint(
+        subchapterTitle || chapterTitle,
+        chapterNumber
+      );
       const contextBlock = ai.contextBlock;
       const refBlock = ai.refBlock;
       const rulesBlock = ai.rulesBlock;
-      const blueprintContract = formatBlueprintContract(project?.research_blueprint, {
-        chapterNumber,
-        method: project?.method,
-        action: "revise",
-      });
+      const blueprintContract = formatBlueprintContract(
+        project?.research_blueprint,
+        {
+          chapterNumber,
+          method: project?.method,
+          action: "revise",
+        }
+      );
       const contractBlock = blueprintContract ? `\n\n${blueprintContract}` : "";
 
       if (action === "revise_selection") {
@@ -375,11 +500,22 @@ export async function POST(request: NextRequest) {
     if (action === "auto_write") {
       const activeSub = project?.chapters
         ?.flatMap((chapter) => chapter.subchapters ?? [])
-        .find((sub) => sub.title.toLowerCase() === subchapterTitle.toLowerCase() || sub.id === subchapterId);
+        .find(
+          (sub) =>
+            sub.title.toLowerCase() === subchapterTitle.toLowerCase() ||
+            sub.id === subchapterId
+        );
       const hierarchy = activeSub
-        ? buildHierarchy(project?.chapters?.flatMap((chapter) => chapter.subchapters ?? []) ?? [], activeSub.id)
+        ? buildHierarchy(
+            project?.chapters?.flatMap(
+              (chapter) => chapter.subchapters ?? []
+            ) ?? [],
+            activeSub.id
+          )
         : "";
-      const activeChapter = project?.chapters?.find((ch) => ch.chapter_number === chapterNumber);
+      const activeChapter = project?.chapters?.find(
+        (ch) => ch.chapter_number === chapterNumber
+      );
       const activeChapterTitles = (project?.chapters ?? [])
         .slice()
         .sort((a, b) => a.chapter_number - b.chapter_number)
@@ -413,7 +549,9 @@ export async function POST(request: NextRequest) {
           refSettingsBlock,
           dataBlock,
           previousContext ? `Konteks antarbab:\n${previousContext}` : "",
-        ].filter(Boolean).join("\n\n"),
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
         action: "generate_content",
         method: methodProfile,
         hasData,
@@ -425,7 +563,9 @@ export async function POST(request: NextRequest) {
         internetSearchOn &&
         (selectedRefs.length < 3 ||
           chapterNumber === 1 ||
-          /gambaran|profil|regulasi|fenomena|objek|wilayah/i.test(subchapterTitle));
+          /gambaran|profil|regulasi|fenomena|objek|wilayah/i.test(
+            subchapterTitle
+          ));
 
       const result = await runAiGeneration({
         supabase,
@@ -440,8 +580,14 @@ export async function POST(request: NextRequest) {
       });
 
       // Simpan URL hasil Google Search Grounding ke project_references secara otomatis
-      if (project && result.groundingSources && result.groundingSources.length > 0) {
-        const existingUrls = new Set(dbRefs.map((r) => String(r.metadata?.url ?? "")));
+      if (
+        project &&
+        result.groundingSources &&
+        result.groundingSources.length > 0
+      ) {
+        const existingUrls = new Set(
+          dbRefs.map((r) => String(r.metadata?.url ?? ""))
+        );
         const newGround = result.groundingSources
           .filter((g) => g.url && !existingUrls.has(g.url))
           .slice(0, 5);
@@ -461,11 +607,14 @@ export async function POST(request: NextRequest) {
             },
             is_verified: true,
           }));
-          const { error: gErr } = await supabase.from("project_references").insert(groundRows);
+          const { error: gErr } = await supabase
+            .from("project_references")
+            .insert(groundRows);
           if (gErr && /column .* does not exist/i.test(gErr.message || "")) {
             await supabase.from("project_references").insert(
               groundRows.map(({ url: _u, source_type: _st, ...rest }) => {
-                void _u; void _st;
+                void _u;
+                void _st;
                 return rest;
               })
             );
@@ -482,7 +631,11 @@ export async function POST(request: NextRequest) {
       });
 
       return NextResponse.json({
-        text: stripLeadingSubchapterHeading(sanitizeParagraphOutput(validated.cleanedText), subchapterId, subchapterTitle),
+        text: stripLeadingSubchapterHeading(
+          sanitizeParagraphOutput(validated.cleanedText),
+          subchapterId,
+          subchapterTitle
+        ),
         warnings: validated.warnings,
         stats: validated.stats,
         activeProvider: result.activeProvider,
@@ -531,8 +684,14 @@ export async function POST(request: NextRequest) {
     });
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
-    const status = typeof (error as { status?: unknown })?.status === "number" ? (error as { status: number }).status : 502;
+    const status =
+      typeof (error as { status?: unknown })?.status === "number"
+        ? (error as { status: number }).status
+        : 502;
     console.error("AI Generate error:", msg);
-    return NextResponse.json({ error: msg || "Gagal menghasilkan teks akademik" }, { status });
+    return NextResponse.json(
+      { error: msg || "Gagal menghasilkan teks akademik" },
+      { status }
+    );
   }
-}
+});

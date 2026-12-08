@@ -1,16 +1,16 @@
-import { NextResponse, type NextRequest } from "next/server";
-import { getRouteAuth } from "@/lib/supabase";
+import { NextResponse } from "next/server";
+import { withAuth } from "@/lib/route-auth";
 import { extractPreviousChapterContext } from "@/lib/project-store";
-import { clampInt, isUuid, jsonError, parseJsonObject } from "@/lib/server-validation";
-import type { Chapter, Project, SubChapter } from "@/lib/types";
+import { createSupabaseProjectRepository } from "@/lib/project-repository";
+import {
+  clampInt,
+  isUuid,
+  jsonError,
+  parseJsonObject,
+} from "@/lib/server-validation";
 
-export async function POST(request: NextRequest) {
+export const POST = withAuth(async (request, { supabase, user }) => {
   try {
-    const { supabase, user } = await getRouteAuth(request);
-    if (!user) {
-      return jsonError("Sesi login tidak ditemukan", 401);
-    }
-
     const body = await parseJsonObject(request);
     if (!body) return jsonError("Body JSON tidak valid", 400);
 
@@ -25,7 +25,10 @@ export async function POST(request: NextRequest) {
     if (blueprint && typeof blueprint === "object") {
       const { error: bpErr } = await supabase
         .from("projects")
-        .update({ research_blueprint: blueprint, updated_at: new Date().toISOString() })
+        .update({
+          research_blueprint: blueprint,
+          updated_at: new Date().toISOString(),
+        })
         .eq("id", projectId)
         .eq("user_id", user.id);
       if (bpErr && !/column .* does not exist/i.test(bpErr.message || "")) {
@@ -33,33 +36,27 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const { data: row, error } = await supabase
-      .from("projects")
-      .select("*, chapters(*)")
-      .eq("id", projectId)
-      .eq("user_id", user.id)
-      .maybeSingle();
-
-    if (error) throw error;
-    if (!row) {
+    const project = await createSupabaseProjectRepository(supabase).get(
+      projectId,
+      {
+        userId: user.id,
+      }
+    );
+    if (!project) {
       return jsonError("Proyek tidak ditemukan", 404);
     }
 
-    const chapters: Chapter[] = (row.chapters || []).map((c: Record<string, unknown>) => ({
-      id: c.id as string,
-      chapter_number: c.chapter_number as number,
-      title: c.title as string,
-      subchapters: (c.subchapters as SubChapter[]) || [],
-      content: (c.content as string) || "",
-      is_locked: (c.is_locked as boolean) || false,
-    }));
-
-    const project = { ...row, chapters } as Project;
-    const context = extractPreviousChapterContext(project, currentChapterNumber);
+    const context = extractPreviousChapterContext(
+      project,
+      currentChapterNumber
+    );
 
     return NextResponse.json({ context });
   } catch (error: unknown) {
-    console.error("Chapter context error:", error instanceof Error ? error.message : String(error));
+    console.error(
+      "Chapter context error:",
+      error instanceof Error ? error.message : String(error)
+    );
     return jsonError("Gagal mengambil konteks bab", 502);
   }
-}
+});
