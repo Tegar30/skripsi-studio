@@ -550,3 +550,60 @@ export function collectDescendantSubchapters(
   walk(parentId);
   return result;
 }
+
+function compareSubchapterIds(a: string, b: string): number {
+  const pa = a.split(".").map((n) => Number.parseInt(n, 10));
+  const pb = b.split(".").map((n) => Number.parseInt(n, 10));
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const na = Number.isFinite(pa[i]) ? pa[i] : 0;
+    const nb = Number.isFinite(pb[i]) ? pb[i] : 0;
+    if (na !== nb) return na - nb;
+  }
+  return a.localeCompare(b);
+}
+
+/** Urutkan sub-bab secara hierarkis (depth-first) agar anak selalu tepat di bawah induknya. */
+export function sortSubchaptersHierarchically(
+  subchapters: SubChapter[]
+): SubChapter[] {
+  if (!Array.isArray(subchapters) || subchapters.length <= 1) {
+    return subchapters ?? [];
+  }
+  const idSet = new Set(subchapters.map((s) => s.id));
+  const byParent = new Map<string, SubChapter[]>();
+  const indexMap = new Map(subchapters.map((s, idx) => [s.id, idx]));
+
+  for (const sub of subchapters) {
+    const parentKey =
+      sub.parent_id && idSet.has(sub.parent_id) ? sub.parent_id : "";
+    const list = byParent.get(parentKey) ?? [];
+    list.push(sub);
+    byParent.set(parentKey, list);
+  }
+
+  for (const list of byParent.values()) {
+    list.sort((a, b) => {
+      const idCmp = compareSubchapterIds(a.id, b.id);
+      if (idCmp !== 0) return idCmp;
+      const orderA = a.order ?? 0;
+      const orderB = b.order ?? 0;
+      if (orderA !== orderB) return orderA - orderB;
+      return (indexMap.get(a.id) ?? 0) - (indexMap.get(b.id) ?? 0);
+    });
+  }
+
+  const result: SubChapter[] = [];
+  const visited = new Set<string>();
+  const visit = (parentKey: string) => {
+    const children = byParent.get(parentKey) ?? [];
+    for (const child of children) {
+      if (visited.has(child.id)) continue;
+      visited.add(child.id);
+      result.push(child);
+      visit(child.id);
+    }
+  };
+  visit("");
+  return result;
+}

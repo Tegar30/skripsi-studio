@@ -94,3 +94,17 @@ test("in-memory repository saveChapters upserts, drops orphans, and preserves co
   const cleared = await repo.get("p1");
   assert.equal(cleared?.chapters?.length, 0);
 });
+
+test("mapChapterRows sorts chapters ascending by chapter_number", () => {
+  const mapped = mapChapterRows([
+    { id: "c5", chapter_number: 5, title: "BAB V" },
+    { id: "c1", chapter_number: 1, title: "BAB I" },
+    { id: "c3", chapter_number: 3, title: "BAB III" },
+    { id: "c2", chapter_number: 2, title: "BAB II" },
+    { id: "c4", chapter_number: 4, title: "BAB IV" },
+  ]);
+  assert.deepEqual(
+    mapped.map((c) => c.chapter_number),
+    [1, 2, 3, 4, 5]
+  );
+});

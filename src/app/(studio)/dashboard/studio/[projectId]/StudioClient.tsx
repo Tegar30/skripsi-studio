@@ -47,6 +47,7 @@ import {
   renameChapterContentKeys,
   renumberChapterSubchapters,
   collectDescendantSubchapters,
+  sortSubchaptersHierarchically,
 } from "@/lib/project-store";
 import { exportProjectToDocx } from "@/lib/exportDocx";
 import { authFetch } from "@/lib/supabase";
@@ -214,7 +215,7 @@ function EditorContent() {
       (a, b) => a.chapter_number - b.chapter_number
     );
     for (const ch of sorted) {
-      for (const sub of ch.subchapters) {
+      for (const sub of sortSubchaptersHierarchically(ch.subchapters)) {
         if (sub.enabled === false) continue;
         const local =
           sub.id === currentSubId && currentLiveText !== undefined

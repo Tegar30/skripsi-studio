@@ -143,3 +143,45 @@ test("collectDescendantSubchapters returns enabled descendants in depth-first or
   );
   assert.deepEqual(collectDescendantSubchapters(subs, "1.6"), []);
 });
+
+test("sortSubchaptersHierarchically places child subchapters right under their parent", async () => {
+  const { sortSubchaptersHierarchically } =
+    await import("../src/lib/project-store");
+  const sorted = sortSubchaptersHierarchically([
+    { id: "1.5", title: "Ruang Lingkup", level: 2, order: 5, enabled: true },
+    {
+      id: "1.6",
+      title: "Kerangka Pemikiran",
+      level: 2,
+      order: 6,
+      enabled: true,
+    },
+    {
+      id: "1.7",
+      title: "Sistematika Penulisan",
+      level: 2,
+      order: 7,
+      enabled: true,
+    },
+    {
+      id: "1.5.1",
+      title: "Ruang Lingkup Wilayah",
+      parent_id: "1.5",
+      level: 3,
+      order: 1,
+      enabled: true,
+    },
+    {
+      id: "1.5.2",
+      title: "Ruang Lingkup Materi",
+      parent_id: "1.5",
+      level: 3,
+      order: 2,
+      enabled: true,
+    },
+  ]);
+  assert.deepEqual(
+    sorted.map((s) => s.id),
+    ["1.5", "1.5.1", "1.5.2", "1.6", "1.7"]
+  );
+});

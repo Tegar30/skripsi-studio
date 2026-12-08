@@ -24,14 +24,16 @@ export interface ProjectRepository {
 
 export function mapChapterRows(rows: unknown): Chapter[] {
   if (!Array.isArray(rows)) return [];
-  return rows.map((c: Record<string, unknown>) => ({
-    id: c.id as string,
-    chapter_number: c.chapter_number as number,
-    title: c.title as string,
-    subchapters: (c.subchapters as SubChapter[]) || [],
-    content: (c.content as string) || "",
-    is_locked: (c.is_locked as boolean) || false,
-  }));
+  return rows
+    .map((c: Record<string, unknown>) => ({
+      id: c.id as string,
+      chapter_number: c.chapter_number as number,
+      title: c.title as string,
+      subchapters: (c.subchapters as SubChapter[]) || [],
+      content: (c.content as string) || "",
+      is_locked: (c.is_locked as boolean) || false,
+    }))
+    .sort((a, b) => a.chapter_number - b.chapter_number);
 }
 
 export function createSupabaseProjectRepository(
