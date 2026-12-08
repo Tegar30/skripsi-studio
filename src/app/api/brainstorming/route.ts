@@ -35,6 +35,14 @@ interface BrainstormRecommendation {
   sources?: BrainstormSource[];
 }
 
+const SOURCE_SELECTION_RULE = `Aturan pemilihan sourceIds untuk setiap judul:
+- Pilih minimal 3 kode sumber dari daftar [S1]..[SN] (maksimal bebas sesuai kebutuhan untuk membangun pondasi judul dan bahan penulisan).
+- Gunakan 4 tingkat kedekatan sumber secara fleksibel (tidak harus dibagi rata, sesuaikan dengan ketersediaan daftar):
+  1. Sangat mendekati: kasus/topik sama persis dan metode penelitian sama.
+  2. Mendekati: kasus sama dengan metode berbeda, atau metode sama dengan kasus berbeda.
+  3. Agak mendekati: masih berkaitan dengan topik/judul atau metode yang dipakai sebagai referensi pendukung.
+  4. Jauh: masih memiliki sangkut paut atau konteks umum dengan penelitian.`;
+
 function parseJsonArray(raw: string): BrainstormRecommendation[] {
   let text = raw.trim();
   // Buang pembungkus code block markdown.
@@ -60,9 +68,11 @@ function parseJsonArray(raw: string): BrainstormRecommendation[] {
         method:
           typeof item.method === "string" ? item.method.trim() : undefined,
         sourceIds: Array.isArray(item.sourceIds)
-          ? item.sourceIds
-              .filter((s): s is string => typeof s === "string")
-              .slice(0, 6)
+          ? Array.from(
+              new Set(
+                item.sourceIds.filter((s): s is string => typeof s === "string")
+              )
+            ).slice(0, 10)
           : [],
       }))
       .filter((item) => item.title);
@@ -89,20 +99,25 @@ export const POST = withAuth(async (request, { supabase, user }) => {
       pool: T[],
       maxItems: number,
       isCombined = false
-    ) =>
-      recs.slice(0, maxItems).map((rec, recIndex) => {
-        const matched = rec.sourceIds
-          .map((sid) => {
-            const match = sid.trim().match(/^\[?S(\d+)\]?$/i);
-            if (!match) return null;
-            const idx = Number(match[1]) - 1;
-            return idx >= 0 && idx < pool.length ? pool[idx] : null;
-          })
-          .filter((s): s is T => s !== null);
-
-        const finalSources = matched.slice(0, 3);
+    ) => {
+      const mapped = recs.slice(0, maxItems).map((rec) => {
+        const seenIdx = new Set<number>();
+        const finalSources: T[] = [];
+        for (const sid of rec.sourceIds) {
+          const match = sid.trim().match(/^\[?S(\d+)\]?$/i);
+          if (!match) continue;
+          const idx = Number(match[1]) - 1;
+          if (idx >= 0 && idx < pool.length && !seenIdx.has(idx)) {
+            seenIdx.add(idx);
+            finalSources.push(pool[idx]);
+          }
+        }
 
         const sourceIds = finalSources.map((s) => `S${pool.indexOf(s) + 1}`);
+        const sourceNote =
+          finalSources.length <= 2
+            ? "Sumber yang dipakai judul ini sangat sedikit, Anda bisa mencari sumber tambahan lain."
+            : undefined;
         return {
           title: rec.title,
           description: rec.description || "Deskripsi tidak tersedia.",
@@ -112,6 +127,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
           ),
           isCombined,
           sourceIds,
+          ...(sourceNote ? { sourceNote } : {}),
           sources: finalSources.map((s): BrainstormSource => ({
             title: s.title,
             authors: Array.isArray(s.authors) ? s.authors : [],
@@ -124,6 +140,10 @@ export const POST = withAuth(async (request, { supabase, user }) => {
           })),
         };
       });
+
+      const hasEnough = mapped.some((r) => r.sources.length >= 2);
+      return hasEnough ? mapped.filter((r) => r.sources.length >= 2) : mapped;
+    };
 
     if (action === "combine") {
       const validation = validateCombineInput(body.selected, body.count);
@@ -206,7 +226,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
         ? `Tentukan metode penelitian yang PALING TEPAT untuk setiap judul gabungan (pilih satu dari: ${BRAINSTORM_METHODS.join(", ")}).`
         : `Gunakan metode penelitian "${method}".`;
 
-      const combinePrompt = `Sintesis dan gabungkan ide-ide penelitian berikut menjadi ${validation.count} judul ${workType} baru yang utuh, logis, spesifik, dan bernilai kebaruan tinggi (bukan menempel paksa):\n\n=== JUDUL YANG DIGABUNGKAN ===\n${selectedLines}\n\nBahasa: ${language}\n${focusNote ? `Arahan tambahan pengguna: ${focusNote}\n` : ""}${methodInstruction}${sourceBlock}\n\nKembalikan HANYA JSON array berisi ${validation.count} objek dengan struktur {"title": string, "description": string, "method": string, "sourceIds": string[]}. Pada description, jelaskan 2-3 kalimat bagaimana judul ini memadukan ide-ide terpilih sekaligus kebaruannya. Isi sourceIds dengan 2-3 kode sumber paling relevan dari [S1]..[S${combinedPool.length}]. Jangan tambahkan teks di luar JSON.`;
+      const combinePrompt = `Sintesis dan gabungkan ide-ide penelitian berikut menjadi ${validation.count} judul ${workType} baru yang utuh, logis, spesifik, dan bernilai kebaruan tinggi (bukan menempel paksa):\n\n=== JUDUL YANG DIGABUNGKAN ===\n${selectedLines}\n\nBahasa: ${language}\n${focusNote ? `Arahan tambahan pengguna: ${focusNote}\n` : ""}${methodInstruction}${sourceBlock}\n\n${SOURCE_SELECTION_RULE}\n\nKembalikan HANYA JSON array berisi ${validation.count} objek dengan struktur {"title": string, "description": string, "method": string, "sourceIds": string[]}. Pada description, jelaskan 2-3 kalimat bagaimana judul ini memadukan ide-ide terpilih sekaligus kebaruannya. Jangan tambahkan teks di luar JSON.`;
 
       const result = await runAiGeneration({
         supabase,
@@ -244,12 +264,26 @@ export const POST = withAuth(async (request, { supabase, user }) => {
       );
     }
 
-    // Cari 12-15 artikel ilmiah nyata dari OpenAlex + Crossref.
+    // Cari artikel ilmiah nyata dari OpenAlex + Crossref (perluas jika hasil awal minim).
     const searchQuery = [topic, field, location].filter(Boolean).join(" ");
-    const sources = await searchAcademicSources(searchQuery, {
+    let sources = await searchAcademicSources(searchQuery, {
       minYear: 2010,
-      limit: 15,
+      limit: 18,
     });
+    if (sources.length < 6 && location) {
+      const broader = await searchAcademicSources(`${topic} ${field}`.trim(), {
+        minYear: 2010,
+        limit: 15,
+      });
+      const seen = new Set(sources.map((s) => s.title.toLowerCase()));
+      for (const item of broader) {
+        if (!seen.has(item.title.toLowerCase())) {
+          seen.add(item.title.toLowerCase());
+          sources.push(item);
+        }
+      }
+      sources = sources.slice(0, 20);
+    }
 
     const sourceLines = sources.map(
       (source, index) =>
@@ -265,7 +299,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
       ? `metode penelitian belum ditentukan — tentukan metode yang PALING TEPAT untuk setiap judul (pilih satu dari: ${BRAINSTORM_METHODS.join(", ")})`
       : `metode "${method}"`;
 
-    const prompt = `Buat 10 rekomendasi judul ${workType} untuk topik "${topic}", bidang "${field}", lokasi "${location || "-"}", bahasa "${language}", ${methodPromptPart}.${sourceBlock}\n\nKembalikan HANYA JSON array berisi 10 objek dengan struktur {"title": string, "description": string, "method": string, "sourceIds": string[]}. Isi description dengan deskripsi singkat 2-3 kalimat tentang fokus masalah dan arah penelitian. Isi sourceIds dengan 2-3 kode sumber paling relevan dari daftar [S1]..[S${sources.length}] di atas. Jangan tambahkan teks di luar JSON.`;
+    const prompt = `Buat 10 rekomendasi judul ${workType} untuk topik "${topic}", bidang "${field}", lokasi "${location || "-"}", bahasa "${language}", ${methodPromptPart}.${sourceBlock}\n\n${SOURCE_SELECTION_RULE}\n\nKembalikan HANYA JSON array berisi 10 objek dengan struktur {"title": string, "description": string, "method": string, "sourceIds": string[]}. Isi description dengan deskripsi singkat 2-3 kalimat tentang fokus masalah dan arah penelitian. Jangan tambahkan teks di luar JSON.`;
 
     const result = await runAiGeneration({
       supabase,

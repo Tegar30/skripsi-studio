@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import {
   User,
   Key,
-  BookOpen,
   Shield,
   Plus,
   Trash2,
@@ -23,7 +22,6 @@ import {
   Moon,
   Monitor,
 } from "lucide-react";
-import { WritingPreferencesTab } from "@/components/settings/WritingPreferences";
 import { createClient, authFetch } from "@/lib/supabase";
 import {
   applyTheme,
@@ -38,7 +36,7 @@ import {
   type AccountSettings,
 } from "@/lib/account";
 
-type TabKey = "profil" | "api" | "preferensi" | "keamanan";
+type TabKey = "profil" | "api" | "keamanan";
 type UiProvider = Omit<ApiProvider, "api_key"> & {
   api_key?: string;
   api_key_masked?: string;
@@ -48,7 +46,6 @@ type UiProvider = Omit<ApiProvider, "api_key"> & {
 const TABS: { id: TabKey; label: string; icon: typeof User }[] = [
   { id: "profil", label: "Profil Akademik", icon: User },
   { id: "api", label: "Kunci API & Model AI", icon: Key },
-  { id: "preferensi", label: "Preferensi Penulisan", icon: BookOpen },
   { id: "keamanan", label: "Keamanan Akun", icon: Shield },
 ];
 
@@ -937,16 +934,6 @@ export default function SettingsPage() {
                 )}
               </div>
             </section>
-          )}
-
-          {activeTab === "preferensi" && (
-            <div
-              role="tabpanel"
-              id="panel-preferensi"
-              aria-labelledby="tab-preferensi"
-            >
-              <WritingPreferencesTab />
-            </div>
           )}
 
           {activeTab === "keamanan" && (

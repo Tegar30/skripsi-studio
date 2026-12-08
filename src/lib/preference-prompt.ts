@@ -14,13 +14,6 @@ const NUMBERING_LABELS: Record<LayoutPreferences["numbering_style"], string> = {
   global: "Nomor Urut Global Tanpa Bab (Tabel 1 / Gambar 1)",
 };
 
-const CATEGORY_TITLES: Record<keyof WritingStylePrompts, string> = {
-  cat1: "Sudut Pandang dan Diksi Akademik",
-  cat2: "Istilah Asing dan Penulisan Angka",
-  cat4: "Penyajian Data, Tabel, dan Peta",
-  supervisor: "Aturan Khusus Dosen Pembimbing (Prioritas Tambahan)",
-};
-
 export function buildSystemInstruction(
   layout: LayoutPreferences,
   prompts: WritingStylePrompts
@@ -33,22 +26,6 @@ export function buildSystemInstruction(
     `Aturan wajib sumber: Setiap tabel dan gambar wajib disertai 1 baris keterangan sumber tepat di bawahnya diawali "${layout.source_prefix}" (misal "${layout.source_prefix} Olahan Peneliti" atau "${layout.source_prefix} Nama Penulis, Tahun").`,
     `Gaya sitasi: ${layout.citation_style}`,
   ];
-
-  const orderedKeys: (keyof WritingStylePrompts)[] = [
-    "cat1",
-    "cat2",
-    "cat4",
-    "supervisor",
-  ];
-  const activeKeys = orderedKeys.filter(
-    (k) => prompts[k]?.enabled && prompts[k]?.text.trim()
-  );
-  if (activeKeys.length > 0) {
-    lines.push("", "## Instruksi Gaya Penulisan (aktif)");
-    for (const key of activeKeys) {
-      lines.push(`### ${CATEGORY_TITLES[key]}`, prompts[key].text.trim());
-    }
-  }
 
   return lines.join("\n");
 }

@@ -6,10 +6,7 @@ import { authFetch } from "@/lib/supabase";
 import type { AccountSettings } from "@/lib/account";
 import {
   type LayoutPreferences,
-  type WritingStylePrompts,
   parseLayoutPreferences,
-  parseWritingStylePrompts,
-  DEFAULT_PROMPTS,
 } from "@/lib/preferences";
 import SelectControl from "@/components/ui/Select";
 import { TypographySection } from "./TypographySection";
@@ -18,20 +15,19 @@ import { PaperMarginSection } from "./PaperMarginSection";
 import { PageNumberSection } from "./PageNumberSection";
 import { SpacingSection } from "./SpacingSection";
 import { HierarchyCitationSection } from "./HierarchyCitationSection";
-import { StylePromptCards } from "./StylePromptCards";
 
 interface Notice {
   type: "success" | "error";
   msg: string;
 }
 
-const sectionCls = "rounded-lg border border-line bg-paper p-5 sm:p-6";
-const titleCls = "mb-4 text-base font-semibold text-ink";
-const labelCls = "mb-1.5 block text-sm font-medium text-ink";
+const sectionCls = "rounded-lg border border-line bg-paper p-3.5 sm:p-4";
+const titleCls = "mb-2.5 text-sm font-semibold text-ink";
+const labelCls = "mb-1 block text-xs font-medium text-ink";
 const selectCls =
-  "min-h-11 w-full rounded-md border border-line bg-paper px-3.5 text-sm text-ink focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/10";
+  "h-9 w-full rounded-md border border-line bg-paper px-2.5 text-xs text-ink focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/10";
 const inputCls =
-  "min-h-11 w-full rounded-md border border-line bg-paper px-3.5 text-sm text-ink placeholder:text-muted/60 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/10";
+  "h-9 w-full rounded-md border border-line bg-paper px-2.5 text-xs text-ink placeholder:text-muted/60 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/10";
 
 export function WritingPreferencesTab() {
   const [saving, setSaving] = useState(false);
@@ -47,9 +43,6 @@ export function WritingPreferencesTab() {
   });
   const [layout, setLayout] = useState<LayoutPreferences>(
     parseLayoutPreferences(null)
-  );
-  const [prompts, setPrompts] = useState<WritingStylePrompts>(
-    parseWritingStylePrompts(null)
   );
 
   const flash = useCallback((type: Notice["type"], msg: string) => {
@@ -70,11 +63,6 @@ export function WritingPreferencesTab() {
                 parseLayoutPreferences(data.settings.layout_preferences)
               );
             }
-            if (data.settings.writing_style_prompts) {
-              setPrompts(
-                parseWritingStylePrompts(data.settings.writing_style_prompts)
-              );
-            }
           }
         }
       } finally {
@@ -90,7 +78,6 @@ export function WritingPreferencesTab() {
       const payload = {
         ...profile,
         layout_preferences: layout,
-        writing_style_prompts: prompts,
       };
       const res = await authFetch("/api/account/settings", {
         method: "PUT",
@@ -108,27 +95,6 @@ export function WritingPreferencesTab() {
 
   const updateLayout = useCallback((patch: Partial<LayoutPreferences>) => {
     setLayout((prev) => ({ ...prev, ...patch }));
-  }, []);
-
-  const updatePrompt = useCallback(
-    (
-      key: keyof WritingStylePrompts,
-      field: "enabled" | "text",
-      value: boolean | string
-    ) => {
-      setPrompts((prev) => ({
-        ...prev,
-        [key]: { ...prev[key], [field]: value },
-      }));
-    },
-    []
-  );
-
-  const resetPrompt = useCallback((key: keyof WritingStylePrompts) => {
-    setPrompts((prev) => ({
-      ...prev,
-      [key]: { ...DEFAULT_PROMPTS[key] },
-    }));
   }, []);
 
   // Derived preview strings for live numbering preview
@@ -184,15 +150,7 @@ export function WritingPreferencesTab() {
   }
 
   return (
-    <section className="space-y-6 pb-24">
-      <div>
-        <h2 className="text-lg font-semibold text-ink">Preferensi Penulisan</h2>
-        <p className="mt-1 text-sm text-muted">
-          Konfigurasi tata letak dan instruksi gaya AI. Disalin otomatis ke
-          proyek baru.
-        </p>
-      </div>
-
+    <section className="space-y-3.5 pb-16">
       {notice && (
         <div
           role={notice.type === "error" ? "alert" : "status"}
@@ -212,7 +170,7 @@ export function WritingPreferencesTab() {
         </div>
       )}
 
-      <div className="space-y-6">
+      <div className="grid grid-cols-1 items-start gap-3.5 lg:grid-cols-2">
         <TypographySection layout={layout} update={updateLayout} />
         <NumberingSection
           layout={layout}
@@ -224,19 +182,14 @@ export function WritingPreferencesTab() {
         <PageNumberSection layout={layout} update={updateLayout} />
         <SpacingSection layout={layout} update={updateLayout} />
         <HierarchyCitationSection layout={layout} update={updateLayout} />
-        <StylePromptCards
-          prompts={prompts}
-          update={updatePrompt}
-          reset={resetPrompt}
-        />
       </div>
 
-      <div className="sticky bottom-0 z-20 flex justify-end rounded-lg border border-line bg-paper p-4 shadow-card">
+      <div className="sticky bottom-0 z-20 flex justify-end rounded-lg border border-line bg-paper p-2.5 shadow-card">
         <button
           type="button"
           onClick={save}
           disabled={saving}
-          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-ink px-6 text-sm font-semibold text-white hover:bg-accent disabled:opacity-50 sm:w-auto"
+          className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-md bg-ink px-4 text-xs font-semibold text-white hover:bg-accent disabled:opacity-50 sm:w-auto"
         >
           {saving ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -307,6 +260,7 @@ export function Select({
       onChange={onChange}
       options={options}
       label={label}
+      compact
     />
   );
 }

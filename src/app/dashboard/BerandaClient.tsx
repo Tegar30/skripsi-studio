@@ -3,7 +3,14 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, BookMarked, FilePlus2, Lightbulb, Loader2, SlidersHorizontal } from "lucide-react";
+import {
+  ArrowRight,
+  BookMarked,
+  FilePlus2,
+  Lightbulb,
+  Loader2,
+  SlidersHorizontal,
+} from "lucide-react";
 import { authFetch, createClient } from "@/lib/supabase";
 import { clearLocalProjectCache } from "@/lib/project-store";
 
@@ -52,7 +59,6 @@ export default function BerandaClient() {
   const router = useRouter();
   const [displayName, setDisplayName] = useState<string>("");
   const [projects, setProjects] = useState<Project[]>([]);
-  const [guidelineCount, setGuidelineCount] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -61,13 +67,12 @@ export default function BerandaClient() {
       let redirected = false;
       try {
         const supabase = createClient();
-        const [{ data: auth }, pRes, gRes] = await Promise.all([
+        const [{ data: auth }, pRes] = await Promise.all([
           supabase.auth.getUser(),
           authFetch("/api/projects"),
-          authFetch("/api/guidelines"),
         ]);
 
-        if (pRes.status === 401 || gRes.status === 401) {
+        if (pRes.status === 401) {
           redirected = true;
           clearLocalProjectCache();
           if (!cancelled) router.replace("/login?redirect=%2Fdashboard");
@@ -77,8 +82,11 @@ export default function BerandaClient() {
         if (cancelled) return;
 
         if (auth.user) {
-          const metaName = (auth.user.user_metadata?.full_name || auth.user.user_metadata?.name) as string | undefined;
-          const fallback = auth.user.email ? auth.user.email.split("@")[0] : "Peneliti";
+          const metaName = (auth.user.user_metadata?.full_name ||
+            auth.user.user_metadata?.name) as string | undefined;
+          const fallback = auth.user.email
+            ? auth.user.email.split("@")[0]
+            : "Peneliti";
           setDisplayName(metaName?.trim() || fallback);
         }
 
@@ -86,22 +94,23 @@ export default function BerandaClient() {
           const pData = await pRes.json();
           setProjects((pData.projects || []) as Project[]);
         }
-
-        if (gRes.ok) {
-          const gData = await gRes.json();
-          setGuidelineCount(Array.isArray(gData.guidelines) ? gData.guidelines.length : 0);
-        }
       } finally {
         if (!cancelled && !redirected) setLoading(false);
       }
     };
     load();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [router]);
 
   if (loading) {
     return (
-      <div role="status" aria-live="polite" className="flex min-h-[40vh] items-center justify-center gap-2 text-sm text-muted">
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex min-h-[40vh] items-center justify-center gap-2 text-sm text-muted"
+      >
         <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
         Memuat beranda…
       </div>
@@ -119,19 +128,20 @@ export default function BerandaClient() {
           </h1>
           <p className="mt-1.5 max-w-2xl text-base text-muted">
             {projects.length > 0
-              ? `Anda memiliki ${projects.length} proyek aktif dan ${guidelineCount} pedoman tersimpan di ruang kerja.`
+              ? `Anda memiliki ${projects.length} proyek aktif di ruang kerja.`
               : "Mulai ruang kerja skripsi Anda dengan membuat proyek baru atau menyusun gagasan judul."}
           </p>
         </div>
 
-        <div aria-label="Ringkasan ruang kerja" className="flex shrink-0 items-center gap-3">
+        <div
+          aria-label="Ringkasan ruang kerja"
+          className="flex shrink-0 items-center gap-3"
+        >
           <div className="rounded-lg border border-line bg-paper px-4 py-2.5">
             <p className="text-xs font-semibold text-muted">Total Proyek</p>
-            <p className="mt-0.5 text-xl font-bold tabular-nums text-ink">{projects.length}</p>
-          </div>
-          <div className="rounded-lg border border-line bg-paper px-4 py-2.5">
-            <p className="text-xs font-semibold text-muted">Pedoman Tersimpan</p>
-            <p className="mt-0.5 text-xl font-bold tabular-nums text-ink">{guidelineCount}</p>
+            <p className="mt-0.5 text-xl font-bold tabular-nums text-ink">
+              {projects.length}
+            </p>
           </div>
         </div>
       </header>
@@ -139,11 +149,17 @@ export default function BerandaClient() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <section aria-labelledby="lanjutkan-terakhir" className="lg:col-span-7">
           <div className="mb-3 flex items-center justify-between gap-4">
-            <h2 id="lanjutkan-terakhir" className="text-lg font-bold tracking-tight text-ink">
+            <h2
+              id="lanjutkan-terakhir"
+              className="text-lg font-bold tracking-tight text-ink"
+            >
               Lanjutkan Terakhir
             </h2>
             {projects.length > 0 && (
-              <Link href="/dashboard/proyek" className="text-sm font-semibold text-accent hover:underline hover:underline-offset-4">
+              <Link
+                href="/dashboard/proyek"
+                className="text-sm font-semibold text-accent hover:underline hover:underline-offset-4"
+              >
                 Lihat Semua Proyek
               </Link>
             )}
@@ -161,7 +177,12 @@ export default function BerandaClient() {
                   {latest.title}
                 </h3>
                 <p className="mt-2 text-sm text-muted">
-                  Diperbarui {new Date(latest.updated_at).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}
+                  Diperbarui{" "}
+                  {new Date(latest.updated_at).toLocaleDateString("id-ID", {
+                    day: "numeric",
+                    month: "long",
+                    year: "numeric",
+                  })}
                 </p>
               </div>
               <div>
@@ -177,8 +198,13 @@ export default function BerandaClient() {
           ) : (
             <div className="flex flex-col justify-between gap-5 rounded-lg border border-dashed border-line bg-paper p-5">
               <div>
-                <h3 className="text-lg font-bold text-ink">Belum Ada Proyek yang Dikerjakan</h3>
-                <p className="mt-1.5 text-sm text-muted">Siapkan proyek pertama Anda untuk mulai menyusun bab dan referensi.</p>
+                <h3 className="text-lg font-bold text-ink">
+                  Belum Ada Proyek yang Dikerjakan
+                </h3>
+                <p className="mt-1.5 text-sm text-muted">
+                  Siapkan proyek pertama Anda untuk mulai menyusun bab dan
+                  referensi.
+                </p>
               </div>
               <div>
                 <Link
@@ -194,7 +220,10 @@ export default function BerandaClient() {
         </section>
 
         <section aria-labelledby="akses-cepat" className="lg:col-span-5">
-          <h2 id="akses-cepat" className="mb-3 text-lg font-bold tracking-tight text-ink">
+          <h2
+            id="akses-cepat"
+            className="mb-3 text-lg font-bold tracking-tight text-ink"
+          >
             Akses Cepat
           </h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -207,12 +236,21 @@ export default function BerandaClient() {
                   className="group flex flex-col justify-between rounded-lg border border-line bg-paper p-4 transition-colors hover:border-accent"
                 >
                   <div>
-                    <Icon className="h-5 w-5 text-accent" strokeWidth={1.8} aria-hidden="true" />
-                    <h3 className="mt-3 text-base font-bold text-ink group-hover:text-accent">{item.title}</h3>
-                    <p className="mt-1 text-sm leading-snug text-muted">{item.desc}</p>
+                    <Icon
+                      className="h-5 w-5 text-accent"
+                      strokeWidth={1.8}
+                      aria-hidden="true"
+                    />
+                    <h3 className="mt-3 text-base font-bold text-ink group-hover:text-accent">
+                      {item.title}
+                    </h3>
+                    <p className="mt-1 text-sm leading-snug text-muted">
+                      {item.desc}
+                    </p>
                   </div>
                   <span className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold text-accent">
-                    Buka <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    Buka{" "}
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </span>
                 </Link>
               );

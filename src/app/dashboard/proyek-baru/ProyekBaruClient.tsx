@@ -36,10 +36,6 @@ import {
   toRomanNumeral,
 } from "@/lib/project-store";
 import { buildUniversalChapters } from "@/lib/academic/universal-outline";
-import {
-  CampusCatalogBrowser,
-  type CatalogDetailResponse,
-} from "@/components/pedoman/CampusCatalogBrowser";
 
 // --- Types ---
 type UploadInfo = { name: string; size: number };
@@ -223,16 +219,7 @@ function NewProjectForm() {
   const [language, setLanguage] = useState("Indonesia");
   const [internetSearch, setInternetSearch] = useState(true);
   const [chapters, setChapters] = useState<Chapter[]>(freshChapters);
-  const [useCampusGuideline, setUseCampusGuideline] = useState(false);
   const [customChapter, setCustomChapter] = useState(false);
-  const [guidelineText, setGuidelineText] = useState("");
-  const [pedomanSnapshot, setPedomanSnapshot] = useState<Record<
-    string,
-    unknown
-  > | null>(null);
-  const [selectedCatalogId, setSelectedCatalogId] = useState<string | null>(
-    null
-  );
   const [researchBlueprint, setResearchBlueprint] = useState<Record<
     string,
     unknown
@@ -276,29 +263,6 @@ function NewProjectForm() {
   const [loadingProject, setLoadingProject] = useState(false);
   const close = () => setModal(null);
 
-  useEffect(() => {
-    if (modal !== "logo") return;
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      setLogoLoading(true);
-      try {
-        const res = await authFetch(
-          `/api/guidelines/catalog?logos=1&q=${encodeURIComponent(logoQuery.trim())}&limit=30`
-        );
-        if (res.ok && !cancelled) {
-          const data = await res.json();
-          setLogoResults(data.logos || []);
-        }
-      } finally {
-        if (!cancelled) setLogoLoading(false);
-      }
-    }, 150);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [modal, logoQuery]);
-
   const flash = (msg: string) => {
     setNotice(msg);
     setTimeout(() => setNotice(""), 4000);
@@ -328,90 +292,13 @@ function NewProjectForm() {
     }));
   };
 
-  const applyCatalogSelection = (
-    detail: CatalogDetailResponse,
-    variantIndex = 0
-  ) => {
-    const { campus, pedoman } = detail;
-    const varian = pedoman.varian[variantIndex] ?? pedoman.varian[0];
-    setSelectedCatalogId(pedoman.id);
-    setUseCampusGuideline(true);
-
-    if (campus.slug !== "universal" && campus.nama) {
-      setUniversityName((prev) => prev || campus.nama);
-    }
-    if (!manualLogo && campus.logoUrl) {
-      setCampusLogo(campus.logoUrl);
-    }
-
-    const fmt = pedoman.format ?? {};
-    const rawCit = (fmt.gaya_sitasi ?? "").toUpperCase();
-    const matchedCit = CITATIONS.find((c) =>
-      rawCit.includes(c.split(" ")[0].toUpperCase())
-    );
-    if (matchedCit) setCitationStyle(matchedCit);
-
-    setLayoutPreferences((prev) => ({
-      ...(prev ?? {}),
-      font_body: fmt.huruf || "Times New Roman",
-      size_body: fmt.ukuran_isi_pt || 12,
-      size_chapter_title: fmt.ukuran_judul_bab_pt || 14,
-      line_spacing: fmt.spasi_isi || 1.5,
-      margin_left: fmt.margin_cm?.kiri ?? 4,
-      margin_top: fmt.margin_cm?.atas ?? 4,
-      margin_right: fmt.margin_cm?.kanan ?? 3,
-      margin_bottom: fmt.margin_cm?.bawah ?? 3,
-    }));
-
-    if (varian?.bab?.length) {
-      const mapped: Chapter[] = varian.bab.slice(0, 7).map((b, idx) => {
-        const chNum = idx + 1;
-        const subchapters: SubChapter[] = (b.subbab ?? []).map((s, sIdx) => ({
-          id: `${chNum}.${sIdx + 1}`,
-          title: s.judul,
-          parent_id: null,
-          level: 2,
-          enabled: true,
-          order: sIdx + 1,
-          guidelineNote: s.penjelasan,
-        }));
-        return {
-          id: String(chNum),
-          chapter_number: chNum,
-          title:
-            normalizeChapterTitle(b.judul) || `BAB ${toRomanNumeral(chNum)}`,
-          subchapters,
-          content: "",
-          is_locked: stage === "proposal" ? chNum >= 4 : false,
-          guidelineNote: b.penjelasan,
-        };
-      });
-      setChapters(applyStageToChapters(mapped, stage));
-      setCustomChapter(true);
-    }
-
-    setPedomanSnapshot({
-      slug: campus.slug,
-      nama: campus.nama,
-      singkatan: campus.singkatan,
-      pedoman_id: pedoman.id,
-      judul: pedoman.judul,
-      varian: varian?.nama ?? null,
-      format: fmt,
-    });
-    flash(`Pedoman "${campus.nama}" diterapkan.`);
-  };
-
-  // Prefill dari brainstorming + katalog + nama akun login.
+  // Prefill dari brainstorming + nama akun login.
   useEffect(() => {
     if (isEdit) return;
     const t = params.get("title");
     const m = params.get("method");
     const varX = params.get("varX");
     const varY = params.get("varY");
-    const campusSlug = params.get("campus");
-    const pedomanId = params.get("pedoman");
-    const varianParam = Number(params.get("varian") ?? "0");
 
     const handoff = consumeBrainstormHandoff({ title: t, method: m });
 
@@ -463,23 +350,6 @@ function NewProjectForm() {
         );
       }
     });
-
-    if (campusSlug || pedomanId) {
-      const sp = new URLSearchParams();
-      if (pedomanId) sp.set("id", pedomanId);
-      else if (campusSlug) sp.set("slug", campusSlug);
-      authFetch(`/api/guidelines/catalog?${sp.toString()}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d: CatalogDetailResponse | null) => {
-          if (d?.campus && d?.pedoman) {
-            applyCatalogSelection(
-              d,
-              Number.isFinite(varianParam) ? varianParam : 0
-            );
-          }
-        })
-        .catch(() => {});
-    }
 
     supabase.auth
       .getUser()
@@ -564,10 +434,6 @@ function NewProjectForm() {
         if (typeof rs.language === "string") setLanguage(rs.language);
         if (typeof rs.internetSearch === "boolean")
           setInternetSearch(rs.internetSearch);
-        if (proj.pedoman_snapshot) {
-          setPedomanSnapshot(proj.pedoman_snapshot);
-          setUseCampusGuideline(true);
-        }
         if (proj.research_blueprint)
           setResearchBlueprint(
             proj.research_blueprint as Record<string, unknown>
@@ -590,7 +456,6 @@ function NewProjectForm() {
               ch.subchapters.some((s) => s.parent_id)
           );
         setCustomChapter(isCustomLoaded);
-        if (isCustomLoaded) setUseCampusGuideline(true);
       } catch {
         /* biarkan form kosong */
       } finally {
@@ -643,22 +508,6 @@ function NewProjectForm() {
     if (!res.ok || !extractedText)
       throw new Error(json.error || "Gagal mengekstrak file");
     return { extractedText, suggestedMetadata: json.suggestedMetadata };
-  };
-
-  const onGuideline = async (f?: File) => {
-    if (!f) return;
-    if (f.size > 15 * 1024 * 1024) return flash("Pedoman maksimal 15 MB.");
-    setBusy("pedoman");
-    try {
-      const extracted = await extractFile(f);
-      setGuidelineText(extracted.extractedText);
-      setCustomChapter(true);
-      flash(`Pedoman "${f.name}" berhasil diekstrak.`);
-    } catch (e) {
-      flash((e as Error).message);
-    } finally {
-      setBusy(null);
-    }
   };
 
   const onInitialFile = async (f?: File) => {
@@ -768,10 +617,8 @@ function NewProjectForm() {
     const activeSources = refSources.length > 0 ? refSources : ["Umum"];
     const effectiveChapters = chapters;
     const effectiveCustomChapter = customChapter;
-    const effectivePedomanSnapshot = useCampusGuideline
-      ? pedomanSnapshot
-      : null;
-    const effectiveGuidelineText = useCampusGuideline ? guidelineText : "";
+    const effectivePedomanSnapshot = null;
+    const effectiveGuidelineText = "";
     const payload = {
       title,
       type,
@@ -839,31 +686,12 @@ function NewProjectForm() {
     try {
       const { data: auth } = await supabase.auth.getUser();
       if (auth.user) {
-        let guidelineId: string | null = null;
-        if (!isEdit && effectiveGuidelineText.trim()) {
-          const { data: guidelineRow } = await supabase
-            .from("writing_guidelines")
-            .insert({
-              user_id: auth.user.id,
-              campus_name:
-                universityName.trim() || title.trim() || "Pedoman Proyek",
-              is_public_template: false,
-              typography: {},
-              page_setup: {},
-              numbering_rules: {},
-              chapter_templates: buildChapterTemplates(effectiveChapters),
-            })
-            .select("id")
-            .single();
-          guidelineId = guidelineRow?.id ?? null;
-        }
-
         const saveRes = await authFetch("/api/projects", {
           method: isEdit ? "PUT" : "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             id: isEdit ? projectId : undefined,
-            project: { ...projectPayload, guideline_id: guidelineId },
+            project: { ...projectPayload, guideline_id: null },
             chapters: canonicalChapters,
           }),
         });
@@ -1536,7 +1364,7 @@ function NewProjectForm() {
               }}
               projectTitle={title}
               method={method}
-              guidelineText={guidelineText}
+              guidelineText=""
               focusChapterIndex={activeChapter}
             />
           </div>
