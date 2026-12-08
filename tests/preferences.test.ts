@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseLayoutPreferences, parseWritingStylePrompts, DEFAULT_LAYOUT } from "../src/lib/preferences";
+import {
+  parseLayoutPreferences,
+  parseRefSettings,
+  parseWritingStylePrompts,
+  DEFAULT_LAYOUT,
+} from "../src/lib/preferences";
 
 test("parseLayoutPreferences accepts valid object and fills defaults", () => {
   const input = { font_body: "Arial", numbering_style: "roman_dash" };
@@ -29,4 +34,23 @@ test("parseWritingStylePrompts parses all 4 categories and ignores legacy keys",
   assert.ok(result.cat4.enabled);
   assert.equal(result.supervisor.enabled, false);
   assert.equal(result.supervisor.text, "");
+});
+
+test("parseRefSettings returns defaults for undefined and enforces year bounds and precedence", () => {
+  const def = parseRefSettings(undefined);
+  assert.equal(def.minYear, 2015);
+  assert.equal(def.refOrigin, "Campuran");
+  assert.equal(def.refSource, "Umum");
+  assert.deepEqual(def.refSources, ["Umum"]);
+  assert.equal(def.language, "Indonesia");
+  assert.equal(def.internetSearch, true);
+
+  const custom = parseRefSettings(
+    { minYear: 1800, refSources: ["Sinta"], internetSearch: false },
+    ["Scopus", "Sinta"]
+  );
+  assert.equal(custom.minYear, 2015);
+  assert.deepEqual(custom.refSources, ["Scopus", "Sinta"]);
+  assert.equal(custom.refSource, "Scopus");
+  assert.equal(custom.internetSearch, false);
 });

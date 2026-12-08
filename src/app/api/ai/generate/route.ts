@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { runAiGeneration, getMethodProfile } from "@/lib/ai-client";
 import { withAuth } from "@/lib/route-auth";
 import { cleanText, isUuid } from "@/lib/server-validation";
+import { parseRefSettings } from "@/lib/preferences";
 import { getChapterRules } from "@/lib/academic/chapter-rules";
 import { resolveRules } from "@/lib/academic/rule-resolver";
 import { buildPrompt } from "@/lib/academic/prompt-builder";
@@ -35,42 +36,21 @@ function readRefSettings(project: Project | null): {
   minYear: number;
   block: string;
 } {
-  const settings = project?.ref_settings ?? {};
-  const rawYear = Number(settings.minYear);
-  const minYear =
-    Number.isFinite(rawYear) && yearValid(rawYear) ? rawYear : 2015;
-  const origin =
-    typeof settings.refOrigin === "string" ? settings.refOrigin : "Campuran";
-  const sources =
-    Array.isArray(project?.sumber_referensi) &&
-    project.sumber_referensi.length > 0
-      ? project.sumber_referensi
-      : Array.isArray(settings.refSources) && settings.refSources.length > 0
-        ? settings.refSources.map(String)
-        : [
-            typeof settings.refSource === "string"
-              ? settings.refSource
-              : "Umum",
-          ];
-  const language =
-    typeof settings.language === "string" ? settings.language : "Indonesia";
-  const internetSearch =
-    settings.internetSearch !== false ? "aktif" : "nonaktif";
+  const parsed = parseRefSettings(
+    project?.ref_settings,
+    project?.sumber_referensi
+  );
   return {
-    minYear,
+    minYear: parsed.minYear,
     block: [
       "=== PENGATURAN REFERENSI PROYEK ===",
-      `Tahun terbit minimum jurnal: ${minYear}`,
-      `Asal referensi: ${origin}`,
-      `Sumber referensi: ${sources.join(", ")}`,
-      `Bahasa penulisan: ${language}`,
-      `Pencarian fenomena internet: ${internetSearch}`,
+      `Tahun terbit minimum jurnal: ${parsed.minYear}`,
+      `Asal referensi: ${parsed.refOrigin}`,
+      `Sumber referensi: ${parsed.refSources.join(", ")}`,
+      `Bahasa penulisan: ${parsed.language}`,
+      `Pencarian fenomena internet: ${parsed.internetSearch ? "aktif" : "nonaktif"}`,
     ].join("\n"),
   };
-}
-
-function yearValid(y: number): boolean {
-  return Number.isFinite(y) && y > 1900 && y <= new Date().getFullYear() + 1;
 }
 
 function buildHierarchy(

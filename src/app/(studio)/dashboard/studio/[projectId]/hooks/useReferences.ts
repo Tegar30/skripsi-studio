@@ -1,6 +1,9 @@
 import { useCallback, useState } from "react";
 import { authFetch, createClient } from "@/lib/supabase";
+import { parseRefSettings, type RefSettings } from "@/lib/preferences";
 import type { Chapter, Project, SubChapter } from "@/lib/types";
+
+export { parseRefSettings as readRefSettings, type RefSettings };
 
 export type ReferenceSourceType = "journal" | "book" | "regulation" | "web";
 
@@ -18,55 +21,6 @@ export interface ReferenceItem {
     sourceType?: ReferenceSourceType;
     fileName?: string;
     verified?: boolean;
-  };
-}
-
-export interface RefSettings {
-  minYear: number;
-  refOrigin: string;
-  refSource: string;
-  refSources: string[];
-  language: string;
-}
-
-const REF_ORIGINS = [
-  "Campuran (Nasional & Internasional)",
-  "Nasional",
-  "Internasional",
-];
-const REF_LANGUAGES = ["Indonesia", "Inggris", "Indonesia + Inggris"];
-
-export function readRefSettings(
-  raw: Record<string, unknown> | undefined,
-  sumberReferensi?: string[]
-): RefSettings {
-  const value = raw ?? {};
-  const year = Number(value.minYear);
-  const fromProject =
-    Array.isArray(sumberReferensi) && sumberReferensi.length > 0
-      ? sumberReferensi
-      : null;
-  const fromRaw =
-    Array.isArray(value.refSources) && value.refSources.length > 0
-      ? value.refSources.map(String)
-      : null;
-  const single =
-    typeof value.refSource === "string" && value.refSource
-      ? value.refSource
-      : "Umum";
-  const refSources = fromProject ?? fromRaw ?? [single];
-  return {
-    minYear: Number.isFinite(year) && year > 0 ? year : 2015,
-    refOrigin:
-      typeof value.refOrigin === "string" && value.refOrigin
-        ? value.refOrigin
-        : REF_ORIGINS[0],
-    refSource: refSources[0] || single,
-    refSources,
-    language:
-      typeof value.language === "string" && value.language
-        ? value.language
-        : REF_LANGUAGES[0],
   };
 }
 
@@ -88,7 +42,7 @@ export function useReferences({
   const [referenceType, setReferenceType] =
     useState<ReferenceSourceType>("journal");
   const [refSettings, setRefSettings] = useState<RefSettings>(
-    readRefSettings(undefined)
+    parseRefSettings(undefined)
   );
   const [showRefFilterEdit, setShowRefFilterEdit] = useState(false);
   const [pendingDeleteRefId, setPendingDeleteRefId] = useState<string | null>(
