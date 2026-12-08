@@ -7,8 +7,7 @@ import { resolveRules } from "@/lib/academic/rule-resolver";
 import { buildPrompt } from "@/lib/academic/prompt-builder";
 import { retrieveReferences, type ReferenceContext, type ReferenceRecord } from "@/lib/academic/reference-retriever";
 import { validateOutput } from "@/lib/academic/output-validator";
-import { buildSystemInstruction } from "@/lib/preference-prompt";
-import { parseLayoutPreferences, parseWritingStylePrompts } from "@/lib/preferences";
+import { buildAiContext, chapterRulesToResolved } from "@/lib/ai-context";
 import { searchAcademicSources } from "@/lib/academic/source-search";
 import { parseChapterNumber } from "@/lib/academic/chapter-number";
 import { formatSectionBlueprint, getSectionBlueprint } from "@/lib/academic/section-prompts";
@@ -19,16 +18,6 @@ import { extractPreviousChapterContext } from "@/lib/project-store";
 import type { Project, SubChapter } from "@/lib/types";
 
 type ActionMode = "auto_write" | "revise_selection" | "revise_instruction" | "legacy";
-
-function rulesToResolved(rules: ReturnType<typeof getChapterRules>) {
-  return rules.map((rule) => ({
-    id: rule.id,
-    source: "default" as const,
-    severity: rule.severity,
-    text: rule.instruction,
-    locked: rule.severity === "locked",
-  }));
-}
 
 function readRefSettings(project: Project | null): { minYear: number; block: string } {
   const settings = project?.ref_settings ?? {};
@@ -172,11 +161,7 @@ export async function POST(request: NextRequest) {
       .select("layout_preferences, writing_style_prompts")
       .eq("user_id", user.id)
       .maybeSingle();
-    const prefsInstruction = buildSystemInstruction(
-      parseLayoutPreferences(project?.layout_preferences ?? accountSettings?.layout_preferences),
-      parseWritingStylePrompts(project?.writing_style_prompts ?? accountSettings?.writing_style_prompts)
-    );
-
+ 
     // References retrieval
     let dbRefs: ReferenceRecord[] = [];
     if (project) {
@@ -292,7 +277,7 @@ export async function POST(request: NextRequest) {
     });
     const chapterRules = [
       ...resolvedRuleSet.rules,
-      ...rulesToResolved(getChapterRules({
+      ...chapterRulesToResolved(getChapterRules({
         chapterNumber,
         subchapterTitle,
         method: methodProfile,
@@ -300,14 +285,23 @@ export async function POST(request: NextRequest) {
       })),
     ];
 
+    // Rak bekal AI: satu seam untuk preferensi, blueprint, aturan, konteks, referensi.
+    const ai = buildAiContext({
+      project,
+      accountSettings,
+      chapterNumber,
+      previousContext,
+      resolvedRules: chapterRules,
+      references: selectedRefs,
+    });
+    const prefsInstruction = ai.preferenceBlock;
+
     // --- Mode revisi paragraf/seleksi ---
     if (action === "revise_selection" || action === "revise_instruction") {
       const blueprint = getSectionBlueprint(subchapterTitle || chapterTitle, chapterNumber);
-      const contextBlock = previousContext ? `\n\n=== KONTEKS BAB SEBELUMNYA ===\n${previousContext}` : "";
-      const refBlock = selectedRefs.length > 0
-        ? `\n\n=== REFERENSI ===\n${selectedRefs.map((r) => `${r.citeKey} ${r.authors.join(", ")} (${r.year ?? "tanpa tahun"}). ${r.title}`).join("\n")}`
-        : "";
-      const rulesBlock = `\n\n=== ATURAN AKTIF ===\n${chapterRules.map((r) => `- ${r.text}`).join("\n")}`;
+      const contextBlock = ai.contextBlock;
+      const refBlock = ai.refBlock;
+      const rulesBlock = ai.rulesBlock;
       const blueprintContract = formatBlueprintContract(project?.research_blueprint, {
         chapterNumber,
         method: project?.method,
