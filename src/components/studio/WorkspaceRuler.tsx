@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 
 interface WorkspaceRulerProps {
   paperWidthPx: number;
@@ -22,13 +22,26 @@ export function WorkspaceRuler({
   onChangeMargin,
 }: WorkspaceRulerProps) {
   const trackRef = useRef<HTMLDivElement>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+    };
+  }, []);
   const pxPerCm = paperWidthPx / paperWidthCm;
-  const leftPx = Math.max(0, Math.min(paperWidthPx * 0.4, marginLeftCm * pxPerCm));
-  const rightPx = Math.max(0, Math.min(paperWidthPx * 0.4, marginRightCm * pxPerCm));
+  const leftPx = Math.max(
+    0,
+    Math.min(paperWidthPx * 0.4, marginLeftCm * pxPerCm)
+  );
+  const rightPx = Math.max(
+    0,
+    Math.min(paperWidthPx * 0.4, marginRightCm * pxPerCm)
+  );
   const indentLeftPx = leftPx + Math.max(0, indentLeftCm * pxPerCm);
-  const indentRightPx = paperWidthPx - rightPx - Math.max(0, indentRightCm * pxPerCm);
+  const indentRightPx =
+    paperWidthPx - rightPx - Math.max(0, indentRightCm * pxPerCm);
 
-  const startDrag = (side: "left" | "right") => (e: React.PointerEvent) => {
+  const startDrag = (side: "left" | "right", e: React.PointerEvent) => {
     if (!onChangeMargin || !trackRef.current) return;
     e.preventDefault();
     const rect = trackRef.current.getBoundingClientRect();
@@ -36,9 +49,7 @@ export function WorkspaceRuler({
     const onMove = (ev: PointerEvent) => {
       const relX = ev.clientX - rect.left;
       const rawCm =
-        side === "left"
-          ? relX / pxPerCm
-          : (rect.width - relX) / pxPerCm;
+        side === "left" ? relX / pxPerCm : (rect.width - relX) / pxPerCm;
       const clamped = Math.max(1, Math.min(6, Math.round(rawCm * 2) / 2));
       onChangeMargin(side, clamped);
     };
@@ -48,6 +59,7 @@ export function WorkspaceRuler({
       window.removeEventListener("pointerup", onUp);
     };
 
+    dragCleanupRef.current = onUp;
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
   };
@@ -131,7 +143,7 @@ export function WorkspaceRuler({
         {onChangeMargin ? (
           <button
             type="button"
-            onPointerDown={startDrag("left")}
+            onPointerDown={(e) => startDrag("left", e)}
             className="absolute inset-y-0 z-10 w-2 -translate-x-1/2 cursor-ew-resize bg-transparent hover:bg-accent/30 focus-visible:bg-accent/40"
             style={{ left: `${leftPx}px` }}
             title={`Margin Kiri: ${marginLeftCm} cm (geser untuk mengubah)`}
@@ -145,7 +157,7 @@ export function WorkspaceRuler({
         {onChangeMargin ? (
           <button
             type="button"
-            onPointerDown={startDrag("right")}
+            onPointerDown={(e) => startDrag("right", e)}
             className="absolute inset-y-0 z-10 w-2 translate-x-1/2 cursor-ew-resize bg-transparent hover:bg-accent/30 focus-visible:bg-accent/40"
             style={{ right: `${rightPx}px` }}
             title={`Margin Kanan: ${marginRightCm} cm (geser untuk mengubah)`}

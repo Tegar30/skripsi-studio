@@ -17,21 +17,9 @@ import {
   Loader2,
   Check,
   Clock,
-  Bold,
-  Italic,
-  Underline,
-  AlignLeft,
-  AlignCenter,
-  AlignRight,
-  AlignJustify,
-  List,
-  ListOrdered,
   Upload,
   Trash2,
   Undo2,
-  Redo2,
-  Lock,
-  Search,
   ClipboardCheck,
 } from "lucide-react";
 import {
@@ -43,13 +31,9 @@ import {
   toRomanNumeral,
   mergeChapterContent,
   extractSubchapterContent,
-  normalizeChapterTitle,
   renameChapterContentKeys,
-  renumberChapterSubchapters,
-  collectDescendantSubchapters,
   sortSubchaptersHierarchically,
 } from "@/lib/project-store";
-import { authFetch } from "@/lib/supabase";
 import {
   useReferences,
   readRefSettings,
