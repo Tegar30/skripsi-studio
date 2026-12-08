@@ -173,35 +173,38 @@ export function runPreExportAudit(input: {
     });
   }
 
-  // 3. Kesiapan Data Bab IV & Sisa Penanda Placeholder
-  const bab4 = chapters.find((c) => c.chapter_number === 4);
+  // 3. Kesiapan Data Bab Hasil & Sisa Penanda Placeholder
+  const bab4 =
+    chapters.find((c) => /hasil|pembahasan|analisis/i.test(c.title)) ??
+    chapters.find((c) => c.chapter_number === 4);
+  const resultsChapterNumber = bab4?.chapter_number ?? 4;
   if (bab4) {
-    const bab4Plain = plainByChapter.get(4) ?? "";
+    const bab4Plain = plainByChapter.get(resultsChapterNumber) ?? "";
     const bab4Placeholders = bab4Plain.match(PLACEHOLDER_RE) ?? [];
     if (countWords(bab4Plain) < 20) {
       items.push({
         id: "bab4-empty",
         category: "data_bab4",
         severity: "warning",
-        title: "Bab IV (Hasil & Pembahasan) Belum Diisi",
+        title: `Bab ${resultsChapterNumber} (Hasil & Pembahasan) Belum Diisi`,
         detail:
-          "Bab IV memerlukan data lapangan dan temuan penelitian dari Anda sebelum finalisasi.",
-        chapterNumber: 4,
+          "Bab hasil memerlukan data lapangan dan temuan penelitian dari Anda sebelum finalisasi.",
+        chapterNumber: resultsChapterNumber,
       });
     } else if (bab4Placeholders.length > 0) {
       items.push({
         id: "bab4-placeholders",
         category: "data_bab4",
         severity: "warning",
-        title: `Bab IV Masih Memuat ${bab4Placeholders.length} Penanda Data`,
-        detail: `Lengkapi bagian bertanda ${bab4Placeholders[0]} pada Bab IV dengan data hasil olah Anda.`,
-        chapterNumber: 4,
+        title: `Bab ${resultsChapterNumber} Masih Memuat ${bab4Placeholders.length} Penanda Data`,
+        detail: `Lengkapi bagian bertanda ${bab4Placeholders[0]} pada Bab ${resultsChapterNumber} dengan data hasil olah Anda.`,
+        chapterNumber: resultsChapterNumber,
       });
     }
   }
 
   for (const ch of chapters) {
-    if (ch.chapter_number === 4) continue;
+    if (ch.chapter_number === resultsChapterNumber) continue;
     const plain = plainByChapter.get(ch.chapter_number) ?? "";
     const leftover = plain.match(PLACEHOLDER_RE) ?? [];
     if (leftover.length > 0) {
@@ -228,7 +231,8 @@ export function runPreExportAudit(input: {
     bp.fokusPenelitian,
     bp.produkTarget,
   ]
-    .map((s) => s.trim())
+    .flatMap((s) => s.split(/[,;\n]+/))
+    .map((s) => s.replace(/\([A-Za-z]\d*\)/g, "").trim())
     .filter((s) => s.length >= 3);
   const hasBlueprint =
     bp.rumusanMasalah.length > 0 ||
