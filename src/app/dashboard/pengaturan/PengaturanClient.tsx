@@ -268,6 +268,7 @@ export default function SettingsPage() {
   };
 
   const updateProvider = async (id: string, patch: Partial<UiProvider>) => {
+    const prevProviders = providers;
     patchLocalProvider(id, patch);
     try {
       const res = await authFetch("/api/account/providers", {
@@ -281,6 +282,7 @@ export default function SettingsPage() {
       }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        setProviders(prevProviders);
         flash("error", data.error || "Gagal memperbarui penyedia.");
         return;
       }
@@ -290,6 +292,7 @@ export default function SettingsPage() {
         );
       }
     } catch {
+      setProviders(prevProviders);
       flash("error", "Gagal memperbarui penyedia.");
     }
   };
@@ -327,20 +330,31 @@ export default function SettingsPage() {
   const moveProvider = async (index: number, dir: -1 | 1) => {
     const j = index + dir;
     if (j < 0 || j >= providers.length) return;
+    const prevProviders = providers;
     const next = [...providers];
     [next[index], next[j]] = [next[j], next[index]];
     const reordered = next.map((p, i) => ({ ...p, priority: i }));
     setProviders(reordered);
-    for (const p of reordered) {
-      const res = await authFetch("/api/account/providers", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: p.id, priority: p.priority }),
-      });
-      if (res.status === 401) {
-        redirectToLogin();
-        return;
+    try {
+      for (const p of reordered) {
+        const res = await authFetch("/api/account/providers", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: p.id, priority: p.priority }),
+        });
+        if (res.status === 401) {
+          redirectToLogin();
+          return;
+        }
+        if (!res.ok) {
+          setProviders(prevProviders);
+          flash("error", "Gagal mengubah urutan penyedia.");
+          return;
+        }
       }
+    } catch {
+      setProviders(prevProviders);
+      flash("error", "Gagal mengubah urutan penyedia.");
     }
   };
 
