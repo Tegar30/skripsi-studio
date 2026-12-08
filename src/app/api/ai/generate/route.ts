@@ -508,6 +508,24 @@ export const POST = withAuth(async (request, { supabase, user }) => {
         .slice()
         .sort((a, b) => a.chapter_number - b.chapter_number)
         .map((ch) => `BAB ${ch.chapter_number} ${ch.title}`);
+      const blueprint = getSectionBlueprint(subchapterTitle, chapterNumber);
+      const allowTables =
+        /sintesis|terdahulu|empiris|relevan|definisi operasional|desain/i.test(
+          subchapterTitle
+        );
+      const useGrounding =
+        internetSearchOn &&
+        (selectedRefs.length < 3 ||
+          chapterNumber === 1 ||
+          /gambaran|profil|regulasi|fenomena|objek|wilayah/i.test(
+            subchapterTitle
+          ));
+      const hasGroundingOrWebRefs = Boolean(
+        useGrounding ||
+        selectedRefs.some(
+          (r) => r.sourceType === "web" || r.sourceType === "regulation"
+        )
+      );
       const recipeBlock = buildSectionRecipeBlock({
         project,
         chapterNumber,
@@ -517,8 +535,8 @@ export const POST = withAuth(async (request, { supabase, user }) => {
         chapter: activeChapter,
         activeChapterTitles,
         previousSubchapterText,
+        hasGroundingOrWebRefs,
       });
-      const blueprint = getSectionBlueprint(subchapterTitle, chapterNumber);
       const dataBlock = hasData
         ? `Data awal proyek: ${(project?.data_awal || project?.initial_data_text || "").slice(0, 4000) || "(terlampir sebagai berkas)"}`
         : chapterNumber <= 3
@@ -536,7 +554,6 @@ export const POST = withAuth(async (request, { supabase, user }) => {
           recipeBlock,
           formatSectionBlueprint(blueprint),
           hierarchy ? `Hierarki bagian: ${hierarchy}` : "",
-          refSettingsBlock,
           dataBlock,
           previousContext ? `Konteks antarbab:\n${previousContext}` : "",
         ]
@@ -549,21 +566,16 @@ export const POST = withAuth(async (request, { supabase, user }) => {
         rules: chapterRules,
       });
 
-      const useGrounding =
-        internetSearchOn &&
-        (selectedRefs.length < 3 ||
-          chapterNumber === 1 ||
-          /gambaran|profil|regulasi|fenomena|objek|wilayah/i.test(
-            subchapterTitle
-          ));
-
       const result = await runParagraphAiGeneration({
         supabase,
         userId: user.id,
         systemInstruction: buildParagraphSystemInstruction(
           `${prefsInstruction}\n\n${bundle.systemInstruction}`,
           true,
-          { allowStructuredLists: blueprint.allowStructuredLists }
+          {
+            allowStructuredLists: blueprint.allowStructuredLists,
+            allowTables,
+          }
         ),
         prompt: bundle.userPrompt,
         useGoogleSearch: useGrounding,

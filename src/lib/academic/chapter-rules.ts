@@ -24,15 +24,23 @@ const BAB_1_RULES: ChapterRule[] = [
     chapterNumber: 1,
     subchapterMatch: ["latar belakang"],
     instruction:
-      "Latar Belakang wajib mengikuti piramida terbalik: konteks makro atau teori, fenomena dan data lapangan, celah riset terdahulu, lalu urgensi penelitian. Sumber jurnal wajib mematuhi batas tahun minimum.",
+      "Latar Belakang wajib mengikuti piramida terbalik: konteks makro atau teori, fenomena berdasarkan referensi terverifikasi (atau data awal bila tersedia), celah riset terdahulu, lalu urgensi penelitian. Sumber jurnal wajib mematuhi batas tahun minimum.",
+    severity: "required",
+  },
+  {
+    id: "bab1-identifikasi-batasan",
+    chapterNumber: 1,
+    subchapterMatch: ["identifikasi", "batasan"],
+    instruction:
+      "Identifikasi dan Batasan Masalah wajib ditulis dalam bentuk kalimat pernyataan operasional yang spesifik dan selaras dengan metode penelitian.",
     severity: "required",
   },
   {
     id: "bab1-rumusan",
     chapterNumber: 1,
-    subchapterMatch: ["identifikasi", "batasan", "rumusan"],
+    subchapterMatch: ["rumusan"],
     instruction:
-      "Identifikasi, Batasan, dan Rumusan Masalah wajib memakai kalimat tanya operasional yang selaras dengan metode penelitian. Rumusan harus dapat dijawab oleh desain penelitian.",
+      "Rumusan Masalah wajib memakai kalimat tanya operasional yang selaras dengan metode penelitian dan dapat dijawab oleh desain penelitian.",
     severity: "required",
   },
   {
@@ -117,12 +125,12 @@ function bab4Rules(hasData: boolean): ChapterRule[] {
 function bab5Rules(hasData: boolean): ChapterRule[] {
   const dataNote = hasData
     ? "Gunakan temuan lapangan dan konteks Bab IV yang tersedia sebagai dasar."
-    : "Sintesis kesimpulan langsung dari Research Blueprint, rumusan masalah, tujuan penelitian, serta konteks bab sebelumnya secara utuh tanpa menyelipkan penanda [PERLU DATA LAPANGAN: ...] atau [MASUKKAN DATA ...].";
+    : "Belum ada data lapangan; susun kerangka simpulan yang selaras dengan rumusan masalah dan tandai bagian yang bergantung pada temuan lapangan tanpa mengarang hasil.";
   return [
     {
       id: "bab5-kesimpulan",
       chapterNumber: 5,
-      subchapterMatch: ["kesimpulan"],
+      subchapterMatch: ["kesimpulan", "simpulan"],
       instruction: `Kesimpulan wajib menjawab rumusan masalah secara ringkas tanpa mengulang angka mentah berlebihan. ${dataNote}`,
       severity: "required",
     },
@@ -143,11 +151,7 @@ function chapterThreeRule(method: MethodProfile): ChapterRule {
     subchapterMatch: [],
     instruction:
       `Bab III wajib mengikuti profil metode ${method.label} secara ketat. ` +
-      `Struktur wajib: ${method.chapter3Structure.join(", ")}. ` +
-      `Data: ${method.dataTypes.join(", ")}. Instrumen: ${method.instruments.join(", ")}. ` +
-      `Analisis: ${method.analysisTechniques.join(", ")}. ` +
-      `Istilah wajib: ${method.requiredTerms.join(", ")}. ` +
-      `Istilah dilarang: ${method.forbiddenTerms.join(", ")}.`,
+      `Struktur wajib: ${method.chapter3Structure.join(", ")}.`,
     severity: "required",
   };
 }

@@ -73,8 +73,6 @@ function parseJsonArray(raw: string): BrainstormRecommendation[] {
 
 export const POST = withAuth(async (request, { supabase, user }) => {
   try {
-    const prefsInstruction = await loadPreferenceInstruction(supabase, user.id);
-
     const body = await parseJsonObject(request);
     if (!body) return jsonError("Body JSON tidak valid", 400);
     const action = body.action === "combine" ? "combine" : "generate";
@@ -102,14 +100,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
           })
           .filter((s): s is T => s !== null);
 
-        let finalSources = matched.slice(0, 3);
-        if (finalSources.length === 0 && pool.length > 0) {
-          const offset = recIndex % pool.length;
-          finalSources = pool.slice(offset, offset + 2);
-          if (finalSources.length < 2 && pool.length >= 2) {
-            finalSources = pool.slice(0, 2);
-          }
-        }
+        const finalSources = matched.slice(0, 3);
 
         const sourceIds = finalSources.map((s) => `S${pool.indexOf(s) + 1}`);
         return {
@@ -220,8 +211,10 @@ export const POST = withAuth(async (request, { supabase, user }) => {
       const result = await runAiGeneration({
         supabase,
         userId: user.id,
-        systemInstruction: `${prefsInstruction}\n\nKamu asisten metodologi akademik. Keluarkan JSON valid sesuai format yang diminta tanpa teks tambahan.`,
+        systemInstruction:
+          "Kamu asisten metodologi akademik. Keluarkan JSON valid sesuai format yang diminta tanpa teks tambahan.",
         prompt: combinePrompt,
+        temperature: 0.3,
       });
 
       const recommendations = parseJsonArray(result.text);
@@ -277,8 +270,10 @@ export const POST = withAuth(async (request, { supabase, user }) => {
     const result = await runAiGeneration({
       supabase,
       userId: user.id,
-      systemInstruction: `${prefsInstruction}\n\nKamu asisten akademik. Keluarkan JSON valid sesuai format yang diminta tanpa teks tambahan.`,
+      systemInstruction:
+        "Kamu asisten akademik. Keluarkan JSON valid sesuai format yang diminta tanpa teks tambahan.",
       prompt,
+      temperature: 0.3,
     });
 
     const recommendations = parseJsonArray(result.text);

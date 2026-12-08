@@ -10,6 +10,7 @@ export interface SectionRecipeInput {
   chapter?: Chapter;
   activeChapterTitles?: string[];
   previousSubchapterText?: string;
+  hasGroundingOrWebRefs?: boolean;
 }
 
 function getCanvasRecipe(
@@ -17,7 +18,8 @@ function getCanvasRecipe(
   subchapterTitle: string,
   method: string,
   activeChapterTitles: string[],
-  hasData: boolean
+  hasData: boolean,
+  hasGroundingOrWebRefs = false
 ): string {
   const lower = subchapterTitle.toLowerCase();
   const isQuant = /kuantitatif|eksperimen|mixed/i.test(method);
@@ -26,9 +28,13 @@ function getCanvasRecipe(
     if (lower.includes("latar belakang")) {
       return [
         "Resep Bab I — Latar Belakang:",
-        "- Susun dengan pola piramida terbalik dari konteks makro ke khusus minimal 6 paragraf.",
-        "- Wajib memasukkan Data Awal Penelitian pengguna secara eksplisit.",
-        "- Wajib menyertakan fenomena konkret dan regulasi/kebijakan resmi hasil grounding beserta tahun/nomor yang valid.",
+        "- Susun dengan pola piramida terbalik dari konteks makro ke khusus minimal 5 sampai 6 paragraf.",
+        hasData
+          ? "- Manfaatkan Data Awal Penelitian pengguna secara eksplisit."
+          : "- Belum ada data lapangan pribadi; jangan menyelipkan penanda [PERLU DATA LAPANGAN: ...] atau mengklaim hasil observasi pribadi.",
+        hasGroundingOrWebRefs
+          ? "- Sertakan fenomena konkret dan regulasi/kebijakan resmi dari sumber web/grounding terverifikasi beserta tahun/nomor yang valid."
+          : "- Jangan mengarang nomor regulasi atau statistik lapangan jika tidak ada di referensi.",
         "- Tunjukkan research gap dari perbandingan penelitian terdahulu yang valid.",
       ].join("\n");
     }
@@ -63,9 +69,10 @@ function getCanvasRecipe(
       ].join("\n");
     }
     if (lower.includes("sistematika")) {
-      const list = activeChapterTitles.length > 0
-        ? activeChapterTitles.join("; ")
-        : "BAB I PENDAHULUAN; BAB II TINJAUAN PUSTAKA; BAB III METODOLOGI PENELITIAN; BAB IV HASIL DAN PEMBAHASAN; BAB V PENUTUP";
+      const list =
+        activeChapterTitles.length > 0
+          ? activeChapterTitles.join("; ")
+          : "BAB I PENDAHULUAN; BAB II TINJAUAN PUSTAKA; BAB III METODOLOGI PENELITIAN; BAB IV HASIL DAN PEMBAHASAN; BAB V PENUTUP";
       return [
         "Resep Bab I — Sistematika Penulisan:",
         `- Wajib membaca daftar judul bab aktual yang aktif di proyek (${list}) dan merangkum fokus tiap bab secara ringkas.`,
@@ -80,7 +87,11 @@ function getCanvasRecipe(
         "- Sajikan tabel ringkasan berisi kolom: Variabel/Konsep | Definisi Operasional Terpilih | Indikator Ukur | Pustaka Acuan.",
       ].join("\n");
     }
-    if (lower.includes("terdahulu") || lower.includes("empiris") || lower.includes("relevan")) {
+    if (
+      lower.includes("terdahulu") ||
+      lower.includes("empiris") ||
+      lower.includes("relevan")
+    ) {
       return [
         "Resep Bab II — Penelitian Terdahulu:",
         "- Sajikan matriks perbandingan jurnal asli (Peneliti & Tahun | Judul | Variabel | Metode | Hasil Utama), diikuti narasi analisis persamaan, perbedaan, dan posisi kebaruan riset ini.",
@@ -114,7 +125,12 @@ function getCanvasRecipe(
   }
 
   const totalChapters = activeChapterTitles.length || 5;
-  const isClosing = chapterNumber === totalChapters || lower.includes("kesimpulan") || lower.includes("simpulan") || lower.includes("saran") || lower.includes("penutup");
+  const isClosing =
+    chapterNumber === totalChapters ||
+    lower.includes("kesimpulan") ||
+    lower.includes("simpulan") ||
+    lower.includes("saran") ||
+    lower.includes("penutup");
 
   if (isClosing) {
     if (lower.includes("saran") || lower.includes("rekomendasi")) {
@@ -131,7 +147,12 @@ function getCanvasRecipe(
   }
 
   if (chapterNumber >= 4) {
-    if (lower.includes("gambaran umum") || lower.includes("profil") || lower.includes("objek") || lower.includes("wilayah")) {
+    if (
+      lower.includes("gambaran umum") ||
+      lower.includes("profil") ||
+      lower.includes("objek") ||
+      lower.includes("wilayah")
+    ) {
       return [
         "Resep Bab IV — Gambaran Umum Wilayah/Objek:",
         "- Susun profil resmi wilayah, instansi, atau objek penelitian berdasarkan sumber resmi yang valid dan catatan data awal proyek.",
@@ -147,7 +168,7 @@ function getCanvasRecipe(
       "Resep Hasil Analisis (Gerbang Data):",
       hasData
         ? "- Wajib membaca dan mengolah data olahan atau catatan lapangan pengguna secara akurat tanpa menambah angka fiktif."
-        : "- Data lapangan belum diisi. DILARANG mengarang angka palsu; susun kerangka narasi analitis dengan penanda [MASUKKAN DATA HASIL OLAH DI SINI] pada bagian nilai/hasil yang membutuhkan data nyata.",
+        : "- Data lapangan belum diisi. DILARANG mengarang angka palsu; susun kerangka narasi analitis dengan penanda [PERLU DATA LAPANGAN: keterangan] pada bagian nilai/hasil yang membutuhkan data nyata.",
     ].join("\n");
   }
 
@@ -178,20 +199,37 @@ export function buildSectionRecipeBlock(input: SectionRecipeInput): string {
   const snapshot = (project?.pedoman_snapshot ?? {}) as Record<string, unknown>;
   const formatObj = (snapshot.format ?? {}) as Record<string, unknown>;
   const guidelineNotes = [
-    subchapter?.guidelineNote ? `Catatan pedoman sub-bab: ${subchapter.guidelineNote}` : "",
-    chapter?.guidelineNote ? `Catatan pedoman bab: ${chapter.guidelineNote}` : "",
-    typeof formatObj.penomoran === "string" ? `Aturan penomoran pedoman: ${formatObj.penomoran}` : "",
-    typeof formatObj.lain === "string" ? `Ketentuan khusus pedoman: ${formatObj.lain.slice(0, 600)}` : "",
+    subchapter?.guidelineNote
+      ? `Catatan pedoman sub-bab: ${subchapter.guidelineNote}`
+      : "",
+    chapter?.guidelineNote
+      ? `Catatan pedoman bab: ${chapter.guidelineNote}`
+      : "",
+    typeof formatObj.penomoran === "string"
+      ? `Aturan penomoran pedoman: ${formatObj.penomoran}`
+      : "",
+    typeof formatObj.lain === "string"
+      ? `Ketentuan khusus pedoman: ${formatObj.lain.slice(0, 600)}`
+      : "",
   ].filter(Boolean);
 
   const layer1 = [
     "=== LAPIS 1: ATURAN PEDOMAN KAMPUS ===",
     `Gaya sitasi wajib: ${citationStyle}`,
-    guidelineNotes.length > 0 ? guidelineNotes.join("\n") : "Mengikuti standar akademik umum (A4, spasi 1,5, penulisan ilmiah baku).",
+    guidelineNotes.length > 0
+      ? guidelineNotes.join("\n")
+      : "Mengikuti standar akademik umum (A4, spasi 1,5, penulisan ilmiah baku).",
   ].join("\n");
 
   // Lapis 2: Resep berpikir per bab gaya Canvas
-  const canvasRecipe = getCanvasRecipe(chapterNumber, subchapterTitle || chapterTitle, method, activeChapterTitles, hasData);
+  const canvasRecipe = getCanvasRecipe(
+    chapterNumber,
+    subchapterTitle || chapterTitle,
+    method,
+    activeChapterTitles,
+    hasData,
+    Boolean(input.hasGroundingOrWebRefs)
+  );
   const blueprintBlock = formatBlueprintContract(project?.research_blueprint, {
     chapterNumber,
     method,
@@ -207,7 +245,9 @@ export function buildSectionRecipeBlock(input: SectionRecipeInput): string {
     blueprintBlock,
     relayBlock,
     "ATURAN KETAT INTEGRITAS SUMBER: Dilarang keras mengarang nama penulis, tahun terbit, judul artikel, peraturan, atau DOI/URL palsu. Gunakan HANYA sumber terverifikasi yang tersedia pada konteks.",
-  ].filter(Boolean).join("\n\n");
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 
   return `${layer1}\n\n${layer2}`;
 }

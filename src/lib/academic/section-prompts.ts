@@ -35,16 +35,19 @@ const PROSE_NOTE =
 const LIST_NOTE =
   "Bila topiknya enumeratif, prioritaskan daftar bernomor angka (1., 2., 3.) atau bullet • / strip - dengan butir berupa frasa atau kalimat utuh.";
 
-export const SECTION_BLUEPRINTS: Record<Exclude<SectionKind, "umum">, SectionBlueprint> = {
+export const SECTION_BLUEPRINTS: Record<
+  Exclude<SectionKind, "umum">,
+  SectionBlueprint
+> = {
   latar_belakang: {
     kind: "latar_belakang",
     mindset:
       "Bayangkan pembimbing membaca halaman pertama. Mulai dari konteks makro, turun ke fenomena lokal beserta data, tunjukkan celah riset, lalu tutup dengan urgensi dan kebaruan penelitian.",
     structure: [
       "Paragraf 1: konteks makro atau teori yang menaungi topik.",
-      "Paragraf 2-3: fenomena di lokasi penelitian dengan data atau fakta terverifikasi.",
+      "Paragraf 2-3: fenomena penelitian berdasarkan referensi terverifikasi atau data awal yang tersedia.",
       "Paragraf 4: celah atau persoalan dari penelitian terdahulu.",
-      "Paragraf 5: urgensi dan kebaruan penelitian.",
+      "Paragraf 5-6: urgensi dan kebaruan penelitian.",
     ],
     allowStructuredLists: false,
   },
@@ -71,10 +74,10 @@ export const SECTION_BLUEPRINTS: Record<Exclude<SectionKind, "umum">, SectionBlu
   sasaran: {
     kind: "sasaran",
     mindset:
-      "Sasaran adalah pihak atau objek yang menerima manfaat konkret dari temuan, bukan tempat penelitian dilakukan.",
+      "Sasaran adalah langkah atau target operasional konkret untuk mencapai tujuan penelitian, bukan penerima manfaat.",
     structure: [
       "Paragraf pengantar singkat.",
-      "Butir sasaran: teoretis, praktis, dan kebijakan bila relevan.",
+      "Butir sasaran operasional yang sejajar dengan tujuan penelitian.",
     ],
     allowStructuredLists: true,
   },
@@ -191,21 +194,50 @@ export const SECTION_BLUEPRINTS: Record<Exclude<SectionKind, "umum">, SectionBlu
   },
 };
 
-const SECTION_MATCHERS: Array<{ kind: Exclude<SectionKind, "umum">; tokens: string[] }> = [
+const SECTION_MATCHERS: Array<{
+  kind: Exclude<SectionKind, "umum">;
+  tokens: string[];
+}> = [
   { kind: "latar_belakang", tokens: ["latar belakang", "latar"] },
   { kind: "rumusan_masalah", tokens: ["rumusan masalah", "rumusan"] },
   { kind: "tujuan", tokens: ["tujuan penelitian", "tujuan"] },
   { kind: "sasaran", tokens: ["sasaran"] },
   { kind: "manfaat", tokens: ["manfaat"] },
-  { kind: "ruang_lingkup", tokens: ["ruang lingkup", "batasan masalah", "batasan"] },
-  { kind: "kerangka_berpikir", tokens: ["kerangka berpikir", "kerangka konseptual"] },
+  {
+    kind: "ruang_lingkup",
+    tokens: ["ruang lingkup", "batasan masalah", "batasan"],
+  },
+  {
+    kind: "kerangka_berpikir",
+    tokens: ["kerangka berpikir", "kerangka konseptual"],
+  },
   { kind: "sintesis_teori", tokens: ["sintesis teori", "sintesis"] },
-  { kind: "tinjauan_pustaka", tokens: ["tinjauan pustaka", "landasan teori", "kajian pustaka", "kajian teori"] },
-  { kind: "penelitian_terdahulu", tokens: ["penelitian terdahulu", "penelitian relevan", "riset terdahulu"] },
+  {
+    kind: "tinjauan_pustaka",
+    tokens: [
+      "tinjauan pustaka",
+      "landasan teori",
+      "kajian pustaka",
+      "kajian teori",
+    ],
+  },
+  {
+    kind: "penelitian_terdahulu",
+    tokens: ["penelitian terdahulu", "penelitian relevan", "riset terdahulu"],
+  },
   { kind: "metodologi", tokens: ["metodologi", "metode penelitian", "metode"] },
-  { kind: "gambaran_umum", tokens: ["gambaran umum", "gambaran wilayah", "lokasi penelitian"] },
-  { kind: "hasil_pembahasan", tokens: ["hasil dan pembahasan", "hasil penelitian", "pembahasan"] },
-  { kind: "kesimpulan_saran", tokens: ["kesimpulan dan saran", "kesimpulan", "saran", "penutup"] },
+  {
+    kind: "gambaran_umum",
+    tokens: ["gambaran umum", "gambaran wilayah", "lokasi penelitian"],
+  },
+  {
+    kind: "hasil_pembahasan",
+    tokens: ["hasil dan pembahasan", "hasil penelitian", "pembahasan"],
+  },
+  {
+    kind: "kesimpulan_saran",
+    tokens: ["kesimpulan dan saran", "kesimpulan", "saran", "penutup"],
+  },
 ];
 
 const DEFAULT_BY_CHAPTER: Record<number, Exclude<SectionKind, "umum">> = {
@@ -225,14 +257,20 @@ function normalizeTitle(title: string): string {
     .trim();
 }
 
-export function getSectionBlueprint(subchapterTitle: string, chapterNumber = 1): SectionBlueprint {
+export function getSectionBlueprint(
+  subchapterTitle: string,
+  chapterNumber = 1
+): SectionBlueprint {
   const normalized = normalizeTitle(subchapterTitle);
   for (const matcher of SECTION_MATCHERS) {
+    if (matcher.kind === "metodologi" && chapterNumber !== 3) continue;
     if (matcher.tokens.some((token) => normalized.includes(token))) {
       return SECTION_BLUEPRINTS[matcher.kind];
     }
   }
-  const fallbackKind = DEFAULT_BY_CHAPTER[chapterNumber] ?? "latar_belakang";
+  const fallbackKind =
+    DEFAULT_BY_CHAPTER[chapterNumber] ??
+    (chapterNumber >= 5 ? "kesimpulan_saran" : "hasil_pembahasan");
   const fallback = SECTION_BLUEPRINTS[fallbackKind];
   return {
     kind: "umum",

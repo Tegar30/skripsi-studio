@@ -27,12 +27,10 @@ export function buildSystemInstruction(
 ): string {
   const lines: string[] = [
     "## Preferensi Tata Letak & Gaya",
-    `Font utama: ${layout.font_body} ${layout.size_body}pt; spasi ${layout.line_spacing}`,
     `Penomoran tabel/gambar: ${layout.numbering_style}`,
     `Keterangan penomoran: ${NUMBERING_LABELS[layout.numbering_style]}`,
     `Posisi judul tabel: ${layout.table_caption_position === "above" ? "di atas" : "di bawah"} tabel; gambar: ${layout.image_caption_position === "above" ? "di atas" : "di bawah"} gambar; awalan sumber: ${layout.source_prefix}`,
     `Aturan wajib sumber: Setiap tabel dan gambar wajib disertai 1 baris keterangan sumber tepat di bawahnya diawali "${layout.source_prefix}" (misal "${layout.source_prefix} Olahan Peneliti" atau "${layout.source_prefix} Nama Penulis, Tahun").`,
-    `Perataan teks: ${layout.text_align}; inden baris pertama: ${layout.first_line_indent}cm`,
     `Gaya sitasi: ${layout.citation_style}`,
   ];
 

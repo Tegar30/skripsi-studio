@@ -71,13 +71,16 @@ function integrityRules(input: ResolveRulesInput): ResolvedRule[] {
     },
   ];
 
-  if (input.chapterNumber === 4 && !input.hasData) {
+  const isResultsChapter =
+    input.chapterNumber === 4 ||
+    /hasil|pembahasan|temuan/i.test(input.subchapterTitle);
+  if (isResultsChapter && !input.hasData) {
     rules.push({
       id: "integrity-data-gate",
       source: "integrity",
       severity: "locked",
       locked: true,
-      text: "Bab IV sedang tanpa data lapangan. Dilarang mengarang temuan. Gunakan penanda [PERLU DATA LAPANGAN: keterangan data yang dibutuhkan].",
+      text: "Bab hasil sedang tanpa data lapangan. Dilarang mengarang temuan. Gunakan penanda [PERLU DATA LAPANGAN: keterangan data yang dibutuhkan].",
     });
   }
 
@@ -86,6 +89,7 @@ function integrityRules(input: ResolveRulesInput): ResolvedRule[] {
 
 function campusRules(
   guideline: WritingGuideline | undefined,
+  chapterNumber: number,
   conflicts: RuleConflict[]
 ): ResolvedRule[] {
   if (!guideline) return [];
@@ -99,16 +103,25 @@ function campusRules(
     },
   ];
 
-  const chapterKeys = Object.keys(guideline.chapter_templates || {});
-  if (chapterKeys.length > 0) {
+  const templates = guideline.chapter_templates || {};
+  const activeKey = Object.keys(templates).find((k) => {
+    const m = k.match(/\d+/);
+    return m ? Number(m[0]) === chapterNumber : false;
+  });
+  const activeTemplate = activeKey ? templates[activeKey] : undefined;
+  if (activeTemplate) {
+    const conflictNote = conflicts.find(
+      (item) => item.key === "chapter-structure"
+    )?.note;
     rules.push({
       id: "campus-chapter-template",
       source: "campus",
-      severity: "required",
+      severity: conflictNote ? "soft" : "required",
       locked: false,
-      text: `Struktur bab resmi kampus wajib diikuti. Ringkasan struktur: ${JSON.stringify(guideline.chapter_templates).slice(0, 2500)}.`,
-      conflict: conflicts.find((item) => item.key === "chapter-structure")
-        ?.note,
+      text: conflictNote
+        ? `Referensi struktur kampus Bab ${chapterNumber}: ${JSON.stringify(activeTemplate).slice(0, 800)}. (Tetap ikuti struktur bab kustom proyek.)`
+        : `Struktur bab resmi kampus Bab ${chapterNumber}: ${JSON.stringify(activeTemplate).slice(0, 800)}.`,
+      conflict: conflictNote,
     });
   }
 
@@ -222,7 +235,7 @@ export function resolveRules(input: ResolveRulesInput): ResolvedRuleSet {
   const conflicts = detectConflicts(input);
   const rules: ResolvedRule[] = [
     ...integrityRules(input),
-    ...campusRules(input.guideline, conflicts),
+    ...campusRules(input.guideline, input.chapterNumber, conflicts),
     ...projectRules(input),
     {
       id: "default-academic-style",
