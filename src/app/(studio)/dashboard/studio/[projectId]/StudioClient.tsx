@@ -363,17 +363,27 @@ function EditorContent() {
     resetEditorHistory(html);
   };
 
+  const readEditorText = (): string => {
+    if (wordEditorRef.current)
+      return htmlToAcademicText(wordEditorRef.current.getHtml());
+    return content;
+  };
+
   useEffect(() => {
+    let cancelled = false;
     async function init() {
       setLoading(true);
       const [proj] = await Promise.all([
         loadProject(projectId),
+        // eslint-disable-next-line react-hooks/immutability
         refreshReferences(),
       ]);
+      if (cancelled) return;
       if (proj) {
         setProject(proj);
         if (proj.chapters && proj.chapters.length > 0)
           setChapters(proj.chapters);
+        // eslint-disable-next-line react-hooks/immutability
         setRefSettings(
           readRefSettings(proj.ref_settings, proj.sumber_referensi)
         );
@@ -396,13 +406,23 @@ function EditorContent() {
       setLoading(false);
     }
     init();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
 
   // Sinkronkan fullDocSections saat struktur bab/sub-bab berubah dari Daftar Isi.
   useEffect(() => {
     if (loading) return;
-    void syncFullDocSections(chapters, activeChapterId, readEditorText());
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      void syncFullDocSections(chapters, activeChapterId, readEditorText());
+    });
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chapters]);
 
@@ -423,18 +443,13 @@ function EditorContent() {
   const sectionLocked =
     Boolean(activeSubchapter?.locked) || Boolean(activeChapter?.is_locked);
 
-  const readEditorText = (): string => {
-    if (wordEditorRef.current)
-      return htmlToAcademicText(wordEditorRef.current.getHtml());
-    return content;
-  };
-
   const markDirty = () => setSaved(false);
 
   const syncSelection = useCallback(() => {
     const el = editorRef.current;
     const sel = typeof window !== "undefined" ? window.getSelection() : null;
     if (!el || !sel || sel.rangeCount === 0) {
+      // eslint-disable-next-line react-hooks/immutability
       setSelectedText("");
       return;
     }
@@ -508,6 +523,7 @@ function EditorContent() {
     if (saved || sectionLocked || !project) return;
     if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
     autoSaveTimerRef.current = setTimeout(() => {
+      // eslint-disable-next-line react-hooks/immutability
       void handleSave();
     }, 3000);
     return () => {

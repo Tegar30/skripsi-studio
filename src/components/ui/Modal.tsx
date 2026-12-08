@@ -12,10 +12,18 @@ type ModalProps = {
 };
 
 // Lembar bawah di HP, dialog tengah di desktop.
-export default function Modal({ isOpen, onClose, title, children, actionLabel = "Selesai" }: ModalProps) {
+export default function Modal({
+  isOpen,
+  onClose,
+  title,
+  children,
+  actionLabel = "Selesai",
+}: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
   const titleId = useId();
 
   useEffect(() => {
@@ -57,7 +65,11 @@ export default function Modal({ isOpen, onClose, title, children, actionLabel = 
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
-      <div className="animate-modal-backdrop fixed inset-0 bg-ink/50 backdrop-blur-[2px]" onClick={onClose} aria-hidden="true" />
+      <div
+        className="animate-modal-backdrop fixed inset-0 bg-ink/50 backdrop-blur-[2px]"
+        onClick={onClose}
+        aria-hidden="true"
+      />
       <div
         ref={panelRef}
         role="dialog"
@@ -68,8 +80,14 @@ export default function Modal({ isOpen, onClose, title, children, actionLabel = 
       >
         <div className="flex items-start justify-between gap-4 px-5 pb-3 pt-4 sm:px-6 sm:pt-5">
           <div className="min-w-0">
-            <span aria-hidden="true" className="mx-auto mb-3 block h-1 w-9 rounded-full bg-line sm:hidden" />
-            <h2 id={titleId} className="text-lg font-semibold tracking-[-0.02em] text-ink">
+            <span
+              aria-hidden="true"
+              className="mx-auto mb-3 block h-1 w-9 rounded-full bg-line sm:hidden"
+            />
+            <h2
+              id={titleId}
+              className="text-lg font-semibold tracking-[-0.02em] text-ink"
+            >
               {title}
             </h2>
           </div>
@@ -82,7 +100,9 @@ export default function Modal({ isOpen, onClose, title, children, actionLabel = 
             <X size={18} aria-hidden="true" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto overscroll-contain px-5 pb-5 sm:px-6">{children}</div>
+        <div className="flex-1 overflow-y-auto overscroll-contain px-5 pb-5 sm:px-6">
+          {children}
+        </div>
         <div className="border-t border-line bg-canvas/60 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:px-6 sm:pb-4">
           <button
             type="button"

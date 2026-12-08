@@ -93,17 +93,24 @@ export default function BlueprintDrawer({
 
   useEffect(() => {
     if (!open) return;
+    let cancelled = false;
     const source = draftOverride ?? initialBlueprint;
     const normalized = normalizeResearchBlueprint(source, method);
-    applyBlueprintToForm(normalized);
-    setSyncMessage(
-      draftOverride
-        ? "Draf Blueprint dibuat oleh AI. Periksa lalu klik Simpan Blueprint."
-        : ""
-    );
-    setPendingProposed(null);
-    setPendingDiffs([]);
-    setSelectedSyncKeys(new Set());
+    queueMicrotask(() => {
+      if (cancelled) return;
+      applyBlueprintToForm(normalized);
+      setSyncMessage(
+        draftOverride
+          ? "Draf Blueprint dibuat oleh AI. Periksa lalu klik Simpan Blueprint."
+          : ""
+      );
+      setPendingProposed(null);
+      setPendingDiffs([]);
+      setSelectedSyncKeys(new Set());
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [open, initialBlueprint, draftOverride, method]);
 
   const liveBlueprint: ResearchBlueprint = useMemo(

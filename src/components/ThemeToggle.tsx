@@ -2,16 +2,25 @@
 
 import { useEffect, useState } from "react";
 import { Moon, Sun } from "lucide-react";
-import { applyTheme, getStoredTheme, resolveIsDark, THEME_EVENT_NAME } from "@/lib/theme";
+import {
+  applyTheme,
+  getStoredTheme,
+  resolveIsDark,
+  THEME_EVENT_NAME,
+} from "@/lib/theme";
 
 export default function ThemeToggle() {
   const [isDark, setIsDark] = useState(false);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
     const sync = () => setIsDark(resolveIsDark(getStoredTheme()));
-    sync();
-    setMounted(true);
+    queueMicrotask(() => {
+      if (cancelled) return;
+      sync();
+      setMounted(true);
+    });
 
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const onSystemChange = () => {
@@ -22,6 +31,7 @@ export default function ThemeToggle() {
     window.addEventListener(THEME_EVENT_NAME, sync);
     media.addEventListener("change", onSystemChange);
     return () => {
+      cancelled = true;
       window.removeEventListener(THEME_EVENT_NAME, sync);
       media.removeEventListener("change", onSystemChange);
     };
@@ -36,7 +46,9 @@ export default function ThemeToggle() {
     <button
       type="button"
       onClick={toggle}
-      aria-label={mounted && isDark ? "Ganti ke tema terang" : "Ganti ke tema gelap"}
+      aria-label={
+        mounted && isDark ? "Ganti ke tema terang" : "Ganti ke tema gelap"
+      }
       title={mounted && isDark ? "Mode Terang" : "Mode Gelap"}
       className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-line bg-paper text-ink transition-colors hover:border-accent hover:text-accent"
     >
