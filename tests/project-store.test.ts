@@ -120,6 +120,41 @@ test("extractPreviousChapterContext pulls prior chapter sections only", () => {
   assert.equal(toRomanNumeral(6), "VI");
 });
 
+test("extractPreviousChapterContext clips long Latar Belakang and includes Bab IV for Bab V", () => {
+  const longBg = "A".repeat(800);
+  const project = {
+    id: "p2",
+    title: "Uji",
+    chapters: [
+      {
+        id: "bab1",
+        chapter_number: 1,
+        title: "PENDAHULUAN",
+        is_locked: false,
+        subchapters: [
+          { id: "1.1", title: "Latar Belakang" },
+          { id: "1.2", title: "Rumusan Masalah" },
+        ],
+        content: `## 1.1 Latar Belakang\n${longBg}\n\n## 1.2 Rumusan Masalah\nBagaimana X?`,
+      },
+      {
+        id: "bab4",
+        chapter_number: 4,
+        title: "HASIL DAN PEMBAHASAN",
+        is_locked: false,
+        subchapters: [{ id: "4.1", title: "Hasil Penelitian" }],
+        content:
+          "## 4.1 Hasil Penelitian\nTemuan utama menunjukkan peningkatan 20%.",
+      },
+    ],
+  } as Project;
+
+  const ctx = extractPreviousChapterContext(project, 5);
+  assert.ok(ctx.includes("…"), "long section should be clipped");
+  assert.match(ctx, /Bagaimana X\?/);
+  assert.match(ctx, /Temuan utama menunjukkan peningkatan 20%/);
+});
+
 test("collectDescendantSubchapters returns enabled descendants in depth-first order", () => {
   const subs = [
     { id: "1.5", title: "Ruang Lingkup", order: 5, parent_id: null },

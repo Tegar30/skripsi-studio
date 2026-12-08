@@ -13,6 +13,8 @@ test("getBlueprintMethodGroup maps research methods to adaptive groups", () => {
   assert.equal(getBlueprintMethodGroup("Mixed Method"), "mixed");
   assert.equal(getBlueprintMethodGroup("Kualitatif"), "qualitative");
   assert.equal(getBlueprintMethodGroup("R&D"), "rnd");
+  assert.equal(getBlueprintMethodGroup("rd"), "rnd");
+  assert.equal(getBlueprintMethodGroup("rnd"), "rnd");
   assert.equal(getBlueprintMethodGroup("Research and Development"), "rnd");
   assert.equal(getBlueprintMethodGroup("Studi Pustaka"), "literature");
   assert.equal(getBlueprintMethodGroup(""), "literature");
@@ -51,14 +53,21 @@ test("evaluateBlueprintStatus distinguishes lengkap vs belum_diisi per method", 
   const quantIncomplete = normalizeResearchBlueprint(
     {
       topik: "Adopsi AI di UMKM",
-      rumusanMasalah: ["Bagaimana pengaruh literasi digital terhadap adopsi AI?"],
-      tujuanPenelitian: ["Menganalisis pengaruh literasi digital terhadap adopsi AI"],
+      rumusanMasalah: [
+        "Bagaimana pengaruh literasi digital terhadap adopsi AI?",
+      ],
+      tujuanPenelitian: [
+        "Menganalisis pengaruh literasi digital terhadap adopsi AI",
+      ],
       metodePenelitian: "Kuantitatif",
       teknikAnalisis: "Regresi Linear Berganda",
     },
     "Kuantitatif"
   );
-  const quantMissingVars = evaluateBlueprintStatus(quantIncomplete, "Kuantitatif");
+  const quantMissingVars = evaluateBlueprintStatus(
+    quantIncomplete,
+    "Kuantitatif"
+  );
   assert.equal(quantMissingVars.status, "belum_diisi");
   assert.ok(quantMissingVars.missingFields.includes("variabel.independen"));
   assert.ok(quantMissingVars.missingFields.includes("variabel.dependen"));
@@ -89,7 +98,10 @@ test("evaluateBlueprintStatus distinguishes lengkap vs belum_diisi per method", 
     },
     "Kualitatif"
   );
-  assert.equal(evaluateBlueprintStatus(qualComplete, "Kualitatif").status, "lengkap");
+  assert.equal(
+    evaluateBlueprintStatus(qualComplete, "Kualitatif").status,
+    "lengkap"
+  );
 
   const rndIncomplete = normalizeResearchBlueprint(
     {
@@ -101,5 +113,8 @@ test("evaluateBlueprintStatus distinguishes lengkap vs belum_diisi per method", 
     },
     "R&D"
   );
-  assert.equal(evaluateBlueprintStatus(rndIncomplete, "R&D").status, "belum_diisi");
+  assert.equal(
+    evaluateBlueprintStatus(rndIncomplete, "R&D").status,
+    "belum_diisi"
+  );
 });

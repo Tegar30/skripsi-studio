@@ -3,11 +3,7 @@
  */
 
 export type BlueprintMethodGroup =
-  | "quantitative"
-  | "qualitative"
-  | "mixed"
-  | "rnd"
-  | "literature";
+  "quantitative" | "qualitative" | "mixed" | "rnd" | "literature";
 
 export interface ResearchBlueprintVariables {
   independen: string;
@@ -64,17 +60,33 @@ function asStringArray(value: unknown): string[] {
 /**
  * Maps a project's method label to an adaptive Research Blueprint group.
  */
-export function getBlueprintMethodGroup(method?: string | null): BlueprintMethodGroup {
-  const m = (method || "").toLowerCase();
+export function getBlueprintMethodGroup(
+  method?: string | null
+): BlueprintMethodGroup {
+  const m = (method || "").toLowerCase().trim();
   if (!m) return "literature";
   if (m.includes("mixed") || m.includes("campuran")) return "mixed";
-  if (m.includes("r&d") || m.includes("research and development") || m.includes("pengembangan")) {
+  if (
+    m === "rd" ||
+    m === "rnd" ||
+    m.includes("r&d") ||
+    m.includes("research and development") ||
+    m.includes("pengembangan")
+  ) {
     return "rnd";
   }
-  if (m.includes("kualitatif") || m.includes("studi kasus") || m.includes("fenomenologi")) {
+  if (
+    m.includes("kualitatif") ||
+    m.includes("studi kasus") ||
+    m.includes("fenomenologi")
+  ) {
     return "qualitative";
   }
-  if (m.includes("kuantitatif") || m.includes("eksperimen") || m.includes("survei")) {
+  if (
+    m.includes("kuantitatif") ||
+    m.includes("eksperimen") ||
+    m.includes("survei")
+  ) {
     return "quantitative";
   }
   return "literature";
@@ -87,22 +99,30 @@ export function normalizeResearchBlueprint(
   raw: unknown,
   fallbackMethod = ""
 ): ResearchBlueprint {
-  const obj = raw && typeof raw === "object" && !Array.isArray(raw)
-    ? (raw as Record<string, unknown>)
-    : {};
+  const obj =
+    raw && typeof raw === "object" && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : {};
 
-  const rawVar = obj.variabel && typeof obj.variabel === "object" && !Array.isArray(obj.variabel)
-    ? (obj.variabel as Record<string, unknown>)
-    : {};
+  const rawVar =
+    obj.variabel &&
+    typeof obj.variabel === "object" &&
+    !Array.isArray(obj.variabel)
+      ? (obj.variabel as Record<string, unknown>)
+      : {};
 
   const independen = asString(rawVar.independen) || asString(obj.varX);
   const dependen = asString(rawVar.dependen) || asString(obj.varY);
   const intervening = asString(rawVar.intervening);
 
-  const metodePenelitian = asString(obj.metodePenelitian) || asString(fallbackMethod);
+  const metodePenelitian =
+    asString(obj.metodePenelitian) || asString(fallbackMethod);
 
   return {
-    version: typeof obj.version === "number" && Number.isFinite(obj.version) ? obj.version : 1,
+    version:
+      typeof obj.version === "number" && Number.isFinite(obj.version)
+        ? obj.version
+        : 1,
     topik: asString(obj.topik),
     latarBelakangSingkat: asString(obj.latarBelakangSingkat),
     rumusanMasalah: asStringArray(obj.rumusanMasalah),
@@ -173,15 +193,27 @@ export function evaluateBlueprintStatus(
 
   if (group === "quantitative" || group === "mixed") {
     checks.push(
-      { key: "variabel.independen", ok: hasRaw && bp.variabel.independen.length > 0 },
-      { key: "variabel.dependen", ok: hasRaw && bp.variabel.dependen.length > 0 }
+      {
+        key: "variabel.independen",
+        ok: hasRaw && bp.variabel.independen.length > 0,
+      },
+      {
+        key: "variabel.dependen",
+        ok: hasRaw && bp.variabel.dependen.length > 0,
+      }
     );
   }
   if (group === "qualitative" || group === "mixed") {
-    checks.push({ key: "fokusPenelitian", ok: hasRaw && bp.fokusPenelitian.length > 0 });
+    checks.push({
+      key: "fokusPenelitian",
+      ok: hasRaw && bp.fokusPenelitian.length > 0,
+    });
   }
   if (group === "rnd") {
-    checks.push({ key: "produkTarget", ok: hasRaw && bp.produkTarget.length > 0 });
+    checks.push({
+      key: "produkTarget",
+      ok: hasRaw && bp.produkTarget.length > 0,
+    });
   }
 
   const missingFields = checks.filter((c) => !c.ok).map((c) => c.key);

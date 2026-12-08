@@ -138,21 +138,29 @@ export function useBlueprintSync({
     if (!project || !activeChapter) return null;
     onError("");
     try {
+      const liveText = readEditorText();
       const localContents: Record<string, string> = {};
       await Promise.all(
         activeChapter.subchapters.map(async (sub) => {
           localContents[sub.id] =
             sub.id === activeChapterId
-              ? readEditorText()
+              ? liveText
               : await loadChapterContent(projectId, sub.id);
         })
       );
-      const chapterText = mergeChapterContent(
-        activeChapter,
-        activeChapterId,
-        readEditorText(),
-        localContents
-      );
+      const criticalRe =
+        /rumusan|tujuan|hipotesis|simpulan|kesimpulan|fokus|variabel|metode|teknik analisis/i;
+      const chapterText = activeChapter.subchapters
+        .map((sub) => {
+          const raw = (localContents[sub.id] || "").trim();
+          if (!raw) return "";
+          const limit = criticalRe.test(sub.title) ? 2500 : 1500;
+          const clipped =
+            raw.length > limit ? `${raw.slice(0, limit - 1)}…` : raw;
+          return `[${sub.id} ${sub.title}]\n${clipped}`;
+        })
+        .filter(Boolean)
+        .join("\n\n");
 
       const res = await authFetch("/api/ai/blueprint", {
         method: "POST",

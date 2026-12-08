@@ -102,7 +102,15 @@ export function useAiGeneration({
       : [];
 
     if (descendants.length === 0) {
-      const text = await callAi({ ...baseAiPayload(), action: "auto_write" });
+      const subs = activeChapter?.subchapters ?? [];
+      const idx = subs.findIndex((s) => s.id === targetSubId);
+      const prevText =
+        idx > 0 ? await loadChapterContent(projectId, subs[idx - 1].id) : "";
+      const text = await callAi({
+        ...baseAiPayload(),
+        ...(prevText ? { previousSubchapterText: prevText } : {}),
+        action: "auto_write",
+      });
       if (!text) return;
       if (loadedChapterRef.current !== targetSubId) {
         const prev = await loadChapterContent(projectId, targetSubId);
@@ -207,7 +215,9 @@ export function useAiGeneration({
             chapterTitle: `BAB ${toRomanNumeral(targetChapter.chapter_number)}: ${normalizeChapterTitle(targetChapter.title)}`,
             targetLevel: 2,
             method: project?.method,
-            researchType: project?.title,
+            researchType: (project as { research_type?: string } | null)
+              ?.research_type,
+            projectTitle: project?.title,
             guidelineNote: targetChapter.guidelineNote,
             blueprint: project?.research_blueprint,
           }),

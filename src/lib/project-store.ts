@@ -483,6 +483,14 @@ const CONTEXT_SECTIONS: Array<{ label: string; matchers: string[] }> = [
   { label: "Sasaran", matchers: ["sasar"] },
   { label: "Variabel utama", matchers: ["variabel", "variable"] },
   { label: "Metode analisis", matchers: ["metode analisis", "analisis data"] },
+  {
+    label: "Kerangka teori / hipotesis",
+    matchers: ["kerangka", "hipotesis", "sintesis teori", "landasan teori"],
+  },
+  {
+    label: "Hasil dan pembahasan",
+    matchers: ["hasil", "pembahasan", "temuan"],
+  },
 ];
 
 export function extractPreviousChapterContext(
@@ -512,9 +520,12 @@ export function extractPreviousChapterContext(
       );
       if (!sub) continue;
       const text = extractSubchapterContent(chapter, sub.id);
-      if (!text.trim()) continue;
+      const trimmed = text.trim();
+      if (!trimmed) continue;
+      const clipped =
+        trimmed.length > 550 ? `${trimmed.slice(0, 549)}…` : trimmed;
       contextParts.push(
-        `${section.label} (Bab ${chapter.chapter_number}): ${text}`
+        `${section.label} (Bab ${chapter.chapter_number}): ${clipped}`
       );
       covered.add(section.label);
     }
