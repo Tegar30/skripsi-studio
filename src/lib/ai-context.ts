@@ -1,10 +1,7 @@
 import { getMethodProfile } from "./academic/methods";
 import type { ChapterRule } from "./academic/chapter-rules";
 import type { ResolvedRule } from "./academic/rule-resolver";
-import {
-  parseLayoutPreferences,
-  parseWritingStylePrompts,
-} from "./preferences";
+import { parseLayoutPreferences } from "./preferences";
 import { buildSystemInstruction } from "./preference-prompt";
 import { formatBlueprintContract } from "./research-blueprint-prompt";
 import type { Project } from "./types";
@@ -92,9 +89,6 @@ export function buildAiContext(input: AiContextInput): AiContextBlocks {
   const preferenceBlock = buildSystemInstruction(
     parseLayoutPreferences(
       project?.layout_preferences ?? accountSettings?.layout_preferences
-    ),
-    parseWritingStylePrompts(
-      project?.writing_style_prompts ?? accountSettings?.writing_style_prompts
     )
   );
 

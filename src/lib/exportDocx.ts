@@ -767,8 +767,6 @@ export async function buildDocxDocument(
     bodySizeHalfPt,
     coverTitleSizeHalfPt,
     lineSpacing,
-    paragraphAfter,
-    bodyAlign,
     paperWidth,
     paperHeight,
     marginSetup,
@@ -1288,8 +1286,6 @@ export async function buildCoverSection({
   bodySizeHalfPt = 24,
   coverTitleSizeHalfPt = 28,
   lineSpacing = 360,
-  paragraphAfter = 0,
-  bodyAlign = AlignmentType.JUSTIFIED,
   paperWidth = 11906,
   paperHeight = 16838,
   marginSetup = { top: 1701, bottom: 1701, left: 2268, right: 1701 },
@@ -1299,8 +1295,6 @@ export async function buildCoverSection({
   bodySizeHalfPt?: number;
   coverTitleSizeHalfPt?: number;
   lineSpacing?: number;
-  paragraphAfter?: number;
-  bodyAlign?: (typeof AlignmentType)[keyof typeof AlignmentType];
   paperWidth?: number;
   paperHeight?: number;
   marginSetup?: { top: number; bottom: number; left: number; right: number };

@@ -6,7 +6,6 @@ import {
   searchAcademicSources,
   type SourceSearchResult,
 } from "@/lib/academic/source-search";
-import { loadPreferenceInstruction } from "@/lib/preference-prompt";
 import {
   BRAINSTORM_METHODS,
   buildCombineSearchQuery,

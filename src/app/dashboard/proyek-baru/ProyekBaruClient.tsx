@@ -27,14 +27,10 @@ import {
   type ResearchBlueprint,
 } from "@/lib/research-blueprint";
 import { createClient, authFetch } from "@/lib/supabase";
-import type { Chapter, StageKey, SubChapter } from "@/lib/types";
+import type { Chapter, StageKey } from "@/lib/types";
 
 import { ChapterTree } from "@/components/structure/ChapterTree";
-import {
-  loadProject,
-  normalizeChapterTitle,
-  toRomanNumeral,
-} from "@/lib/project-store";
+import { loadProject, normalizeChapterTitle } from "@/lib/project-store";
 import { buildUniversalChapters } from "@/lib/academic/universal-outline";
 
 // --- Types ---
@@ -116,20 +112,6 @@ const REF_SOURCES = [
 ] as const;
 
 const freshChapters = () => buildUniversalChapters();
-
-function buildChapterTemplates(chapters: Chapter[]) {
-  return Object.fromEntries(
-    chapters.map((chapter, index) => [
-      String(index + 1),
-      {
-        title: chapter.title,
-        subchapters: chapter.subchapters.map((sub) =>
-          `${sub.id} ${sub.title}`.trim()
-        ),
-      },
-    ])
-  );
-}
 
 async function saveReferenceToDb(
   supabase: ReturnType<typeof createClient>,
@@ -225,7 +207,6 @@ function NewProjectForm() {
   const [faculty, setFaculty] = useState("");
   const [campusCity, setCampusCity] = useState("");
   const [campusLogo, setCampusLogo] = useState<string | null>(null);
-  const [manualLogo, setManualLogo] = useState(false);
   const [citationStyle, setCitationStyle] = useState("APA 7th");
   const [minYear, setMinYear] = useState(2015);
   const [refOrigin, setRefOrigin] = useState("Campuran");
@@ -266,11 +247,6 @@ function NewProjectForm() {
   // --- UI State ---
   const [modal, setModal] = useState<string | null>(null);
   const [searchMethod, setSearchMethod] = useState("");
-  const [logoQuery, setLogoQuery] = useState("");
-  const [logoResults, setLogoResults] = useState<
-    { slug: string; nama: string; singkatan: string; logoUrl: string }[]
-  >([]);
-  const [logoLoading, setLogoLoading] = useState(false);
   const [activeChapter, setActiveChapter] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
@@ -512,7 +488,6 @@ function NewProjectForm() {
     if (!/image\/(png|jpeg)/.test(f.type))
       return flash("Logo harus PNG atau JPG.");
     try {
-      setManualLogo(true);
       setCampusLogo(await readFile(f, 2));
     } catch (e) {
       flash((e as Error).message);
@@ -1185,83 +1160,6 @@ function NewProjectForm() {
       </div>
 
       {/* --- MODALS --- */}
-
-      <Modal
-        isOpen={modal === "logo"}
-        onClose={close}
-        title="Pilih Logo Kampus"
-      >
-        <div className="space-y-4">
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              aria-label="Cari logo universitas"
-              placeholder="Cari nama universitas atau singkatan…"
-              value={logoQuery}
-              onChange={(e) => setLogoQuery(e.target.value)}
-              className={`${inputCls} pl-10 ${logoLoading ? "pr-9" : ""}`}
-            />
-            {logoLoading ? (
-              <Loader2
-                className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted"
-                aria-hidden="true"
-              />
-            ) : null}
-          </div>
-          {logoLoading && logoResults.length === 0 ? (
-            <div
-              role="status"
-              aria-live="polite"
-              className="flex h-72 items-center justify-center gap-2 text-xs text-muted"
-            >
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{" "}
-              Memuat daftar logo…
-            </div>
-          ) : logoResults.length === 0 ? (
-            <p className="flex h-72 items-center justify-center text-center text-xs text-muted">
-              Logo universitas tidak ditemukan di database lokal.
-            </p>
-          ) : (
-            <div
-              className={`grid h-72 grid-cols-1 content-start gap-2 overflow-y-auto pr-1 transition-opacity duration-150 sm:grid-cols-2 ${logoLoading ? "opacity-60" : "opacity-100"}`}
-            >
-              {logoResults.map((item) => (
-                <button
-                  key={`${item.slug}-${item.logoUrl}`}
-                  type="button"
-                  onClick={() => {
-                    setManualLogo(true);
-                    setCampusLogo(item.logoUrl);
-                    close();
-                  }}
-                  className="flex items-center gap-2.5 rounded-md border border-line bg-paper px-3 py-2 text-left transition-[border-color,background-color,transform] duration-150 hover:border-accent hover:bg-accent-soft/40 active:scale-[0.99]"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element -- logo lokal dari /logo-kampus/ */}
-                  <img
-                    src={item.logoUrl}
-                    alt={item.nama}
-                    width={32}
-                    height={32}
-                    className="h-8 w-8 shrink-0 rounded object-contain"
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-xs font-semibold text-ink">
-                      {item.nama}
-                    </span>
-                    <span className="block text-[11px] text-muted">
-                      {item.singkatan}
-                    </span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      </Modal>
 
       <Modal
         isOpen={modal === "jenis"}

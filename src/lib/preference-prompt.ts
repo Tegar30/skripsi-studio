@@ -1,8 +1,5 @@
-import type { LayoutPreferences, WritingStylePrompts } from "./preferences";
-import {
-  parseLayoutPreferences,
-  parseWritingStylePrompts,
-} from "./preferences";
+import type { LayoutPreferences } from "./preferences";
+import { parseLayoutPreferences } from "./preferences";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 const NUMBERING_LABELS: Record<LayoutPreferences["numbering_style"], string> = {
@@ -14,10 +11,7 @@ const NUMBERING_LABELS: Record<LayoutPreferences["numbering_style"], string> = {
   global: "Nomor Urut Global Tanpa Bab (Tabel 1 / Gambar 1)",
 };
 
-export function buildSystemInstruction(
-  layout: LayoutPreferences,
-  prompts: WritingStylePrompts
-): string {
+export function buildSystemInstruction(layout: LayoutPreferences): string {
   const lines: string[] = [
     "## Preferensi Tata Letak & Gaya",
     `Penomoran tabel/gambar: ${layout.numbering_style}`,
@@ -45,7 +39,6 @@ export async function loadPreferenceInstruction(
     .maybeSingle();
 
   return buildSystemInstruction(
-    parseLayoutPreferences(data?.layout_preferences),
-    parseWritingStylePrompts(data?.writing_style_prompts)
+    parseLayoutPreferences(data?.layout_preferences)
   );
 }
