@@ -90,6 +90,50 @@ test("landscapePageSize menukar lebar dan tinggi hanya saat landscape", () => {
   });
 });
 
+test("landscape section carries LANDSCAPE orientation and swapped size", async () => {
+  const { PageOrientation } = await import("docx");
+  const doc = await buildDocxDocument({
+    id: "p",
+    title: "Uji",
+    chapters: [
+      {
+        id: "1",
+        chapter_number: 1,
+        title: "Pendahuluan",
+        subchapters: [],
+        is_locked: false,
+        content:
+          "Portrait awal.\n[LANDSCAPE]\nTabel 1.1 Data\n| A | B |\n| --- | --- |\n| 1 | 2 |\nSumber: Olahan (2026)\nPortrait akhir.",
+      },
+    ],
+  } as any);
+
+  const body = (doc as any).Document.View.Body;
+  const allSections = [
+    ...(body.sectionParagraphs?.values() || []),
+    ...(body.sections || []),
+  ];
+  const pageSizeAttrs = (section: any) => {
+    const pgSz = section.root.find((e: any) => e.rootKey === "w:pgSz");
+    return Object.fromEntries(
+      Object.values(pgSz.root[0].root).map((v: any) => [v.key, v.value])
+    );
+  };
+
+  const landscapeSection = allSections.find(
+    (s: any) => pageSizeAttrs(s)["w:orient"] === PageOrientation.LANDSCAPE
+  );
+  assert.ok(landscapeSection);
+  const landscapeAttrs = pageSizeAttrs(landscapeSection);
+  assert.equal(landscapeAttrs["w:w"], 16838);
+  assert.equal(landscapeAttrs["w:h"], 11906);
+
+  const portraitAttrs = pageSizeAttrs(allSections[0]);
+  assert.equal(portraitAttrs["w:w"], 11906);
+  assert.equal(portraitAttrs["w:h"], 16838);
+  assert.equal(portraitAttrs["w:orient"], PageOrientation.PORTRAIT);
+});
+
 test("CAPTION_LINE matches formal table/figure captions but not prose sentences", () => {
   assert.ok(CAPTION_LINE.test("Tabel 1.1 Distribusi Responden"));
   assert.ok(CAPTION_LINE.test("Gambar 2.3 Kerangka Pemikiran"));

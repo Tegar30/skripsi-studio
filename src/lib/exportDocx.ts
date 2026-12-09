@@ -10,6 +10,7 @@ import {
   NumberFormat,
   Packer,
   PageNumber,
+  PageOrientation,
   Paragraph,
   SectionType,
   Table,
@@ -902,11 +903,15 @@ export async function buildDocxDocument(
             type: SectionType.NEXT_PAGE,
             titlePage: isFirstSegment,
             page: {
-              size: landscapePageSize(
-                segment.landscape,
-                paperWidth,
-                paperHeight
-              ),
+              // docx swaps w:w/w:h itself when orientation is LANDSCAPE,
+              // so pass the natural (unswapped) dimensions here.
+              size: {
+                width: paperWidth,
+                height: paperHeight,
+                orientation: segment.landscape
+                  ? PageOrientation.LANDSCAPE
+                  : PageOrientation.PORTRAIT,
+              },
               margin: marginSetup,
               pageNumbers: {
                 start: isFirstSegment && index === 0 ? 1 : undefined,
