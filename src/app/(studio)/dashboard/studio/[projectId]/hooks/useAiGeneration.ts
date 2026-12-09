@@ -258,6 +258,18 @@ export function useAiGeneration({
   // renumbers once, remaps text keys, saves, sets chapters + saves project,
   // merges chapter content, and returns the final chapter.
   // Also updates the editor if the active sub-bab was written.
+  // ponytail: reload the active sub-bab after materialization so the editor
+  // view refreshes (setContent/setHtml), matching pre-refactor behavior.
+  // Loaded from generatedTexts before the idMap remap, per activeSubchapterIdRef.
+  const refreshActiveEditor = () => {
+    const activeId = activeSubchapterIdRef.current;
+    if (!activeId) return;
+    const text = generatedTexts[activeId];
+    if (text === undefined) return;
+    setContent(text);
+    wordEditorRef.current?.setHtml(academicTextToHtml(text));
+  };
+
   const materializePhase2 = async (baseChapter: Chapter): Promise<Chapter> => {
     const allTempChildren: SubChapter[] = [];
 
@@ -346,6 +358,7 @@ export function useAiGeneration({
     setAiNotice(
       `Dibuat ${allTempChildren.length} anak sub-bab otomatis di bawah ${chapterToSave.id}.`
     );
+    refreshActiveEditor();
     await refreshReferences();
 
     return finalChapter;
@@ -525,10 +538,14 @@ export function useAiGeneration({
         await materializePhase2(targetChapter);
       } else {
         // Backward compatible: unlocked targets with no H3/H4 in AI output
-        // behave as before — apply generated texts inline
+        // behave as before — apply generated texts inline. Chapter-write
+        // previously overwrote via saveChapterContent; preserve that here
+        // (applyGeneratedSection appends, which would duplicate on re-run).
         for (const [id, text] of Object.entries(generatedTexts)) {
-          await applyGeneratedSection(id, text);
+          await saveChapterContent(projectId, id, text);
+          updateFullDocSection(id, text);
         }
+        refreshActiveEditor();
         await onSaveNow?.();
         await refreshReferences();
       }
