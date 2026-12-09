@@ -130,7 +130,7 @@ function getPaperDimensions(paperSize?: string): {
 }
 
 const toolBtn =
-  "flex h-7 min-w-7 shrink-0 items-center justify-center rounded px-1.5 text-muted hover:bg-accent-soft hover:text-ink disabled:opacity-40";
+  "flex h-7 min-w-7 shrink-0 items-center justify-center rounded px-1.5 text-muted hover:bg-accent-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-40 sm:h-7 sm:min-w-7 touch:h-11 touch:min-w-11";
 const toolBtnActive = "bg-accent-soft text-ink font-semibold";
 
 export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
@@ -340,7 +340,10 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
     };
 
     useEffect(() => {
-      recalcPages();
+      if (recalcTimerRef.current) clearTimeout(recalcTimerRef.current);
+      recalcTimerRef.current = setTimeout(() => {
+        recalcPages();
+      }, 300);
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [paper.heightPx, editor?.state.doc]);
 
@@ -519,8 +522,8 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
     return (
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {/* Word-style Compact 2-Row Ribbon Toolbar */}
-        <div className="flex shrink-0 flex-wrap items-stretch gap-x-2.5 gap-y-1.5 border-b border-line bg-paper px-3 pt-1.5 pb-1">
-          {/* Grup 1: Riwayat & Sisipkan */}
+        <div className="flex shrink-0 flex-wrap items-stretch gap-x-2.5 gap-y-1.5 border-b border-line bg-paper px-3 pt-1.5 pb-1 overflow-x-auto">
+          {/* Grup 1: Riwayat & Sisipkan - Priority buttons visible on mobile */}
           <div className="flex flex-col justify-between gap-1 border-r border-line pr-2.5">
             <div className="flex items-center gap-0.5">
               <button
@@ -577,7 +580,7 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
                 type="button"
                 disabled={locked || !editor}
                 onClick={() => setChartOpen(true)}
-                className={toolBtn}
+                className={`${toolBtn} hidden sm:flex`}
                 aria-label="Sisipkan Grafik (Chart)"
                 title="Sisipkan Grafik (Chart)"
               >
@@ -614,7 +617,7 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
                 type="button"
                 disabled={locked || !editor}
                 onClick={insertEquation}
-                className={toolBtn}
+                className={`${toolBtn} hidden md:flex`}
                 aria-label="Sisipkan Rumus Matematika"
                 title="Sisipkan Rumus Matematika (Word Equation)"
               >
@@ -626,7 +629,7 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
                 onClick={() =>
                   editor?.chain().focus().setHorizontalRule().run()
                 }
-                className={toolBtn}
+                className={`${toolBtn} hidden lg:flex`}
                 aria-label="Sisipkan Pemisah Halaman (Page Break)"
                 title="Sisipkan Pemisah Halaman (Page Break)"
               >
@@ -636,20 +639,20 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
                 type="button"
                 disabled={!editor}
                 onClick={() => setFindOpen((v) => !v)}
-                className={`${toolBtn} ${findOpen ? toolBtnActive : ""}`}
+                className={`${toolBtn} ${findOpen ? toolBtnActive : ""} hidden sm:flex`}
                 aria-label="Cari dan Ganti Teks"
                 title="Cari & Ganti (Find & Replace)"
               >
                 <Search className="h-3.5 w-3.5" />
               </button>
             </div>
-            <span className="text-center text-[10px] leading-none text-muted">
+            <span className="text-center text-[10px] leading-none text-muted hidden sm:block">
               Sisipkan
             </span>
           </div>
 
-          {/* Grup 2: Font (2 baris ala MS Word) */}
-          <div className="flex flex-col justify-between gap-1 border-r border-line pr-2.5">
+          {/* Grup 2: Font (2 baris ala MS Word) - Hide on mobile */}
+          <div className="hidden md:flex flex-col justify-between gap-1 border-r border-line pr-2.5">
             <div className="flex items-center gap-1">
               <select
                 aria-label="Jenis font"
@@ -855,8 +858,8 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
             </span>
           </div>
 
-          {/* Grup 3: Paragraf (2 baris ala MS Word) */}
-          <div className="flex flex-col justify-between gap-1">
+          {/* Grup 3: Paragraf (2 baris ala MS Word) - Hide on small screens */}
+          <div className="hidden lg:flex flex-col justify-between gap-1">
             <div className="flex items-center gap-0.5">
               <div className="inline-flex shrink-0 items-center">
                 <button
