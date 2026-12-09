@@ -10,10 +10,8 @@ import {
   Sparkles,
   Menu,
   X,
-  Plus,
   FileText,
   BookOpen,
-  Settings,
   Loader2,
   Check,
   Clock,
@@ -55,6 +53,9 @@ import {
   updateFullDocSection as updateFullDocSectionPure,
 } from "@/lib/full-doc-sync";
 import BlueprintDrawer from "@/components/studio/BlueprintDrawer";
+import { ChapterSidebar } from "@/components/studio/ChapterSidebar";
+import { EditorHeader } from "@/components/studio/EditorHeader";
+import { FormatModal } from "@/components/studio/FormatModal";
 import PreExportAuditModal from "@/components/studio/PreExportAuditModal";
 import type { PreExportAuditReport } from "@/lib/pre-export-audit";
 import { runPreExportAudit } from "@/lib/pre-export-audit";
@@ -70,7 +71,6 @@ import {
   parseLayoutPreferences,
   type LayoutPreferences,
 } from "@/lib/preferences";
-import { generateFrontMatter } from "@/lib/academic/front-matter-generator";
 import Modal from "@/components/ui/Modal";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import Select from "@/components/ui/Select";
@@ -673,27 +673,6 @@ function EditorContent() {
     setFormatOpen(false);
   };
 
-  const frontMatter = useMemo(() => {
-    if (!formatOpen) return { toc: [], lot: [], lof: [] };
-    const manuscriptText = [
-      ...chapters
-        .filter((ch) => ch.id !== activeChapter?.id)
-        .map((ch) => ch.content),
-      content,
-    ].join("\n\n");
-    return generateFrontMatter(
-      chapters,
-      manuscriptText,
-      layoutDraft.numbering_style
-    );
-  }, [
-    formatOpen,
-    chapters,
-    activeChapter?.id,
-    content,
-    layoutDraft.numbering_style,
-  ]);
-
   if (loading) {
     return (
       <div className="flex min-h-dvh items-center justify-center gap-3 bg-canvas text-sm text-muted">
@@ -704,188 +683,43 @@ function EditorContent() {
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-canvas">
-      {/* Top bar */}
-      <header className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-line bg-paper px-4 sm:px-5">
-        <div className="flex min-w-0 items-center gap-2">
-          <button
-            onClick={() => setLeftOpen(!leftOpen)}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted hover:bg-accent-soft hover:text-ink lg:hidden"
-            aria-label="Navigasi bab"
-          >
-            {leftOpen ? (
-              <X className="h-4 w-4" />
-            ) : (
-              <Menu className="h-4 w-4" />
-            )}
-          </button>
-          <Link
-            href="/dashboard"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted hover:bg-accent-soft hover:text-ink"
-            aria-label="Kembali ke dasbor"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-          <div className="hidden h-5 w-px shrink-0 bg-line sm:block" />
-          <div className="min-w-0">
-            <h1 className="truncate text-sm font-semibold text-ink sm:text-base">
-              {project?.title || "Proyek"}
-            </h1>
-            <p className="hidden text-xs text-muted sm:block">
-              {activeChapter
-                ? `BAB ${toRomanNumeral(activeChapter.chapter_number)}`
-                : "BAB I"}{" "}
-              · {activeSubchapter?.title || "Latar Belakang"}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2">
-          <span
-            className={`hidden items-center gap-1.5 text-xs md:inline-flex ${saved ? "text-accent" : "text-amber-700"}`}
-          >
-            {saved ? (
-              <Check className="h-3.5 w-3.5" />
-            ) : (
-              <Clock className="h-3.5 w-3.5" />
-            )}
-            {saved
-              ? saveTime
-                ? `Tersimpan ${saveTime}`
-                : "Tersimpan"
-              : "Belum disimpan"}
-          </span>
-          <button
-            type="button"
-            onClick={() => setBlueprintOpen(true)}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-paper px-3 text-sm font-medium text-ink hover:border-accent hover:text-accent"
-            title="Buka Research Blueprint"
-          >
-            <BookOpen className="h-4 w-4 text-accent" />
-            <span className="hidden sm:inline">Blueprint</span>
-            <span
-              className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-                blueprintStatus.status === "lengkap"
-                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                  : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-              }`}
-            >
-              {blueprintStatus.status === "lengkap" ? "Lengkap" : "Belum Diisi"}
-            </span>
-          </button>
-          <button
-            onClick={handleSave}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-paper px-3 text-sm font-medium text-ink hover:border-accent hover:text-accent"
-          >
-            <Save className="h-4 w-4" />
-            <span className="hidden sm:inline">Simpan</span>
-          </button>
-          <button
-            onClick={handleOpenAudit}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-paper px-3 text-sm font-medium text-ink hover:border-accent hover:text-accent"
-            title="Audit Kelayakan Pra-Ekspor"
-          >
-            <ClipboardCheck className="h-4 w-4" />
-            <span className="hidden md:inline">Audit Naskah</span>
-          </button>
-          <button
-            onClick={handleExport}
-            disabled={exporting}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-md bg-ink px-3 text-sm font-semibold text-white hover:bg-accent disabled:opacity-50 sm:px-4"
-          >
-            {exporting ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Download className="h-4 w-4" />
-            )}
-            <span className="hidden sm:inline">Ekspor DOCX</span>
-          </button>
-          <button
-            onClick={() => setRightOpen(!rightOpen)}
-            className="flex h-9 w-9 items-center justify-center rounded-md text-muted hover:bg-accent-soft hover:text-ink xl:hidden"
-            aria-label="Asisten AI"
-          >
-            <Sparkles className="h-4 w-4" />
-          </button>
-        </div>
-      </header>
+      <EditorHeader
+        leftOpen={leftOpen}
+        onToggleLeft={() => setLeftOpen(!leftOpen)}
+        projectId={projectId}
+        project={project}
+        activeChapter={activeChapter}
+        activeSubchapter={activeSubchapter ?? null}
+        saved={saved}
+        saveTime={saveTime}
+        blueprintStatus={blueprintStatus}
+        onSave={handleSave}
+        onOpenBlueprint={() => setBlueprintOpen(true)}
+        onOpenAudit={handleOpenAudit}
+        onExport={handleExport}
+        exporting={exporting}
+        rightOpen={rightOpen}
+        onToggleRight={() => setRightOpen(!rightOpen)}
+      />
 
       {/* Workspace */}
       <div className="relative flex min-h-0 flex-1">
-        {/* Left sidebar */}
-        <aside
-          className={`absolute inset-y-0 left-0 z-20 flex w-[268px] flex-col border-r border-line bg-paper transition-transform duration-200 lg:relative lg:translate-x-0 ${leftOpen ? "translate-x-0" : "-translate-x-full"}`}
-        >
-          <div className="flex h-11 shrink-0 items-center justify-between border-b border-line px-4">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
-              Daftar isi
-            </h2>
-            <button
-              onClick={() => setLeftOpen(false)}
-              className="rounded p-1 text-muted hover:text-ink lg:hidden"
-              aria-label="Tutup navigasi"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-          <nav className="flex-1 overflow-y-auto p-3" aria-label="Daftar bab">
-            <ChapterTree
-              chapters={chapters}
-              activeChapterId={activeChapterId}
-              projectId={projectId}
-              projectTitle={project?.title}
-              method={project?.method}
-              blueprint={project?.research_blueprint}
-              guidelineText={
-                typeof project?.guideline?.chapter_templates === "object"
-                  ? JSON.stringify(project.guideline.chapter_templates).slice(
-                      0,
-                      2000
-                    )
-                  : undefined
-              }
-              onChange={(next, idMap) => {
-                if (idMap && Object.keys(idMap).length > 0) {
-                  const oldIds = new Set(
-                    chapters.flatMap((ch) => ch.subchapters.map((s) => s.id))
-                  );
-                  const newIds = new Set(
-                    next.flatMap((ch) => ch.subchapters.map((s) => s.id))
-                  );
-                  const removedIds = [...oldIds].filter(
-                    (id) => !newIds.has(id)
-                  );
-                  renameChapterContentKeys(projectId, idMap, removedIds);
-                  setActiveChapterId((current) => idMap[current] ?? current);
-                }
-                setChapters(next);
-                if (project) saveProject({ ...project, chapters: next });
-              }}
-              onSelect={handleChapterClick}
-            />
-          </nav>
-          <div className="shrink-0 border-t border-line p-3 space-y-0.5">
-            <button
-              onClick={handleAddChapter}
-              className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-muted hover:bg-accent-soft hover:text-ink"
-            >
-              <Plus className="h-4 w-4" /> Tambah Bab
-            </button>
-            <button
-              onClick={openFormatModal}
-              className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-muted hover:bg-accent-soft hover:text-ink"
-            >
-              <Settings className="h-4 w-4" /> Pengaturan Format Proyek
-            </button>
-          </div>
-        </aside>
-
-        {leftOpen ? (
-          <div
-            className="absolute inset-0 z-10 bg-ink/30 lg:hidden"
-            onClick={() => setLeftOpen(false)}
-            aria-hidden="true"
-          />
-        ) : null}
+        <ChapterSidebar
+          isOpen={leftOpen}
+          onClose={() => setLeftOpen(false)}
+          chapters={chapters}
+          activeChapterId={activeChapterId}
+          projectId={projectId}
+          project={project}
+          onChaptersChange={(next) => {
+            setChapters(next);
+            if (project) saveProject({ ...project, chapters: next });
+          }}
+          onActiveChapterChange={setActiveChapterId}
+          onSelectChapter={handleChapterClick}
+          onAddChapter={handleAddChapter}
+          onOpenFormatModal={openFormatModal}
+        />
 
         {/* Center editor */}
         <main
@@ -1405,113 +1239,18 @@ function EditorContent() {
         ) : null}
       </div>
 
-      {/* Format project modal */}
-      <Modal
+      <FormatModal
         isOpen={formatOpen}
-        onClose={() => {
-          void handleSave();
-          setFormatOpen(false);
-        }}
-        title="Pengaturan Format Proyek"
-        actionLabel="Simpan & Tutup"
-      >
-        <div className="space-y-5">
-          <TypographySection
-            layout={layoutDraft}
-            update={(patch) =>
-              setLayoutDraft((prev) => ({ ...prev, ...patch }))
-            }
-          />
-          <NumberingSection
-            layout={layoutDraft}
-            update={(patch) =>
-              setLayoutDraft((prev) => ({ ...prev, ...patch }))
-            }
-          />
-          <PaperMarginSection
-            layout={layoutDraft}
-            update={(patch) =>
-              setLayoutDraft((prev) => ({ ...prev, ...patch }))
-            }
-          />
-          <PageNumberSection
-            layout={layoutDraft}
-            update={(patch) =>
-              setLayoutDraft((prev) => ({ ...prev, ...patch }))
-            }
-          />
-          <SpacingSection
-            layout={layoutDraft}
-            update={(patch) =>
-              setLayoutDraft((prev) => ({ ...prev, ...patch }))
-            }
-          />
-          <HierarchyCitationSection
-            layout={layoutDraft}
-            update={(patch) =>
-              setLayoutDraft((prev) => ({ ...prev, ...patch }))
-            }
-          />
-
-          <div className="rounded-lg border border-line bg-canvas p-4">
-            <h4 className="mb-3 text-sm font-semibold text-ink">
-              Pratinjau Daftar Isi, Tabel, Gambar
-            </h4>
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div>
-                <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">
-                  Daftar Isi
-                </p>
-                <ul className="space-y-0.5 text-xs leading-5 text-ink">
-                  {frontMatter.toc.slice(0, 10).map((entry) => (
-                    <li
-                      key={entry.id}
-                      style={{ paddingLeft: `${(entry.level - 1) * 8}px` }}
-                    >
-                      {entry.label}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div>
-                <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">
-                  Daftar Tabel
-                </p>
-                <ul className="space-y-0.5 text-xs leading-5 text-ink">
-                  {frontMatter.lot.length ? (
-                    frontMatter.lot.map((entry) => (
-                      <li key={entry.id}>{entry.label}</li>
-                    ))
-                  ) : (
-                    <li className="text-muted">Belum ada</li>
-                  )}
-                </ul>
-              </div>
-              <div>
-                <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">
-                  Daftar Gambar
-                </p>
-                <ul className="space-y-0.5 text-xs leading-5 text-ink">
-                  {frontMatter.lof.length ? (
-                    frontMatter.lof.map((entry) => (
-                      <li key={entry.id}>{entry.label}</li>
-                    ))
-                  ) : (
-                    <li className="text-muted">Belum ada</li>
-                  )}
-                </ul>
-              </div>
-            </div>
-          </div>
-
-          <button
-            onClick={saveFormat}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-ink px-5 text-sm font-semibold text-white hover:bg-accent"
-          >
-            <Save className="h-4 w-4" /> Simpan Format Proyek
-          </button>
-        </div>
-      </Modal>
+        onClose={() => setFormatOpen(false)}
+        layout={layoutDraft}
+        onLayoutChange={(patch) =>
+          setLayoutDraft((prev) => ({ ...prev, ...patch }))
+        }
+        chapters={chapters}
+        activeChapterId={activeChapter?.id}
+        content={content}
+        onSave={saveFormat}
+      />
       <ConfirmDialog
         open={pendingDeleteRefId !== null}
         title="Hapus Referensi"

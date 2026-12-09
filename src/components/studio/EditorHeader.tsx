@@ -1,0 +1,158 @@
+"use client";
+
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Save,
+  BookOpen,
+  ClipboardCheck,
+  Download,
+  Loader2,
+  Sparkles,
+  Check,
+  Clock,
+  Menu,
+  X,
+} from "lucide-react";
+import { toRomanNumeral } from "@/lib/chapter-tree";
+import type { Project, Chapter } from "@/lib/types";
+
+interface EditorHeaderProps {
+  leftOpen: boolean;
+  onToggleLeft: () => void;
+  projectId: string;
+  project: Project | null;
+  activeChapter: Chapter | undefined;
+  activeSubchapter: { title: string } | null;
+  saved: boolean;
+  saveTime: string;
+  blueprintStatus: { status: string };
+  onSave: () => void;
+  onOpenBlueprint: () => void;
+  onOpenAudit: () => void;
+  onExport: () => void;
+  exporting: boolean;
+  rightOpen: boolean;
+  onToggleRight: () => void;
+}
+
+export function EditorHeader({
+  leftOpen,
+  onToggleLeft,
+  projectId,
+  project,
+  activeChapter,
+  activeSubchapter,
+  saved,
+  saveTime,
+  blueprintStatus,
+  onSave,
+  onOpenBlueprint,
+  onOpenAudit,
+  onExport,
+  exporting,
+  rightOpen,
+  onToggleRight,
+}: EditorHeaderProps) {
+  return (
+    <header className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-line bg-paper px-4 sm:px-5">
+      <div className="flex min-w-0 items-center gap-2">
+        <button
+          onClick={onToggleLeft}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted hover:bg-accent-soft hover:text-ink lg:hidden"
+          aria-label="Navigasi bab"
+        >
+          {leftOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+        </button>
+        <Link
+          href="/dashboard"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted hover:bg-accent-soft hover:text-ink"
+          aria-label="Kembali ke dasbor"
+        >
+          <ArrowLeft className="h-4 w-4" />
+        </Link>
+        <div className="hidden h-5 w-px shrink-0 bg-line sm:block" />
+        <div className="min-w-0">
+          <h1 className="truncate text-sm font-semibold text-ink sm:text-base">
+            {project?.title || "Proyek"}
+          </h1>
+          <p className="hidden text-xs text-muted sm:block">
+            {activeChapter
+              ? `BAB ${toRomanNumeral(activeChapter.chapter_number)}`
+              : "BAB I"}{" "}
+            · {activeSubchapter?.title || "Latar Belakang"}
+          </p>
+        </div>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-2">
+        <span
+          className={`hidden items-center gap-1.5 text-xs md:inline-flex ${saved ? "text-accent" : "text-amber-700"}`}
+        >
+          {saved ? (
+            <Check className="h-3.5 w-3.5" />
+          ) : (
+            <Clock className="h-3.5 w-3.5" />
+          )}
+          {saved
+            ? saveTime
+              ? `Tersimpan ${saveTime}`
+              : "Tersimpan"
+            : "Belum disimpan"}
+        </span>
+        <button
+          type="button"
+          onClick={onOpenBlueprint}
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-paper px-3 text-sm font-medium text-ink hover:border-accent hover:text-accent"
+          title="Buka Research Blueprint"
+        >
+          <BookOpen className="h-4 w-4 text-accent" />
+          <span className="hidden sm:inline">Blueprint</span>
+          <span
+            className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+              blueprintStatus.status === "lengkap"
+                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+            }`}
+          >
+            {blueprintStatus.status === "lengkap" ? "Lengkap" : "Belum Diisi"}
+          </span>
+        </button>
+        <button
+          onClick={onSave}
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-paper px-3 text-sm font-medium text-ink hover:border-accent hover:text-accent"
+        >
+          <Save className="h-4 w-4" />
+          <span className="hidden sm:inline">Simpan</span>
+        </button>
+        <button
+          onClick={onOpenAudit}
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-paper px-3 text-sm font-medium text-ink hover:border-accent hover:text-accent"
+          title="Audit Kelayakan Pra-Ekspor"
+        >
+          <ClipboardCheck className="h-4 w-4" />
+          <span className="hidden md:inline">Audit Naskah</span>
+        </button>
+        <button
+          onClick={onExport}
+          disabled={exporting}
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-md bg-ink px-3 text-sm font-semibold text-white hover:bg-accent disabled:opacity-50 sm:px-4"
+        >
+          {exporting ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Download className="h-4 w-4" />
+          )}
+          <span className="hidden sm:inline">Ekspor DOCX</span>
+        </button>
+        <button
+          onClick={onToggleRight}
+          className="flex h-9 w-9 items-center justify-center rounded-md text-muted hover:bg-accent-soft hover:text-ink xl:hidden"
+          aria-label="Asisten AI"
+        >
+          <Sparkles className="h-4 w-4" />
+        </button>
+      </div>
+    </header>
+  );
+}
