@@ -696,7 +696,7 @@ function EditorContent() {
 
         {/* Right sidebar - AI */}
         <aside
-          className={`absolute inset-y-0 right-0 z-20 flex w-[336px] flex-col border-l border-line bg-paper transition-transform duration-200 xl:relative xl:translate-x-0 ${rightOpen ? "translate-x-0" : "translate-x-full"}`}
+          className={`absolute inset-y-0 right-0 z-20 flex w-full flex-col border-l border-line bg-paper transition-transform duration-200 sm:w-[336px] xl:relative xl:translate-x-0 ${rightOpen ? "translate-x-0" : "translate-x-full"}`}
         >
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-line px-4">
             <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">

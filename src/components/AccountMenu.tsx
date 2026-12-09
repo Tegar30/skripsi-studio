@@ -9,7 +9,9 @@ import { clearLocalProjectCache } from "@/lib/project-store";
 
 export default function AccountMenu() {
   const [isOpen, setIsOpen] = useState(false);
-  const [user, setUser] = useState<{ email?: string; name?: string } | null>(null);
+  const [user, setUser] = useState<{ email?: string; name?: string } | null>(
+    null
+  );
   const menuRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
   const supabase = createClient();
@@ -19,7 +21,10 @@ export default function AccountMenu() {
       if (data.user) {
         setUser({
           email: data.user.email,
-          name: data.user.user_metadata?.full_name || data.user.user_metadata?.name || data.user.email?.split("@")[0],
+          name:
+            data.user.user_metadata?.full_name ||
+            data.user.user_metadata?.name ||
+            data.user.email?.split("@")[0],
         });
       }
     });
@@ -80,13 +85,18 @@ export default function AccountMenu() {
             {user?.email}
           </span>
         </div>
-        <ChevronDown className={`h-3.5 w-3.5 text-muted transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+        <ChevronDown
+          className={`h-3.5 w-3.5 text-muted transition-transform ${isOpen ? "rotate-180" : ""}`}
+          aria-hidden="true"
+        />
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 top-full z-50 mt-2 w-64 origin-top-right rounded-xl border border-line bg-paper p-1.5 shadow-pop">
+        <div className="absolute right-0 top-full z-50 mt-2 w-64 max-w-[calc(100vw-2rem)] origin-top-right rounded-xl border border-line bg-paper p-1.5 shadow-pop">
           <div className="mb-1 border-b border-line px-3 py-2.5">
-            <p className="truncate text-sm font-semibold text-ink">{user?.name || "Akun"}</p>
+            <p className="truncate text-sm font-semibold text-ink">
+              {user?.name || "Akun"}
+            </p>
             <p className="truncate text-xs text-muted">{user?.email}</p>
           </div>
 

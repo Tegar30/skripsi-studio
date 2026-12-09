@@ -14,10 +14,8 @@ import {
   type PlannedCandidate,
 } from "./ai-provider-planner";
 
-export const DEFAULT_GEMINI_MODELS = [
-  "gemini-2.5-flash-lite",
-  "gemini-2.5-flash",
-];
+// ponytail: gemini-2.5-flash dihapus dari fallback (404 terverifikasi); tambah lagi bila model itu tersedia.
+export const DEFAULT_GEMINI_MODELS = ["gemini-2.5-flash-lite"];
 
 export function normalizeGeminiModel(model: string): string {
   const trimmed = model.trim();

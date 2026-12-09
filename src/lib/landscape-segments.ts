@@ -90,19 +90,30 @@ export function segmentChapterContent(content: string): ContentSegment[] {
     if (next < lines.length) {
       if (isTable(lines[next])) {
         end = sourceEnd(tableEnd(lines, next));
-      } else {
+      } else if (
+        CAPTION_LINE.test(lines[next].trim()) &&
+        isTable(lines[nextNonEmpty(lines, next + 1)] ?? "")
+      ) {
         // Marker above a caption: pull caption, then the table under it.
+        const table = nextNonEmpty(lines, next + 1);
+        end = sourceEnd(tableEnd(lines, table));
+      } else {
+        // Marker manual per sub-bab (setelah heading): landscape sampai heading berikutnya.
         end = next;
-        if (CAPTION_LINE.test(lines[next].trim())) {
-          const table = nextNonEmpty(lines, next + 1);
-          if (isTable(lines[table] ?? "")) {
-            end = sourceEnd(tableEnd(lines, table));
-          }
-        }
+        while (
+          end + 1 < lines.length &&
+          !/^#{1,6}\s/.test(lines[end + 1].trim())
+        )
+          end++;
       }
     }
     const prev = prevNonEmpty(lines, i);
-    if (prev >= 0 && CAPTION_LINE.test(lines[prev].trim())) start = prev;
+    if (
+      prev >= 0 &&
+      (CAPTION_LINE.test(lines[prev].trim()) ||
+        /^#{1,6}\s/.test(lines[prev].trim()))
+    )
+      start = prev;
     mark(start, end);
   }
 

@@ -61,7 +61,7 @@ export function ChapterSidebar({
           </h2>
           <button
             onClick={onClose}
-            className="rounded p-1 text-muted hover:text-ink lg:hidden"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded p-1 text-muted hover:text-ink lg:hidden"
             aria-label="Tutup navigasi"
           >
             <X className="h-4 w-4" />
@@ -90,13 +90,13 @@ export function ChapterSidebar({
         <div className="shrink-0 border-t border-line p-3 space-y-0.5">
           <button
             onClick={onAddChapter}
-            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-muted hover:bg-accent-soft hover:text-ink"
+            className="flex min-h-11 w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-muted hover:bg-accent-soft hover:text-ink"
           >
             <Plus className="h-4 w-4" /> Tambah Bab
           </button>
           <button
             onClick={onOpenFormatModal}
-            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-muted hover:bg-accent-soft hover:text-ink"
+            className="flex min-h-11 w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-muted hover:bg-accent-soft hover:text-ink"
           >
             <Settings className="h-4 w-4" /> Pengaturan Format Proyek
           </button>

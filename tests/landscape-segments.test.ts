@@ -52,6 +52,24 @@ test("segment: safety net kolom > 8 jadi landscape tanpa marker", () => {
   );
 });
 
+test("segment: marker manual setelah heading melandscape isi sampai heading berikut", () => {
+  const content = [
+    "## 4.1 Data",
+    "[LANDSCAPE]",
+    "Paragraf pembuka.",
+    wide(3),
+    "## 4.2 Berikutnya",
+    "Paragraf portrait.",
+  ].join("\n");
+  const segments = segmentChapterContent(content);
+  assert.deepEqual(
+    segments.map((s) => s.landscape),
+    [true, false]
+  );
+  assert.match(segments[0].content, /^## 4\.1 Data/);
+  assert.match(segments[1].content, /Paragraf portrait/);
+});
+
 test("segment: 8 kolom tetap portrait", () => {
   const segments = segmentChapterContent(wide(8));
   assert.deepEqual(

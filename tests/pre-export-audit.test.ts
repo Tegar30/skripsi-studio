@@ -74,6 +74,20 @@ test("runPreExportAudit gives high score for clean and complete manuscript", () 
   assert.equal(report.stats.referencesCount, 1);
 });
 
+test("runPreExportAudit counts real tables even without LOT captions", () => {
+  const report = runPreExportAudit({
+    project: makeBaseProject(),
+    chapters: [
+      makeChapter(
+        1,
+        `<p>${LONG_TEXT}</p><table><tbody><tr><td>A</td><td>B</td></tr></tbody></table>`
+      ),
+    ],
+    references: [],
+  });
+  assert.equal(report.stats.tablesCount, 1);
+});
+
 test("runPreExportAudit flags unresolved [REF-N] as critical", () => {
   const report = runPreExportAudit({
     project: makeBaseProject(),

@@ -15,6 +15,8 @@ export interface SubChapter {
   level?: 1 | 2 | 3 | 4;
   /** Kunci hanya melindungi dari edit, hapus, dan timpaan AI. */
   locked?: boolean;
+  /** Tandai isi sub-bab ini diekspor sebagai halaman landscape (DOCX). */
+  landscape?: boolean;
   /** Catatan/penjelasan pedoman kampus untuk sub-bab ini. */
   guidelineNote?: string;
 }

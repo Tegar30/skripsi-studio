@@ -52,23 +52,23 @@ export function EditorHeader({
 }: EditorHeaderProps) {
   return (
     <header className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-line bg-paper px-4 sm:px-5">
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
         <button
           onClick={onToggleLeft}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted hover:bg-accent-soft hover:text-ink lg:hidden"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-accent-soft hover:text-ink sm:h-9 sm:w-9 lg:hidden"
           aria-label="Navigasi bab"
         >
           {leftOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
         </button>
         <Link
           href="/dashboard"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted hover:bg-accent-soft hover:text-ink"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-accent-soft hover:text-ink sm:h-9 sm:w-9"
           aria-label="Kembali ke dasbor"
         >
           <ArrowLeft className="h-4 w-4" />
         </Link>
         <div className="hidden h-5 w-px shrink-0 bg-line sm:block" />
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h1 className="truncate text-sm font-semibold text-ink sm:text-base">
             {project?.title || "Proyek"}
           </h1>
@@ -81,7 +81,7 @@ export function EditorHeader({
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
         <span
           className={`hidden items-center gap-1.5 text-xs md:inline-flex ${saved ? "text-accent" : "text-amber-700"}`}
         >
@@ -99,13 +99,13 @@ export function EditorHeader({
         <button
           type="button"
           onClick={onOpenBlueprint}
-          className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-paper px-3 text-sm font-medium text-ink hover:border-accent hover:text-accent"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-line bg-paper px-2.5 text-sm font-medium text-ink hover:border-accent hover:text-accent sm:min-h-9 sm:px-3"
           title="Buka Research Blueprint"
         >
           <BookOpen className="h-4 w-4 text-accent" />
           <span className="hidden sm:inline">Blueprint</span>
           <span
-            className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+            className={`hidden rounded-full px-1.5 py-0.5 text-[10px] font-semibold sm:inline-block ${
               blueprintStatus.status === "lengkap"
                 ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                 : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
@@ -116,14 +116,14 @@ export function EditorHeader({
         </button>
         <button
           onClick={onSave}
-          className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-paper px-3 text-sm font-medium text-ink hover:border-accent hover:text-accent"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-line bg-paper px-2.5 text-sm font-medium text-ink hover:border-accent hover:text-accent sm:min-h-9 sm:px-3"
         >
           <Save className="h-4 w-4" />
           <span className="hidden sm:inline">Simpan</span>
         </button>
         <button
           onClick={onOpenAudit}
-          className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-paper px-3 text-sm font-medium text-ink hover:border-accent hover:text-accent"
+          className="hidden min-h-11 items-center gap-1.5 rounded-md border border-line bg-paper px-2.5 text-sm font-medium text-ink hover:border-accent hover:text-accent sm:inline-flex sm:min-h-9 sm:px-3"
           title="Audit Kelayakan Pra-Ekspor"
         >
           <ClipboardCheck className="h-4 w-4" />
@@ -132,7 +132,7 @@ export function EditorHeader({
         <button
           onClick={onExport}
           disabled={exporting}
-          className="inline-flex min-h-9 items-center gap-1.5 rounded-md bg-ink px-3 text-sm font-semibold text-white hover:bg-accent disabled:opacity-50 sm:px-4"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-md bg-ink px-2.5 text-sm font-semibold text-white hover:bg-accent disabled:opacity-50 sm:min-h-9 sm:px-4"
         >
           {exporting ? (
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -143,7 +143,7 @@ export function EditorHeader({
         </button>
         <button
           onClick={onToggleRight}
-          className="flex h-9 w-9 items-center justify-center rounded-md text-muted hover:bg-accent-soft hover:text-ink xl:hidden"
+          className="flex h-11 w-11 items-center justify-center rounded-md text-muted hover:bg-accent-soft hover:text-ink sm:h-9 sm:w-9 xl:hidden"
           aria-label="Asisten AI"
         >
           <Sparkles className="h-4 w-4" />

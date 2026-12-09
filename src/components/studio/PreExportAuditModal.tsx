@@ -107,7 +107,7 @@ export default function PreExportAuditModal({
               </div>
             </div>
             <div className="rounded-md border border-line bg-canvas px-3 py-2">
-              <div className="text-muted">Tabel</div>
+              <div className="text-muted">Tabel (nyata)</div>
               <div className="font-semibold text-ink tabular-nums">
                 {report.stats.tablesCount}
               </div>

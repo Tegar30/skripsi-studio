@@ -89,6 +89,24 @@ test("mergeChapterContent and extractSubchapterContent round-trip subchapter tex
   );
 });
 
+test("mergeChapterContent handles landscape flag idempotently", () => {
+  const chapter: Chapter = {
+    id: "bab4",
+    chapter_number: 4,
+    title: "HASIL",
+    content: "## 4.1 Tabel\n[LANDSCAPE]\nIsi lama",
+    is_locked: false,
+    subchapters: [{ id: "4.1", title: "Tabel", order: 1, landscape: true }],
+  };
+  const merged = mergeChapterContent(
+    chapter,
+    "4.1",
+    "[LANDSCAPE]\nIsi baru",
+    {}
+  );
+  assert.equal((merged.match(/\[LANDSCAPE\]/g) ?? []).length, 1);
+});
+
 test("extractPreviousChapterContext pulls prior chapter sections only", () => {
   const project = {
     id: "p1",

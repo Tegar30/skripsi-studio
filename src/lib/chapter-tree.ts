@@ -153,8 +153,13 @@ export function mergeChapterContent(
     for (const sub of childrenOf.get(parentId) ?? []) {
       const level = subchapterLevel(sub);
       const hashes = "#".repeat(Math.min(Math.max(level, 2), 4));
+      // Marker di awal body adalah sisa hasil merge sebelumnya; flag landscape sumber kebenaran.
+      const body = contentFor(sub)
+        .trim()
+        .replace(/^\[LANDSCAPE\][ \t]*\n/, "");
+      const prefix = sub.landscape ? "[LANDSCAPE]\n" : "";
       blocks.push(
-        `${hashes} ${sub.id} ${sub.title}\n${contentFor(sub)}`.trimEnd()
+        `${hashes} ${sub.id} ${sub.title}\n${prefix}${body}`.trimEnd()
       );
       walk(sub.id);
     }

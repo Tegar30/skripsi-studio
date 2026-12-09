@@ -329,6 +329,15 @@ export function runPreExportAudit(input: {
     fullPlainText,
     prefs.numbering_style
   );
+  // Hitung tabel nyata dari isi bab (Markdown/HTML), bukan hanya caption LOT.
+  const rawAll = chapters.map((ch) => ch.content || "").join("\n");
+  const rawLines = rawAll.split("\n");
+  const isMdTable = (l: string) => /^\s*\|.*\|\s*$/.test(l);
+  const mdBlocks = rawLines.filter(
+    (l, i) => isMdTable(l) && !isMdTable(rawLines[i - 1] ?? "")
+  ).length;
+  const htmlTables = (rawAll.match(/<table[\s>]/gi) || []).length;
+  const actualTablesCount = Math.max(mdBlocks, htmlTables, fm.lot.length);
   const tableCheck = checkCaptionSequence(
     fm.lot.map((t) => t.label),
     "Tabel"
@@ -357,8 +366,8 @@ export function runPreExportAudit(input: {
       id: "captions-ok",
       category: "tabel_gambar",
       severity: "ok",
-      title: "Daftar Tabel & Gambar Sinkron",
-      detail: `Terdeteksi ${fm.lot.length} tabel dan ${fm.lof.length} gambar dengan penomoran berurutan.`,
+      title: "Daftar Tabel & Gambar Sinkron (Caption)",
+      detail: `Terdeteksi ${actualTablesCount} tabel nyata (${fm.lot.length} dengan caption bernomor) dan ${fm.lof.length} gambar dengan penomoran berurutan.`,
     });
   }
 
@@ -378,7 +387,7 @@ export function runPreExportAudit(input: {
       totalWords,
       filledChapters,
       totalChapters: chapters.length,
-      tablesCount: fm.lot.length,
+      tablesCount: actualTablesCount,
       figuresCount: fm.lof.length,
       referencesCount: references.length,
     },

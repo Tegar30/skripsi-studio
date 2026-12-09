@@ -130,7 +130,7 @@ function getPaperDimensions(paperSize?: string): {
 }
 
 const toolBtn =
-  "flex h-7 min-w-7 shrink-0 items-center justify-center rounded px-1.5 text-muted hover:bg-accent-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-40 sm:h-7 sm:min-w-7 touch:h-11 touch:min-w-11";
+  "flex h-11 min-w-11 shrink-0 items-center justify-center rounded px-1.5 text-muted hover:bg-accent-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-40 sm:h-7 sm:min-w-7";
 const toolBtnActive = "bg-accent-soft text-ink font-semibold";
 
 export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
@@ -161,6 +161,17 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
         if (recalcTimerRef.current) clearTimeout(recalcTimerRef.current);
       };
     }, []);
+    // ponytail: skala margin kertas ke lebar kanvas agar simetris di layar sempit; desktop tetap 1:1.
+    const [canvasW, setCanvasW] = useState(0);
+    useEffect(() => {
+      const el = scrollRef.current;
+      if (!el) return;
+      const ro = new ResizeObserver(([e]) => setCanvasW(e.contentRect.width));
+      ro.observe(el);
+      return () => ro.disconnect();
+    }, []);
+    const fitScale = canvasW > 0 ? Math.min(1, canvasW / paper.widthPx) : 1;
+    const pageHeightPx = paper.heightPx * fitScale;
     const [pageInfo, setPageInfo] = useState({
       current: 1,
       total: 1,
@@ -522,7 +533,7 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
     return (
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {/* Word-style Compact 2-Row Ribbon Toolbar */}
-        <div className="flex shrink-0 flex-wrap items-stretch gap-x-2.5 gap-y-1.5 border-b border-line bg-paper px-3 pt-1.5 pb-1 overflow-x-auto">
+        <div className="flex shrink-0 flex-nowrap items-stretch gap-x-2.5 gap-y-1.5 overflow-x-auto border-b border-line bg-paper px-3 pt-1.5 pb-1 sm:flex-wrap sm:overflow-x-visible">
           {/* Grup 1: Riwayat & Sisipkan - Priority buttons visible on mobile */}
           <div className="flex flex-col justify-between gap-1 border-r border-line pr-2.5">
             <div className="flex items-center gap-0.5">
@@ -651,8 +662,8 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
             </span>
           </div>
 
-          {/* Grup 2: Font (2 baris ala MS Word) - Hide on mobile */}
-          <div className="hidden md:flex flex-col justify-between gap-1 border-r border-line pr-2.5">
+          {/* Grup 2: Font (2 baris ala MS Word) */}
+          <div className="flex flex-col justify-between gap-1 border-r border-line pr-2.5">
             <div className="flex items-center gap-1">
               <select
                 aria-label="Jenis font"
@@ -664,7 +675,7 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
                     editor.chain().focus().setFontFamily(e.target.value).run();
                   else editor.chain().focus().unsetFontFamily().run();
                 }}
-                className="h-7 w-32 shrink-0 rounded border border-line bg-canvas px-1.5 text-xs text-ink focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20 disabled:opacity-40"
+                className="h-11 w-32 shrink-0 rounded border border-line bg-canvas px-1.5 text-xs text-ink focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20 disabled:opacity-40 sm:h-7"
               >
                 <option value="">Font bawaan</option>
                 {FONT_BODY_OPTIONS.map((f) => (
@@ -687,7 +698,7 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
                       .run();
                   else editor.chain().focus().unsetFontSize().run();
                 }}
-                className="h-7 w-16 shrink-0 rounded border border-line bg-canvas px-1.5 text-xs text-ink focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20 disabled:opacity-40"
+                className="h-11 w-16 shrink-0 rounded border border-line bg-canvas px-1.5 text-xs text-ink focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20 disabled:opacity-40 sm:h-7"
               >
                 <option value="">Pt</option>
                 {FONT_SIZE_OPTIONS.map((pt) => (
@@ -858,8 +869,8 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
             </span>
           </div>
 
-          {/* Grup 3: Paragraf (2 baris ala MS Word) - Hide on small screens */}
-          <div className="hidden lg:flex flex-col justify-between gap-1">
+          {/* Grup 3: Paragraf (2 baris ala MS Word) */}
+          <div className="flex flex-col justify-between gap-1">
             <div className="flex items-center gap-0.5">
               <div className="inline-flex shrink-0 items-center">
                 <button
@@ -1923,24 +1934,24 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
         >
           <div
             ref={sheetRef}
-            className="relative mx-auto my-6 bg-paper shadow-[0_0_0_1px_var(--line),0_8px_24px_-12px_rgb(32_58_50/0.25)]"
+            className="relative mx-auto my-6 w-full bg-paper shadow-[0_0_0_1px_var(--line),0_8px_24px_-12px_rgb(32_58_50/0.25)]"
             style={{
               maxWidth: `${paper.widthPx}px`,
-              minHeight: `${paper.heightPx}px`,
-              paddingTop: `${Math.round(margins.top * 37.8)}px`,
-              paddingRight: `${Math.round(margins.right * 37.8)}px`,
-              paddingBottom: `${Math.round(margins.bottom * 37.8)}px`,
-              paddingLeft: `${Math.round(margins.left * 37.8)}px`,
+              minHeight: `${Math.round(pageHeightPx)}px`,
+              paddingTop: `${Math.round(margins.top * 37.8 * fitScale)}px`,
+              paddingRight: `${Math.round(margins.right * 37.8 * fitScale)}px`,
+              paddingBottom: `${Math.round(margins.bottom * 37.8 * fitScale)}px`,
+              paddingLeft: `${Math.round(margins.left * 37.8 * fitScale)}px`,
               zoom: zoom !== 100 ? `${zoom}%` : undefined,
             }}
           >
             {/* Garis Batas Halaman & Nomor Halaman Visual */}
             {Array.from({ length: pageInfo.total }, (_, idx) => {
               const pageNum = idx + 1;
-              const boundaryTop = (idx + 1) * paper.heightPx;
+              const boundaryTop = (idx + 1) * pageHeightPx;
               const isTop = pageNumberPosition.startsWith("top");
               const numTopPx = isTop
-                ? idx * paper.heightPx + 14
+                ? idx * pageHeightPx + 14
                 : boundaryTop - 10;
               const alignCls = pageNumberPosition.endsWith("right")
                 ? "right-6 text-right"
@@ -2048,7 +2059,7 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
         </div>
 
         {/* Word-style Status Bar */}
-        <div className="flex h-7 shrink-0 items-center justify-between border-t border-line bg-paper px-4 text-[11px] text-muted">
+        <div className="flex min-h-11 shrink-0 items-center justify-between border-t border-line bg-paper px-4 py-1 text-[11px] text-muted sm:h-7 sm:min-h-7 sm:py-0">
           <div className="flex items-center gap-3">
             <span>
               Halaman {pageInfo.current} dari {pageInfo.total}
@@ -2057,13 +2068,15 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
             <span>{pageInfo.words} kata</span>
           </div>
           <div className="flex items-center gap-3">
-            <span>Kertas: {paper.label}</span>
-            <span aria-hidden="true">·</span>
+            <span className="hidden sm:inline">Kertas: {paper.label}</span>
+            <span className="hidden sm:inline" aria-hidden="true">
+              ·
+            </span>
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => setZoom((z) => Math.max(75, z - 10))}
-                className="rounded p-0.5 hover:bg-accent-soft hover:text-ink"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded hover:bg-accent-soft hover:text-ink sm:min-h-6 sm:min-w-6"
                 aria-label="Perkecil zoom"
                 title="Perkecil"
               >
@@ -2072,7 +2085,7 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
               <button
                 type="button"
                 onClick={() => setZoom(100)}
-                className="min-w-9 text-center font-medium tabular-nums text-ink hover:text-accent"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center text-center font-medium tabular-nums text-ink hover:text-accent sm:min-h-6 sm:min-w-9"
                 title="Reset zoom ke 100%"
               >
                 {zoom}%
@@ -2080,7 +2093,7 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
               <button
                 type="button"
                 onClick={() => setZoom((z) => Math.min(150, z + 10))}
-                className="rounded p-0.5 hover:bg-accent-soft hover:text-ink"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded hover:bg-accent-soft hover:text-ink sm:min-h-6 sm:min-w-6"
                 aria-label="Perbesar zoom"
                 title="Perbesar"
               >
