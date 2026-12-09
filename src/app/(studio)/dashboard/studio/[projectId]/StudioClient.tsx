@@ -1,24 +1,18 @@
 ﻿"use client";
 
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
-  ArrowLeft,
-  Download,
-  Save,
   Sparkles,
-  Menu,
   X,
   FileText,
   BookOpen,
   Loader2,
   Check,
-  Clock,
   Upload,
   Trash2,
   Undo2,
-  ClipboardCheck,
 } from "lucide-react";
 import {
   loadProject,
@@ -29,8 +23,6 @@ import {
   toRomanNumeral,
   mergeChapterContent,
   extractSubchapterContent,
-  renameChapterContentKeys,
-  sortSubchaptersHierarchically,
 } from "@/lib/project-store";
 import {
   useReferences,
@@ -40,9 +32,7 @@ import {
 } from "./hooks/useReferences";
 import { useBlueprintSync } from "./hooks/useBlueprintSync";
 import { useAiGeneration } from "./hooks/useAiGeneration";
-import { useEditorHistory } from "./hooks/useEditorHistory";
 import type { Project, Chapter } from "@/lib/types";
-import { ChapterTree } from "@/components/structure/ChapterTree";
 import {
   WordEditor,
   type WordEditorHandle,
@@ -59,27 +49,14 @@ import { FormatModal } from "@/components/studio/FormatModal";
 import PreExportAuditModal from "@/components/studio/PreExportAuditModal";
 import type { PreExportAuditReport } from "@/lib/pre-export-audit";
 import { runPreExportAudit } from "@/lib/pre-export-audit";
-import {
-  academicTextToHtml,
-  htmlToAcademicText,
-  LIST_MARKERS,
-} from "@/lib/rich-text";
+import { academicTextToHtml, htmlToAcademicText } from "@/lib/rich-text";
 import { parseCsvRows, rowsToTableHtml } from "@/lib/csv-table-parser";
 import {
-  FONT_BODY_OPTIONS,
-  FONT_SIZE_OPTIONS,
   parseLayoutPreferences,
   type LayoutPreferences,
 } from "@/lib/preferences";
-import Modal from "@/components/ui/Modal";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import Select from "@/components/ui/Select";
-import { TypographySection } from "@/components/settings/TypographySection";
-import { NumberingSection } from "@/components/settings/NumberingSection";
-import { PaperMarginSection } from "@/components/settings/PaperMarginSection";
-import { PageNumberSection } from "@/components/settings/PageNumberSection";
-import { SpacingSection } from "@/components/settings/SpacingSection";
-import { HierarchyCitationSection } from "@/components/settings/HierarchyCitationSection";
 
 const REF_ORIGINS = [
   "Campuran",
@@ -107,10 +84,8 @@ function EditorContent() {
   const params = useParams();
   const projectId = params.projectId as string;
 
-  const editorRef = useRef<HTMLDivElement>(null);
   const wordEditorRef = useRef<WordEditorHandle>(null);
   const loadedChapterRef = useRef<string | null>(null);
-  const rangeRef = useRef<Range | null>(null);
 
   const [project, setProject] = useState<Project | null>(null);
   const [chapters, setChapters] = useState<Chapter[]>(getDefaultChapters());
@@ -150,27 +125,13 @@ function EditorContent() {
     setFullDocSections((prev) => updateFullDocSectionPure(prev, subId, text));
   };
 
-  const [toolbarFont, setToolbarFont] = useState("Times New Roman");
-  const [toolbarSize, setToolbarSize] = useState("12");
   const [layoutDraft, setLayoutDraft] = useState<LayoutPreferences>(
     parseLayoutPreferences(null)
   );
 
-  const editorHistory = useEditorHistory({
-    getHtml: () => wordEditorRef.current?.getHtml() || "",
-    setHtml: (html: string) => {
-      if (wordEditorRef.current) wordEditorRef.current.setHtml(html);
-    },
-    onHistoryChange: () => {
-      markDirty();
-      editorRef.current?.focus();
-    },
-  });
-
   const setEditorContent = (text: string) => {
     const html = academicTextToHtml(text);
     wordEditorRef.current?.setHtml(html);
-    editorHistory.reset(html);
   };
 
   const readEditorText = (): string => {
@@ -254,37 +215,6 @@ function EditorContent() {
     Boolean(activeSubchapter?.locked) || Boolean(activeChapter?.is_locked);
 
   const markDirty = () => setSaved(false);
-
-  const exec = (command: string, value?: string) => {
-    editorHistory.pushSnapshot();
-    editorRef.current?.focus();
-    document.execCommand(command, false, value);
-    markDirty();
-  };
-
-  // execCommand fontSize hanya menerima 1–7; bungkus hasilnya lalu ganti ke pt sebenarnya.
-  const applyFontSize = (pt: number) => {
-    const el = editorRef.current;
-    if (!el) return;
-    editorHistory.pushSnapshot();
-    el.focus();
-    document.execCommand("fontSize", false, "7");
-    el.querySelectorAll('font[size="7"]').forEach((node) => {
-      const span = document.createElement("span");
-      span.style.fontSize = `${pt}pt`;
-      span.innerHTML = node.innerHTML;
-      node.replaceWith(span);
-    });
-    markDirty();
-  };
-
-  const insertMarker = (marker: string) => {
-    if (sectionLocked) return;
-    editorHistory.pushSnapshot();
-    editorRef.current?.focus();
-    document.execCommand("insertText", false, `${marker} `);
-    markDirty();
-  };
 
   const savingRef = useRef(false);
   const switchSeqRef = useRef(0);
@@ -375,7 +305,6 @@ function EditorContent() {
   const {
     references,
     referenceBusy,
-    referenceSearching,
     referenceError,
     referenceType,
     setReferenceType,
@@ -403,12 +332,10 @@ function EditorContent() {
     aiError,
     setAiError,
     aiNotice,
-    setAiNotice,
     batchProgress,
     selectedText,
     setSelectedText,
     aiSnapshot,
-    setAiSnapshot,
     handleAutoWrite,
     handleWriteChapter,
     handleRevise,
@@ -554,7 +481,7 @@ function EditorContent() {
     const seq = ++switchSeqRef.current;
     const prevId = activeChapterId;
     const prevText = readEditorText();
-    if (content || editorRef.current || wordEditorRef.current) {
+    if (content || wordEditorRef.current) {
       await saveChapterContent(projectId, prevId, prevText);
       setFullDocSections((prev) =>
         prev.map((sec) =>
@@ -686,7 +613,6 @@ function EditorContent() {
       <EditorHeader
         leftOpen={leftOpen}
         onToggleLeft={() => setLeftOpen(!leftOpen)}
-        projectId={projectId}
         project={project}
         activeChapter={activeChapter}
         activeSubchapter={activeSubchapter ?? null}
@@ -698,7 +624,6 @@ function EditorContent() {
         onOpenAudit={handleOpenAudit}
         onExport={handleExport}
         exporting={exporting}
-        rightOpen={rightOpen}
         onToggleRight={() => setRightOpen(!rightOpen)}
       />
 

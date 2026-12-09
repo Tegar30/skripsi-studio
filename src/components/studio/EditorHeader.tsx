@@ -20,7 +20,6 @@ import type { Project, Chapter } from "@/lib/types";
 interface EditorHeaderProps {
   leftOpen: boolean;
   onToggleLeft: () => void;
-  projectId: string;
   project: Project | null;
   activeChapter: Chapter | undefined;
   activeSubchapter: { title: string } | null;
@@ -32,14 +31,12 @@ interface EditorHeaderProps {
   onOpenAudit: () => void;
   onExport: () => void;
   exporting: boolean;
-  rightOpen: boolean;
   onToggleRight: () => void;
 }
 
 export function EditorHeader({
   leftOpen,
   onToggleLeft,
-  projectId,
   project,
   activeChapter,
   activeSubchapter,
@@ -51,7 +48,6 @@ export function EditorHeader({
   onOpenAudit,
   onExport,
   exporting,
-  rightOpen,
   onToggleRight,
 }: EditorHeaderProps) {
   return (

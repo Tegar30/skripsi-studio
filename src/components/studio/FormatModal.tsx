@@ -1,6 +1,5 @@
 "use client";
 
-import { Save } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import { TypographySection } from "@/components/settings/TypographySection";
 import { NumberingSection } from "@/components/settings/NumberingSection";
