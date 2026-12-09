@@ -76,6 +76,21 @@ export function useAiGeneration({
     activeSubchapterIdRef.current = activeSubchapter?.id;
   }, [activeSubchapter?.id]);
 
+  // Shared state for Phase 1 (generateSubtree) and Phase 2 materialization
+  // eslint-disable-next-line prefer-const
+  let generatedTexts: Record<string, string> = {};
+  // eslint-disable-next-line prefer-const
+  let spawnRecords: Array<{
+    parentId: string;
+    parentLevel: number;
+    subsections: Array<{ title: string; body: string; depth: number }>;
+    orderStart: number;
+  }> = [];
+
+  useEffect(() => {
+    activeSubchapterIdRef.current = activeSubchapter?.id;
+  }, [activeSubchapter?.id]);
+
   const handleCancelAi = () => {
     if (!aiAbortRef.current) return;
     abortReasonRef.current = "user";
@@ -145,6 +160,100 @@ export function useAiGeneration({
     if (wordEditorRef.current) setAiSnapshot(wordEditorRef.current.getHtml());
   };
 
+  const generateSubtree = async (
+    sub: SubChapter,
+    prevText: string
+  ): Promise<string> => {
+    let lastText = prevText;
+
+    if (isSubchapterLocked(sub)) {
+      // Locked: skip its own text write, recurse unlocked children
+      const children = directChildSubchapters(
+        activeChapter?.subchapters ?? [],
+        sub.id
+      );
+      for (const child of children) {
+        lastText = await generateSubtree(child, lastText);
+      }
+      return lastText;
+    }
+
+    // Unlocked node
+    const children = directChildSubchapters(
+      activeChapter?.subchapters ?? [],
+      sub.id
+    );
+
+    if (children.length > 0) {
+      // Unlocked node with children: write short intro (existing prompt)
+      const introText = await callAi({
+        ...baseAiPayload(),
+        subchapterTitle: sub.title,
+        subchapterId: sub.id,
+        previousSubchapterText: lastText,
+        action: "auto_write",
+        prompt: `Sub-bab ini memiliki anak sub-bab berikut: ${children
+          .map((d) => `${d.id} ${d.title}`)
+          .join(
+            ", "
+          )}. Tulis HANYA 1 paragraf pengantar singkat (2–4 kalimat) sebagai deskripsi pembuka sebelum masuk ke anak sub-bab tersebut. Jangan membahas detail isi anak sub-babnya.`,
+      });
+
+      if (introText) {
+        generatedTexts[sub.id] = introText;
+        lastText = introText;
+      }
+
+      // Recurse children
+      for (const child of children) {
+        lastText = await generateSubtree(child, lastText);
+      }
+    } else {
+      // Unlocked leaf: call AI
+      const childText = await callAi({
+        ...baseAiPayload(),
+        subchapterTitle: sub.title,
+        subchapterId: sub.id,
+        previousSubchapterText: lastText,
+        action: "auto_write",
+      });
+
+      if (!childText) {
+        return lastText;
+      }
+
+      const split = splitGeneratedSubsections(childText);
+
+      if (split && canSpawnChildren(sub)) {
+        // Record spawn for later materialization
+        const existingSiblings = activeChapter?.subchapters ?? [];
+        const orderStart = existingSiblings.filter(
+          (s) => s.parent_id === sub.id
+        ).length;
+        spawnRecords.push({
+          parentId: sub.id,
+          parentLevel: subchapterLevel(sub),
+          subsections: split.subsections.map((s) => ({
+            title: s.title,
+            body: s.body,
+            depth: s.depth,
+          })),
+          orderStart,
+        });
+        // Use split.intro as node text
+        if (split.intro) {
+          generatedTexts[sub.id] = split.intro;
+          lastText = split.intro;
+        }
+      } else {
+        generatedTexts[sub.id] = childText;
+        lastText = childText;
+      }
+    }
+
+    return lastText;
+  };
+
   const handleAutoWrite = async () => {
     // Chapter-level lock still aborts the whole flow
     if (activeChapter?.is_locked) return;
@@ -200,109 +309,6 @@ export function useAiGeneration({
 
     // Two-phase auto-write: Phase 1 collects AI writes + spawn records without mutating state,
     // Phase 2 materializes in one renumber pass.
-
-    // Module-level collectors for this invocation
-    const generatedTexts: Record<string, string> = {};
-    const spawnRecords: Array<{
-      parentId: string;
-      parentLevel: number;
-      subsections: Array<{ title: string; body: string; depth: number }>;
-      orderStart: number;
-    }> = [];
-
-    const generateSubtree = async (
-      sub: SubChapter,
-      prevText: string
-    ): Promise<string> => {
-      let lastText = prevText;
-
-      if (isSubchapterLocked(sub)) {
-        // Locked: skip its own text write, recurse unlocked children
-        const children = directChildSubchapters(
-          activeChapter?.subchapters ?? [],
-          sub.id
-        );
-        for (const child of children) {
-          lastText = await generateSubtree(child, lastText);
-        }
-        return lastText;
-      }
-
-      // Unlocked node
-      const children = directChildSubchapters(
-        activeChapter?.subchapters ?? [],
-        sub.id
-      );
-
-      if (children.length > 0) {
-        // Unlocked node with children: write short intro (existing prompt)
-        const introText = await callAi({
-          ...baseAiPayload(),
-          subchapterTitle: sub.title,
-          subchapterId: sub.id,
-          previousSubchapterText: lastText,
-          action: "auto_write",
-          prompt: `Sub-bab ini memiliki anak sub-bab berikut: ${children
-            .map((d) => `${d.id} ${d.title}`)
-            .join(
-              ", "
-            )}. Tulis HANYA 1 paragraf pengantar singkat (2–4 kalimat) sebagai deskripsi pembuka sebelum masuk ke anak sub-bab tersebut. Jangan membahas detail isi anak sub-babnya.`,
-        });
-
-        if (introText) {
-          generatedTexts[sub.id] = introText;
-          lastText = introText;
-        }
-
-        // Recurse children
-        for (const child of children) {
-          lastText = await generateSubtree(child, lastText);
-        }
-      } else {
-        // Unlocked leaf: call AI
-        const childText = await callAi({
-          ...baseAiPayload(),
-          subchapterTitle: sub.title,
-          subchapterId: sub.id,
-          previousSubchapterText: lastText,
-          action: "auto_write",
-        });
-
-        if (!childText) {
-          return lastText;
-        }
-
-        const split = splitGeneratedSubsections(childText);
-
-        if (split && canSpawnChildren(sub)) {
-          // Record spawn for later materialization
-          const existingSiblings = activeChapter?.subchapters ?? [];
-          const orderStart = existingSiblings.filter(
-            (s) => s.parent_id === sub.id
-          ).length;
-          spawnRecords.push({
-            parentId: sub.id,
-            parentLevel: subchapterLevel(sub),
-            subsections: split.subsections.map((s) => ({
-              title: s.title,
-              body: s.body,
-              depth: s.depth,
-            })),
-            orderStart,
-          });
-          // Use split.intro as node text
-          if (split.intro) {
-            generatedTexts[sub.id] = split.intro;
-            lastText = split.intro;
-          }
-        } else {
-          generatedTexts[sub.id] = childText;
-          lastText = childText;
-        }
-      }
-
-      return lastText;
-    };
 
     // Start Phase 1: walk the target subtree depth-first
     const targetSubIdRef = activeChapterId;
@@ -508,36 +514,116 @@ export function useAiGeneration({
         setBatchProgress(
           `Menulis ${sub.id} ${sub.title} (${writtenCount}/${totalWritable})…`
         );
-        const childSubs = collectDescendantSubchapters(
-          targetChapter.subchapters ?? [],
-          sub.id
-        );
-        const introPrompt =
-          childSubs.length > 0
-            ? `Sub-bab ini memiliki anak sub-bab berikut: ${childSubs.map((d) => `${d.id} ${d.title}`).join(", ")}. Tulis HANYA 1 paragraf pengantar singkat (2–4 kalimat) sebagai deskripsi pembuka sebelum masuk ke anak sub-bab tersebut. Jangan membahas detail isi anak sub-babnya.`
-            : undefined;
-        const generated = await callAi({
-          projectId,
-          chapterTitle: `BAB ${toRomanNumeral(targetChapter.chapter_number)}: ${normalizeChapterTitle(targetChapter.title)}`,
-          chapterNumber: targetChapter.chapter_number,
-          subchapterTitle: sub.title,
-          subchapterId: sub.id,
-          previousSubchapterText: prevText,
-          ...(introPrompt ? { prompt: introPrompt } : {}),
-          action: "auto_write",
-        });
-        if (generated) {
-          await saveChapterContent(projectId, sub.id, generated);
-          updateFullDocSection(sub.id, generated);
-          prevText = generated;
-          if (sub.id === activeSubchapterIdRef.current) {
-            setContent(generated);
-            wordEditorRef.current?.setHtml(academicTextToHtml(generated));
-          }
-        }
+        // Use shared generateSubtree for each writable level-2 sub-tree
+        prevText = await generateSubtree(sub, prevText);
+        // After generateSubtree, prevText holds the last written text;
+        // the active subchapter content update is handled by the shared Phase 2.
       }
 
-      await refreshReferences();
+      // Phase 2: shared materialization (same logic as handleAutoWrite)
+      if (spawnRecords.length > 0) {
+        const allTempChildren: SubChapter[] = [];
+
+        for (const record of spawnRecords) {
+          const { subchapters: tempChildren } = buildGeneratedSubchapters({
+            parentId: record.parentId,
+            parentLevel: record.parentLevel,
+            subsections: record.subsections,
+            orderStart: record.orderStart,
+            seed: crypto.randomUUID().slice(0, 8),
+          });
+
+          allTempChildren.push(...tempChildren);
+        }
+
+        // Append temp children to active chapter subchapters
+        const updatedSubchapters = [
+          ...(targetChapter.subchapters ?? []),
+          ...allTempChildren,
+        ];
+
+        // Renumber ONCE
+        const chapterForRenumber: Chapter = {
+          ...targetChapter,
+          subchapters: updatedSubchapters,
+        };
+        const { chapter: renumberedChapter, idMap } =
+          renumberChapterSubchapters({
+            ...chapterForRenumber,
+            subchapters: updatedSubchapters,
+          });
+
+        // Remap collected text keys through idMap
+        const remappedTexts: Record<string, string> = {};
+        for (const [id, text] of Object.entries(generatedTexts)) {
+          const newId = idMap[id] ?? id;
+          remappedTexts[newId] = text;
+        }
+
+        // Save each text
+        await Promise.all(
+          Object.entries(remappedTexts).map(async ([id, text]) =>
+            saveChapterContent(projectId, id, text)
+          )
+        );
+
+        // Set chapters + save project
+        const chapterToSave = {
+          ...targetChapter,
+          id: targetChapter.id,
+          chapter_number: targetChapter.chapter_number,
+          title: targetChapter.title,
+          subchapters: updatedSubchapters,
+          content: "",
+          is_locked: targetChapter.is_locked,
+          guidelineNote: targetChapter.guidelineNote,
+        };
+        const updatedChapters = chapters.map((ch) =>
+          ch.id === chapterToSave.id ? renumberedChapter : ch
+        );
+        setChapters(updatedChapters);
+        await saveProject({
+          ...project,
+          chapters: updatedChapters,
+        } as unknown as Project);
+
+        // Merge chapter content
+        const finalTargetId = idMap[targetChapter.id] ?? targetChapter.id;
+        const mergedContent = mergeChapterContent(
+          renumberedChapter,
+          finalTargetId,
+          "",
+          remappedTexts
+        );
+
+        // Update the active chapter
+        const finalChapter: Chapter = {
+          ...renumberedChapter,
+          content: mergedContent,
+        };
+        const finalChapters = chapters.map((ch) =>
+          ch.id === chapterToSave.id ? finalChapter : ch
+        );
+        setChapters(finalChapters);
+        await saveProject({
+          ...project,
+          chapters: finalChapters,
+        } as unknown as Project);
+
+        setAiNotice(
+          `Dibuat ${allTempChildren.length} anak sub-bab otomatis di bawah ${targetChapter.id}.`
+        );
+        await refreshReferences();
+      } else {
+        // Backward compatible: unlocked targets with no H3/H4 in AI output
+        // behave as before — apply generated texts inline
+        for (const [id, text] of Object.entries(generatedTexts)) {
+          await applyGeneratedSection(id, text);
+        }
+        await onSaveNow?.();
+        await refreshReferences();
+      }
+
       setAiNotice(
         `Bab ${toRomanNumeral(targetChapter.chapter_number)} selesai ditulis (${totalWritable} sub-bab).`
       );
