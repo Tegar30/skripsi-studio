@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { withAuth } from "@/lib/route-auth";
-import { extractPreviousChapterContext } from "@/lib/project-store";
+import { extractPreviousChapterContext } from "@/lib/chapter-tree";
 import { createSupabaseProjectRepository } from "@/lib/project-repository";
 import {
   clampInt,

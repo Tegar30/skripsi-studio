@@ -17,5 +17,17 @@ Proses mengekstrak usulan pembaruan **Research Blueprint** dari teks bab yang te
 _Avoid_: Auto-update, overwrite otomatis
 
 **Mesin Penulisan Naskah**:
-Module koordinator tunggal yang menyatukan resolusi aturan akademik, **Research Blueprint** (_read-only_), resep bagian, eksekusi AI melalui seam runner, dan validasi output untuk penulisan maupun revisi naskah.
+Module koordinator tunggal yang menyatukan resolusi aturan akademik, **Research Blueprint** (_read-only_), **blok konteks AI** (blueprintBlock, methodLabel, preferenceBlock, rulesBlock, contextBlock, refBlock), resep bagian, eksekusi AI melalui seam runner, dan validasi output untuk penulisan maupun revisi naskah.
 _Avoid_: AI service, prompt helper, generate handler
+
+**Blok Konteks AI**:
+Hasil perakitan `buildAiContext()` — enam blok teks mandiri (kontrak blueprint, label metode, preferensi tata letak/gaya, aturan aktif, konteks bab sebelumnya, referensi terverifikasi) yang disusun tanpa I/O. Tiap fitur AI mengambil blok yang dibutuhkannya.
+_Avoid_: Rak bekal, context pack, AI context assembly
+
+**Chapter Structure Module**:
+Modul zero-I/O untuk tree renumbering, merging, context extraction, dan parsing markdown chapter sections. Pure functions testable tanpa DOM/localStorage mocks.
+_Avoid_: Chapter utils, tree helper
+
+**Project Store**:
+Client persistence adapter untuk localStorage + Supabase sync. Wraps browser storage APIs, re-exports pure **Chapter Structure Module** functions untuk backward compatibility.
+_Avoid_: Storage service, project manager

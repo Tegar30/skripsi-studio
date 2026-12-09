@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Architecture review for web-skripsi</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="module">
+      import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+      mermaid.initialize({
+        startOnLoad: true,
+        theme: "neutral",
+        securityLevel: "loose",
+      });
+    </script>
+    <style>
+      .seam {
+        border-style: dashed;
+      }
+      .deep {
+        background: linear-gradient(135deg, #0f172a, #1e293b);
+      }
+    </style>
+  </head>
+  <body class="bg-stone-50 text-slate-900 font-sans antialiased">
+    <main class="max-w-5xl mx-auto px-6 py-12 space-y-12">
+      <header
+        class="border-b border-stone-200 pb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
+      >
+        <div>
+          <p class="text-xs uppercase tracking-widest text-slate-500">
+            Architecture Review
+          </p>
+          <h1 class="text-3xl font-serif font-semibold text-slate-900 mt-1">
+            web-skripsi
+          </h1>
+          <p class="text-sm text-slate-500 mt-1">
+            2026-12-09 · Based on recent hot spots, GLOSSARY.md, and ADR 0001
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-3 text-xs text-slate-600">
+          <span class="inline-flex items-center gap-1.5"
+            ><span
+              class="w-3 h-3 rounded-sm border border-slate-400 bg-white inline-block"
+            ></span
+            >Module</span
+          >
+          <span class="inline-flex items-center gap-1.5"
+            ><span
+              class="w-4 border-t-2 border-dashed border-slate-500 inline-block"
+            ></span
+            >Seam</span
+          >
+          <span class="inline-flex items-center gap-1.5"
+            ><span class="w-4 border-t-2 border-red-600 inline-block"></span
+            >Leakage</span
+          >
+          <span class="inline-flex items-center gap-1.5"
+            ><span class="w-3 h-3 rounded-sm bg-slate-900 inline-block"></span
+            >Deep module</span
+          >
+        </div>
+      </header>
+
+      <section id="candidates" class="space-y-10">
+        <!-- Candidate 1 -->
+        <article
+          id="candidate-1"
+          class="rounded-xl border border-stone-200 bg-white p-6 shadow-sm space-y-5"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <h2 class="text-xl font-serif font-semibold text-slate-900">
+              1. Deepen Mesin Penulisan Naskah &amp; Unify Rak Konteks AI
+            </h2>
+            <div class="flex gap-2 text-xs font-medium">
+              <span
+                class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200"
+                >Strong</span
+              >
+              <span
+                class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200"
+                >ports &amp; adapters</span
+              >
+            </div>
+          </div>
+
+          <p
+            class="font-mono text-xs text-slate-600 bg-stone-50 rounded-md px-3 py-2 border border-stone-200"
+          >
+            src/app/api/ai/generate/route.ts ·
+            src/lib/academic/manuscript-engine.ts · src/lib/ai-context.ts
+          </p>
+
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-2">
+                Before · Duplicate Rak Konteks AI &amp; Leaked Seam
+              </p>
+              <pre class="mermaid">
+flowchart TD
+  R["generate/route.ts (702L)"] -->|resolveRules + Rak Konteks AI| R
+  R -.->|drops rules, passes prefs only| M["Mesin Penulisan Naskah"]
+  M -->|calls Rak Konteks AI again| K["ai-context.ts"]
+  R -.->|legacy mode bypasses| M
+  classDef leak stroke:#dc2626,stroke-width:2px;
+  class R,M leak
+              </pre>
+            </div>
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 flex flex-col justify-between"
+            >
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-2">
+                After · Deep Mesin Penulisan Naskah
+              </p>
+              <div class="space-y-3 my-auto">
+                <div
+                  class="rounded border border-slate-300 bg-white px-3 py-2 text-center"
+                >
+                  <span
+                    class="text-xs uppercase tracking-wider text-slate-700 font-medium"
+                    >HTTP Adapter (generate/route.ts)</span
+                  >
+                </div>
+                <div
+                  class="border-t-2 seam border-slate-400 text-center text-[11px] text-slate-500 pt-1"
+                >
+                  runParagraphAi seam
+                </div>
+                <div class="deep rounded-lg p-4 text-white space-y-2">
+                  <div
+                    class="text-xs uppercase tracking-wider font-semibold text-emerald-300"
+                  >
+                    Mesin Penulisan Naskah
+                  </div>
+                  <div
+                    class="grid grid-cols-2 gap-2 text-[11px] text-slate-300"
+                  >
+                    <div
+                      class="rounded bg-slate-800/80 px-2 py-1 border border-slate-700"
+                    >
+                      1x Rak Konteks AI
+                    </div>
+                    <div
+                      class="rounded bg-slate-800/80 px-2 py-1 border border-slate-700"
+                    >
+                      Unified resolveRules
+                    </div>
+                    <div
+                      class="rounded bg-slate-800/80 px-2 py-1 border border-slate-700"
+                    >
+                      All 4 modes + legacy
+                    </div>
+                    <div
+                      class="rounded bg-slate-800/80 px-2 py-1 border border-slate-700"
+                    >
+                      Pre/Post-processing
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid sm:grid-cols-2 gap-4 text-sm">
+            <div>
+              <p class="font-medium text-slate-800">Problem</p>
+              <p class="text-slate-600 mt-0.5">
+                Both <code class="font-mono text-xs">route.ts</code> and
+                <code class="font-mono text-xs">manuscript-engine.ts</code>
+                build <strong>Rak Konteks AI</strong>, silently dropping
+                <code class="font-mono text-xs">resolveRules</code> and
+                <code class="font-mono text-xs">blueprintAction</code> while
+                <code class="font-mono text-xs">legacy</code> mode bypasses the
+                engine.
+              </p>
+            </div>
+            <div>
+              <p class="font-medium text-slate-800">Solution</p>
+              <p class="text-slate-600 mt-0.5">
+                Consolidate rule resolution, single
+                <strong>Rak Konteks AI</strong> assembly, all 4 modes, and
+                output transforms inside
+                <strong>Mesin Penulisan Naskah</strong>, leaving
+                <code class="font-mono text-xs">route.ts</code> as a thin HTTP
+                adapter.
+              </p>
+            </div>
+          </div>
+
+          <ul class="flex flex-wrap gap-2 text-xs text-slate-700">
+            <li
+              class="px-2.5 py-1 rounded bg-stone-100 border border-stone-200"
+            >
+              Single Rak Konteks AI assembly
+            </li>
+            <li
+              class="px-2.5 py-1 rounded bg-stone-100 border border-stone-200"
+            >
+              All 4 modes testable via seam
+            </li>
+            <li
+              class="px-2.5 py-1 rounded bg-stone-100 border border-stone-200"
+            >
+              Reinforces ADR 0001 read-only contract
+            </li>
+          </ul>
+        </article>
+
+        <!-- Candidate 2 -->
+        <article
+          id="candidate-2"
+          class="rounded-xl border border-stone-200 bg-white p-6 shadow-sm space-y-5"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <h2 class="text-xl font-serif font-semibold text-slate-900">
+              2. Split project-store.ts into Pure Chapter-Tree Module vs.
+              Persistence Adapter
+            </h2>
+            <div class="flex gap-2 text-xs font-medium">
+              <span
+                class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200"
+                >Strong</span
+              >
+              <span
+                class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200"
+                >local-substitutable</span
+              >
+            </div>
+          </div>
+
+          <p
+            class="font-mono text-xs text-slate-600 bg-stone-50 rounded-md px-3 py-2 border border-stone-200"
+          >
+            src/lib/project-store.ts (659L) · src/app/api/ai/generate/route.ts ·
+            StudioClient.tsx · ProyekBaruClient.tsx
+          </p>
+
+          <div class="grid md:grid-cols-2 gap-4">
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 flex flex-col justify-center space-y-2"
+            >
+              <p class="text-xs uppercase tracking-wider text-slate-500">
+                Before · Mixed Concerns
+              </p>
+              <div
+                class="rounded border-2 border-red-300 bg-white p-3 space-y-2"
+              >
+                <div
+                  class="text-xs font-semibold uppercase tracking-wider text-slate-700"
+                >
+                  project-store.ts
+                </div>
+                <div
+                  class="h-10 border-l-4 border-red-500 bg-red-50 px-3 flex items-center text-xs text-slate-700"
+                >
+                  localStorage + Supabase persistence
+                </div>
+                <div
+                  class="h-10 border-l-4 border-slate-500 bg-slate-100 px-3 flex items-center text-xs text-slate-700"
+                >
+                  Pure chapter-tree &amp; markdown logic
+                </div>
+              </div>
+              <p class="text-[11px] text-red-600">
+                Server route.ts imports from a client-storage module.
+              </p>
+            </div>
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 flex flex-col justify-center space-y-2"
+            >
+              <p class="text-xs uppercase tracking-wider text-slate-500">
+                After · Clean Seam
+              </p>
+              <div class="grid grid-cols-2 gap-3">
+                <div class="deep rounded-lg p-3 text-white space-y-1">
+                  <div
+                    class="text-xs uppercase tracking-wider font-semibold text-emerald-300"
+                  >
+                    chapter-structure.ts
+                  </div>
+                  <p class="text-[11px] text-slate-300">
+                    Zero-I/O tree renumbering, merging, context extraction
+                  </p>
+                </div>
+                <div
+                  class="rounded-lg border border-slate-300 bg-white p-3 space-y-1"
+                >
+                  <div
+                    class="text-xs uppercase tracking-wider font-semibold text-slate-700"
+                  >
+                    project-store.ts
+                  </div>
+                  <p class="text-[11px] text-slate-600">
+                    Focused client persistence adapter
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid sm:grid-cols-2 gap-4 text-sm">
+            <div>
+              <p class="font-medium text-slate-800">Problem</p>
+              <p class="text-slate-600 mt-0.5">
+                <code class="font-mono text-xs">project-store.ts</code> bundles
+                browser
+                <code class="font-mono text-xs">localStorage</code>/Supabase
+                persistence with pure chapter-tree/markdown logic, coupling
+                server modules to client storage.
+              </p>
+            </div>
+            <div>
+              <p class="font-medium text-slate-800">Solution</p>
+              <p class="text-slate-600 mt-0.5">
+                Extract pure chapter-tree and markdown functions into a zero-I/O
+                module and keep
+                <code class="font-mono text-xs">project-store.ts</code> as a
+                client persistence adapter.
+              </p>
+            </div>
+          </div>
+
+          <ul class="flex flex-wrap gap-2 text-xs text-slate-700">
+            <li
+              class="px-2.5 py-1 rounded bg-stone-100 border border-stone-200"
+            >
+              Zero DOM/storage mocks in tests
+            </li>
+            <li
+              class="px-2.5 py-1 rounded bg-stone-100 border border-stone-200"
+            >
+              Server decouples from client storage
+            </li>
+            <li
+              class="px-2.5 py-1 rounded bg-stone-100 border border-stone-200"
+            >
+              Passes deletion test cleanly
+            </li>
+          </ul>
+        </article>
+
+        <!-- Candidate 3 -->
+        <article
+          id="candidate-3"
+          class="rounded-xl border border-stone-200 bg-white p-6 shadow-sm space-y-5"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <h2 class="text-xl font-serif font-semibold text-slate-900">
+              3. Unify Abortable Request &amp; Section-Write Seam in
+              useAiGeneration.ts
+            </h2>
+            <div class="flex gap-2 text-xs font-medium">
+              <span
+                class="px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200"
+                >Worth exploring</span
+              >
+              <span
+                class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200"
+                >in-process</span
+              >
+            </div>
+          </div>
+
+          <p
+            class="font-mono text-xs text-slate-600 bg-stone-50 rounded-md px-3 py-2 border border-stone-200"
+          >
+            src/app/(studio)/dashboard/studio/[projectId]/hooks/useAiGeneration.ts
+            (524L) · StudioClient.tsx
+          </p>
+
+          <div class="grid md:grid-cols-2 gap-4">
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 flex flex-col justify-center"
+            >
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-2">
+                Before · Wide 15-Param Interface
+              </p>
+              <div class="space-y-2">
+                <div
+                  class="h-14 rounded border border-red-300 bg-red-50 px-3 flex items-center justify-between text-xs"
+                >
+                  <span class="font-medium text-red-800"
+                    >15-param interface</span
+                  >
+                  <span class="text-red-600"
+                    >2x AbortController + 4x editor/storage branch</span
+                  >
+                </div>
+                <div
+                  class="h-14 rounded border border-slate-300 bg-white px-3 flex items-center text-xs text-slate-600"
+                >
+                  Thin React state coordination
+                </div>
+              </div>
+            </div>
+            <div
+              class="rounded-lg border border-slate-200 bg-stone-50 p-4 flex flex-col justify-center"
+            >
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-2">
+                After · Narrow Write Seam
+              </p>
+              <div class="space-y-2">
+                <div
+                  class="h-8 rounded border border-slate-300 bg-white px-3 flex items-center text-xs font-medium text-slate-700"
+                >
+                  Narrow interface (callAi + applyGeneratedSection)
+                </div>
+                <div class="deep rounded-lg p-3 text-white text-xs space-y-1">
+                  <div
+                    class="font-semibold text-emerald-300 uppercase tracking-wider"
+                  >
+                    Deep Request &amp; Batch Planner
+                  </div>
+                  <p class="text-slate-300 text-[11px]">
+                    Single timeout/abort path + pure batch-step planner
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid sm:grid-cols-2 gap-4 text-sm">
+            <div>
+              <p class="font-medium text-slate-800">Problem</p>
+              <p class="text-slate-600 mt-0.5">
+                <code class="font-mono text-xs">useAiGeneration.ts</code> has a
+                wide 15-parameter interface and duplicates
+                <code class="font-mono text-xs">AbortController</code>/120s
+                timeout logic and editor-vs-storage write branching.
+              </p>
+            </div>
+            <div>
+              <p class="font-medium text-slate-800">Solution</p>
+              <p class="text-slate-600 mt-0.5">
+                Reuse <code class="font-mono text-xs">callAi</code> in
+                <code class="font-mono text-xs">handleWriteChapter</code>,
+                extract one
+                <code class="font-mono text-xs">applyGeneratedSection</code>
+                helper, and move batch-step planning into a pure module.
+              </p>
+            </div>
+          </div>
+
+          <ul class="flex flex-wrap gap-2 text-xs text-slate-700">
+            <li
+              class="px-2.5 py-1 rounded bg-stone-100 border border-stone-200"
+            >
+              Single timeout/abort implementation
+            </li>
+            <li
+              class="px-2.5 py-1 rounded bg-stone-100 border border-stone-200"
+            >
+              Batch planner testable without React
+            </li>
+            <li
+              class="px-2.5 py-1 rounded bg-stone-100 border border-stone-200"
+            >
+              Eliminates 4x write branching
+            </li>
+          </ul>
+        </article>
+
+        <!-- Candidate 4 -->
+        <article
+          id="candidate-4"
+          class="rounded-xl border border-stone-200 bg-white p-6 shadow-sm space-y-5"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <h2 class="text-xl font-serif font-semibold text-slate-900">
+              4. Separate Provider Candidate Planning from Transport Adapters in
+              ai-client.ts
+            </h2>
+            <div class="flex gap-2 text-xs font-medium">
+              <span
+                class="px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200"
+                >Worth exploring</span
+              >
+              <span
+                class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200"
+                >ports &amp; adapters</span
+              >
+            </div>
+          </div>
+
+          <p
+            class="font-mono text-xs text-slate-600 bg-stone-50 rounded-md px-3 py-2 border border-stone-200"
+          >
+            src/lib/ai-client.ts (400L) ·
+            src/app/dashboard/pengaturan/PengaturanClient.tsx
+          </p>
+
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-2">
+                Before · Interleaved I/O &amp; Routing
+              </p>
+              <pre class="mermaid">
+flowchart LR
+  G["runAiGeneration"] --> DB["Supabase + Decrypt"]
+  DB --> P["Priority &amp; Browsing Rules"]
+  P --> NET["Gemini / OpenAI HTTP"]
+  classDef leak stroke:#dc2626,stroke-width:2px;
+  class P leak
+              </pre>
+            </div>
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-2">
+                After · Pure Planner + Thin Runner
+              </p>
+              <pre class="mermaid">
+flowchart LR
+  P["planProviderCandidates (pure)"] --> R["runAiGeneration (runner)"]
+  R --> A1["Gemini Adapter"]
+  R --> A2["OpenAI Adapter"]
+              </pre>
+            </div>
+          </div>
+
+          <div class="grid sm:grid-cols-2 gap-4 text-sm">
+            <div>
+              <p class="font-medium text-slate-800">Problem</p>
+              <p class="text-slate-600 mt-0.5">
+                <code class="font-mono text-xs">runAiGeneration</code>
+                interleaves Supabase reads, key decryption, routing/dedup rules,
+                and live HTTP calls, making routing hard to test.
+              </p>
+            </div>
+            <div>
+              <p class="font-medium text-slate-800">Solution</p>
+              <p class="text-slate-600 mt-0.5">
+                Extract a pure
+                <code class="font-mono text-xs">planProviderCandidates</code>
+                module and keep
+                <code class="font-mono text-xs">runAiGeneration</code> as a thin
+                runner over the transport adapters.
+              </p>
+            </div>
+          </div>
+
+          <ul class="flex flex-wrap gap-2 text-xs text-slate-700">
+            <li
+              class="px-2.5 py-1 rounded bg-stone-100 border border-stone-200"
+            >
+              Routing rules in one pure module
+            </li>
+            <li
+              class="px-2.5 py-1 rounded bg-stone-100 border border-stone-200"
+            >
+              Fast deterministic unit tests
+            </li>
+            <li
+              class="px-2.5 py-1 rounded bg-stone-100 border border-stone-200"
+            >
+              Covers 5-commit hot spot
+            </li>
+          </ul>
+        </article>
+      </section>
+
+      <section
+        id="top-recommendation"
+        class="rounded-xl border-2 border-emerald-600 bg-emerald-50/50 p-6 space-y-2"
+      >
+        <p
+          class="text-xs uppercase tracking-widest text-emerald-700 font-semibold"
+        >
+          Top Recommendation
+        </p>
+        <h2 class="text-xl font-serif font-semibold text-slate-900">
+          Candidate 1: Deepen Mesin Penulisan Naskah &amp; Unify Rak Konteks AI
+        </h2>
+        <p class="text-sm text-slate-700">
+          <code class="font-mono text-xs">generate/route.ts</code> is the
+          highest-churn file in the repo (10 commits) and actively leaks the
+          seam by computing <strong>Rak Konteks AI</strong> twice while silently
+          dropping <code class="font-mono text-xs">resolveRules</code> and
+          <code class="font-mono text-xs">blueprintAction</code>.
+          <a
+            href="#candidate-1"
+            class="text-emerald-700 font-medium underline ml-1"
+            >Jump to Candidate 1 ↑</a
+          >
+        </p>
+      </section>
+    </main>
+  </body>
+</html>

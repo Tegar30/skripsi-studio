@@ -27,10 +27,8 @@ test("runManuscriptGeneration auto_write injects Research Blueprint at most once
       chapterNumber: 1,
       subchapterTitle: "Latar Belakang",
       subchapterId: "1.1",
-      hasData: false,
-      selectedRefs: [],
+      dbRefs: [],
       minYear: 2015,
-      prefsInstruction: "Gunakan bahasa Indonesia akademik.",
     },
     {
       runParagraphAi: async ({ systemInstruction, prompt }) => {
@@ -69,10 +67,8 @@ test("runManuscriptGeneration revise_selection passes selectedText and returns s
       selectedText: "Teks lama.",
       surroundingText: "Paragraf sekitar.",
       instruction: "Perjelas kalimatnya.",
-      hasData: false,
-      selectedRefs: [],
+      dbRefs: [],
       minYear: 2015,
-      prefsInstruction: "",
     },
     {
       runParagraphAi: async ({ prompt }) => {
@@ -85,4 +81,55 @@ test("runManuscriptGeneration revise_selection passes selectedText and returns s
   assert.match(capturedPrompt, /Teks lama\./);
   assert.match(capturedPrompt, /Paragraf sekitar\./);
   assert.equal(output.text, "Teks baru yang lebih jelas.");
+});
+
+test("runManuscriptGeneration revise_instruction numbers paragraphs and warns on count change", async () => {
+  const output = await runManuscriptGeneration(
+    {
+      action: "revise_instruction",
+      project: {
+        id: "proj-2",
+        title: "Test",
+        method: "Kualitatif",
+      } as unknown as Project,
+      chapterTitle: "BAB III",
+      chapterNumber: 3,
+      subchapterTitle: "Metode",
+      currentContent: "Para 1.\n\nPara 2.",
+      instruction: "Gabungkan jadi satu paragraf.",
+      dbRefs: [],
+      minYear: 2015,
+    },
+    {
+      runParagraphAi: async () => ({
+        text: "[P1] Para 1 dan 2 digabung.",
+      }),
+    }
+  );
+
+  assert.equal(output.text, "Para 1 dan 2 digabung.");
+  assert.ok(output.warnings.some((w) => /berubah dari 2 menjadi 1/i.test(w)));
+});
+
+test("runManuscriptGeneration legacy mode uses buildPrompt and sanitizes", async () => {
+  const output = await runManuscriptGeneration(
+    {
+      action: "legacy",
+      project: null,
+      chapterTitle: "BAB IV",
+      chapterNumber: 4,
+      subchapterTitle: "Hasil",
+      legacyPrompt: "Tulis hasil penelitian",
+      dbRefs: [],
+      minYear: 2010,
+    },
+    {
+      runParagraphAi: async () => ({
+        text: "Hasil — menunjukkan pola.",
+      }),
+    }
+  );
+
+  assert.equal(output.text.includes("—"), false);
+  assert.ok(output.text.includes("Hasil"));
 });

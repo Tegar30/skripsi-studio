@@ -1,4 +1,10 @@
-import { useRef, useState, type MutableRefObject, type RefObject } from "react";
+import {
+  useRef,
+  useState,
+  useEffect,
+  type MutableRefObject,
+  type RefObject,
+} from "react";
 import { authFetch } from "@/lib/supabase";
 import {
   collectDescendantSubchapters,
@@ -59,7 +65,10 @@ export function useAiGeneration({
   const aiAbortRef = useRef<AbortController | null>(null);
   const abortReasonRef = useRef<"timeout" | "user" | null>(null);
   const activeSubchapterIdRef = useRef(activeSubchapter?.id);
-  activeSubchapterIdRef.current = activeSubchapter?.id;
+
+  useEffect(() => {
+    activeSubchapterIdRef.current = activeSubchapter?.id;
+  }, [activeSubchapter?.id]);
 
   const handleCancelAi = () => {
     if (!aiAbortRef.current) return;
@@ -187,16 +196,7 @@ export function useAiGeneration({
 
         const introText = split.intro;
         if (introText) {
-          if (
-            loadedChapterRef.current === targetSubId &&
-            wordEditorRef.current
-          ) {
-            captureSnapshot();
-            wordEditorRef.current.appendHtml(academicTextToHtml(introText));
-            markDirty();
-          } else {
-            await saveChapterContent(projectId, finalTargetId, introText);
-          }
+          await applyGeneratedSection(finalTargetId, introText);
           localContents[finalTargetId] = introText;
         }
 
@@ -222,10 +222,7 @@ export function useAiGeneration({
         return;
       }
       if (loadedChapterRef.current !== targetSubId) {
-        const prev = await loadChapterContent(projectId, targetSubId);
-        const nextText = prev ? `${prev}\n\n${text}` : text;
-        await saveChapterContent(projectId, targetSubId, nextText);
-        updateFullDocSection(targetSubId, nextText);
+        await applyGeneratedSection(targetSubId, text);
         await refreshReferences();
         return;
       }
@@ -250,16 +247,7 @@ export function useAiGeneration({
         prompt: `Sub-bab ini memiliki anak sub-bab berikut: ${childSummary}. Tulis HANYA 1 paragraf pengantar singkat (2–4 kalimat) sebagai deskripsi pembuka sebelum masuk ke anak sub-bab tersebut. Jangan membahas detail isi anak sub-babnya.`,
       });
       if (introText) {
-        if (loadedChapterRef.current === targetSubId && wordEditorRef.current) {
-          captureSnapshot();
-          wordEditorRef.current.appendHtml(academicTextToHtml(introText));
-          markDirty();
-        } else {
-          const prev = await loadChapterContent(projectId, targetSubId);
-          const nextText = prev ? `${prev}\n\n${introText}` : introText;
-          await saveChapterContent(projectId, targetSubId, nextText);
-          updateFullDocSection(targetSubId, nextText);
-        }
+        await applyGeneratedSection(targetSubId, introText);
       }
 
       let prevText = introText || "";
@@ -282,18 +270,7 @@ export function useAiGeneration({
         });
         if (!childText) continue;
         prevText = childText;
-        if (loadedChapterRef.current === child.id && wordEditorRef.current) {
-          captureSnapshot();
-          wordEditorRef.current.appendHtml(academicTextToHtml(childText));
-          markDirty();
-        } else {
-          const prevChild = await loadChapterContent(projectId, child.id);
-          const nextChild = prevChild
-            ? `${prevChild}\n\n${childText}`
-            : childText;
-          await saveChapterContent(projectId, child.id, nextChild);
-          updateFullDocSection(child.id, nextChild);
-        }
+        await applyGeneratedSection(child.id, childText);
       }
 
       await refreshReferences();
@@ -392,38 +369,16 @@ export function useAiGeneration({
           childSubs.length > 0
             ? `Sub-bab ini memiliki anak sub-bab berikut: ${childSubs.map((d) => `${d.id} ${d.title}`).join(", ")}. Tulis HANYA 1 paragraf pengantar singkat (2–4 kalimat) sebagai deskripsi pembuka sebelum masuk ke anak sub-bab tersebut. Jangan membahas detail isi anak sub-babnya.`
             : undefined;
-        aiAbortRef.current?.abort();
-        const controller = new AbortController();
-        aiAbortRef.current = controller;
-        abortReasonRef.current = null;
-        const timeoutId = window.setTimeout(() => {
-          abortReasonRef.current = "timeout";
-          controller.abort();
-        }, 120_000);
-        let res: Response;
-        try {
-          res = await authFetch("/api/ai/generate", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: controller.signal,
-            body: JSON.stringify({
-              projectId,
-              chapterTitle: `BAB ${toRomanNumeral(targetChapter.chapter_number)}: ${normalizeChapterTitle(targetChapter.title)}`,
-              chapterNumber: targetChapter.chapter_number,
-              subchapterTitle: sub.title,
-              subchapterId: sub.id,
-              previousSubchapterText: prevText,
-              ...(introPrompt ? { prompt: introPrompt } : {}),
-              action: "auto_write",
-            }),
-          });
-        } finally {
-          window.clearTimeout(timeoutId);
-          if (aiAbortRef.current === controller) aiAbortRef.current = null;
-        }
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || `Gagal menulis ${sub.id}`);
-        const generated = String(data.text || "");
+        const generated = await callAi({
+          projectId,
+          chapterTitle: `BAB ${toRomanNumeral(targetChapter.chapter_number)}: ${normalizeChapterTitle(targetChapter.title)}`,
+          chapterNumber: targetChapter.chapter_number,
+          subchapterTitle: sub.title,
+          subchapterId: sub.id,
+          previousSubchapterText: prevText,
+          ...(introPrompt ? { prompt: introPrompt } : {}),
+          action: "auto_write",
+        });
         if (generated) {
           await saveChapterContent(projectId, sub.id, generated);
           updateFullDocSection(sub.id, generated);
@@ -484,6 +439,22 @@ export function useAiGeneration({
     captureSnapshot();
     wordEditorRef.current.setHtml(academicTextToHtml(text));
     markDirty();
+  };
+
+  const applyGeneratedSection = async (
+    subId: string,
+    text: string
+  ): Promise<void> => {
+    if (loadedChapterRef.current === subId && wordEditorRef.current) {
+      captureSnapshot();
+      wordEditorRef.current.appendHtml(academicTextToHtml(text));
+      markDirty();
+    } else {
+      const prev = await loadChapterContent(projectId, subId);
+      const nextText = prev ? `${prev}\n\n${text}` : text;
+      await saveChapterContent(projectId, subId, nextText);
+      updateFullDocSection(subId, nextText);
+    }
   };
 
   const undoAi = () => {

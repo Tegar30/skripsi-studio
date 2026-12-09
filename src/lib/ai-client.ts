@@ -9,6 +9,10 @@ import {
 import { ProviderModel, ProviderType, parseProviderModels } from "./account";
 import { decryptApiKey } from "./crypto-key";
 import { assertSafeExternalUrlWithDns } from "./server-ssrf";
+import {
+  planProviderCandidates,
+  type PlannedCandidate,
+} from "./ai-provider-planner";
 
 export const DEFAULT_GEMINI_MODELS = [
   "gemini-2.5-flash-lite",
@@ -240,84 +244,27 @@ export async function runAiGeneration(options: {
     getBrowsingProviderId(supabase, userId),
   ]);
 
-  const orderedProviders = [...userProviders].sort((a, b) => {
-    if (useGoogleSearch) {
-      const aMatch =
-        a.id === browsingProviderId ? 0 : a.provider_type === "gemini" ? 1 : 2;
-      const bMatch =
-        b.id === browsingProviderId ? 0 : b.provider_type === "gemini" ? 1 : 2;
-      return aMatch - bMatch;
-    }
-    const aBrowsing = a.id === browsingProviderId ? 1 : 0;
-    const bBrowsing = b.id === browsingProviderId ? 1 : 0;
-    return aBrowsing - bBrowsing;
+  const planned = planProviderCandidates({
+    userProviders,
+    browsingProviderId,
+    useGoogleSearch: useGoogleSearch ?? false,
+    envGeminiKey: process.env.GEMINI_API_KEY?.trim(),
+    envGeminiModel: process.env.GEMINI_MODEL?.trim(),
   });
 
-  const candidates: Array<{
-    label: string;
-    type: ProviderType;
-    baseUrl: string | null;
-    apiKey: string;
-    model: string;
-  }> = [];
-
-  const seen = new Set<string>();
-  const pushCandidate = (c: {
-    label: string;
-    type: ProviderType;
-    baseUrl: string | null;
-    apiKey: string;
-    model: string;
-  }) => {
-    const model = c.type === "gemini" ? normalizeGeminiModel(c.model) : c.model;
-    const key = `${c.type}|${c.baseUrl ?? ""}|${c.apiKey}|${model}`;
-    if (seen.has(key)) return;
-    seen.add(key);
-    candidates.push({ ...c, model });
-  };
-
-  if (orderedProviders.length > 0) {
-    for (const p of orderedProviders) {
-      let plainKey = "";
+  // Decrypt keys inline
+  const candidates: PlannedCandidate[] = [];
+  for (const p of planned) {
+    let plainKey = p.apiKey;
+    if (p.type !== "gemini" || p.label !== "Google Gemini (Bawaan)") {
       try {
-        plainKey = decryptApiKey(p.api_key || "").trim();
+        plainKey = decryptApiKey(p.apiKey).trim();
       } catch {
         continue;
       }
-      if (!plainKey) continue;
-      const enabledModels = p.models.filter((m) => m.enabled).map((m) => m.id);
-      if (enabledModels.length === 0) continue;
-      for (const mId of enabledModels) {
-        pushCandidate({
-          label: p.label,
-          type: p.provider_type,
-          baseUrl: p.base_url,
-          apiKey: plainKey,
-          model: mId,
-        });
-      }
     }
-  }
-
-  // Cadangan opsional dari environment server jika pengguna belum mengisi kunci manual
-  const envKey = process.env.GEMINI_API_KEY?.trim();
-  if (candidates.length === 0 && envKey) {
-    const envModel = process.env.GEMINI_MODEL
-      ? normalizeGeminiModel(process.env.GEMINI_MODEL)
-      : undefined;
-    const modelsToTry = envModel
-      ? [envModel, ...DEFAULT_GEMINI_MODELS.filter((m) => m !== envModel)]
-      : DEFAULT_GEMINI_MODELS;
-
-    for (const mId of modelsToTry) {
-      pushCandidate({
-        label: "Google Gemini (Bawaan)",
-        type: "gemini",
-        baseUrl: null,
-        apiKey: envKey,
-        model: mId,
-      });
-    }
+    if (!plainKey) continue;
+    candidates.push({ ...p, apiKey: plainKey });
   }
 
   if (candidates.length === 0) {

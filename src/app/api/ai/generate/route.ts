@@ -1,9 +1,5 @@
 import { NextResponse } from "next/server";
-import {
-  getMethodProfile,
-  runAiGeneration,
-  runParagraphAiGeneration,
-} from "@/lib/ai-client";
+import { runAiGeneration, runParagraphAiGeneration } from "@/lib/ai-client";
 import {
   buildDeduplicationSets,
   filterDuplicates,
@@ -11,126 +7,19 @@ import {
 import { withAuth } from "@/lib/route-auth";
 import { cleanText, isUuid } from "@/lib/server-validation";
 import { parseRefSettings } from "@/lib/preferences";
-import { getChapterRules } from "@/lib/academic/chapter-rules";
-import { resolveRules } from "@/lib/academic/rule-resolver";
-import { buildPrompt } from "@/lib/academic/prompt-builder";
-import {
-  retrieveReferences,
-  type ReferenceContext,
-  type ReferenceRecord,
-} from "@/lib/academic/reference-retriever";
-import { validateOutput } from "@/lib/academic/output-validator";
-import { buildAiContext, chapterRulesToResolved } from "@/lib/ai-context";
+import { type ReferenceRecord } from "@/lib/academic/reference-retriever";
 import { createSupabaseProjectRepository } from "@/lib/project-repository";
 import {
   searchAcademicSources,
   type SourceSearchResult,
 } from "@/lib/academic/source-search";
 import { parseChapterNumber } from "@/lib/academic/chapter-number";
-import {
-  buildParagraphSystemInstruction,
-  sanitizeParagraphOutput,
-  type ParagraphSystemInstruction,
-} from "@/lib/writing-rules";
-import { extractPreviousChapterContext } from "@/lib/project-store";
+import { type ParagraphSystemInstruction } from "@/lib/writing-rules";
 import { runManuscriptGeneration } from "@/lib/academic/manuscript-engine";
-import type { Project, SubChapter } from "@/lib/types";
+import type { Project } from "@/lib/types";
 
 type ActionMode =
   "auto_write" | "revise_selection" | "revise_instruction" | "legacy";
-
-function readRefSettings(project: Project | null): {
-  minYear: number;
-  block: string;
-} {
-  const parsed = parseRefSettings(
-    project?.ref_settings,
-    project?.sumber_referensi
-  );
-  return {
-    minYear: parsed.minYear,
-    block: [
-      "=== PENGATURAN REFERENSI PROYEK ===",
-      `Tahun terbit minimum jurnal: ${parsed.minYear}`,
-      `Asal referensi: ${parsed.refOrigin}`,
-      `Sumber referensi: ${parsed.refSources.join(", ")}`,
-      `Bahasa penulisan: ${parsed.language}`,
-      `Pencarian fenomena internet: ${parsed.internetSearch ? "aktif" : "nonaktif"}`,
-    ].join("\n"),
-  };
-}
-
-function buildHierarchy(
-  subchapters: SubChapter[],
-  subchapterId: string | undefined
-): string {
-  if (!subchapterId) return "";
-  const byId = new Map(subchapters.map((sub) => [sub.id, sub]));
-  const chain: string[] = [];
-  let cursor = byId.get(subchapterId);
-  const guard = new Set<string>();
-  while (cursor && !guard.has(cursor.id)) {
-    guard.add(cursor.id);
-    chain.unshift(`${cursor.id} ${cursor.title}`);
-    cursor = cursor.parent_id ? byId.get(cursor.parent_id) : undefined;
-  }
-  return chain.join(" > ");
-}
-
-function stripParagraphMarkers(text: string): string {
-  return text.replace(/^\s*\[P\d+\]\s*/gm, "").trim();
-}
-
-/** Hapus baris judul sub-bab duplikat di awal output AI (misal "1.1 Latar Belakang" atau "## Latar Belakang"). */
-function stripLeadingSubchapterHeading(
-  text: string,
-  subchapterId: string,
-  subchapterTitle: string
-): string {
-  const lines = text.replace(/\r\n/g, "\n").split("\n");
-  const norm = (s: string) =>
-    s
-      .replace(/^#{1,6}\s*/, "")
-      .replace(/^\*+|\*+$/g, "")
-      .replace(/^_+|_+$/g, "")
-      .replace(/\s+/g, " ")
-      .trim()
-      .toLowerCase();
-
-  const targetTitle = norm(subchapterTitle);
-  const targetWithId = norm(`${subchapterId} ${subchapterTitle}`);
-  const targetWithDot = norm(`${subchapterId}. ${subchapterTitle}`);
-
-  while (lines.length > 0 && !lines[0].trim()) lines.shift();
-  if (lines.length > 0) {
-    const first = norm(lines[0]);
-    if (
-      (targetTitle && first === targetTitle) ||
-      (subchapterId && (first === targetWithId || first === targetWithDot))
-    ) {
-      lines.shift();
-      while (lines.length > 0 && !lines[0].trim()) lines.shift();
-    }
-  }
-  return lines.join("\n").trim();
-}
-
-function countParagraphs(text: string): number {
-  return text
-    .split(/\n\s*\n|\r?\n/)
-    .map((part) => part.trim())
-    .filter(Boolean).length;
-}
-
-function numberParagraphs(text: string): string {
-  const paragraphs = text
-    .split(/\n\s*\n|\r?\n/)
-    .map((part) => part.trim())
-    .filter(Boolean);
-  return paragraphs
-    .map((paragraph, index) => `[P${index + 1}] ${paragraph}`)
-    .join("\n\n");
-}
 
 export const POST = withAuth(async (request, { supabase, user }) => {
   try {
@@ -202,14 +91,12 @@ export const POST = withAuth(async (request, { supabase, user }) => {
       body?.chapterNumber ?? chapterTitle
     );
 
-    // Preferensi: milik proyek lebih diutamakan, akun sebagai cadangan.
     const { data: accountSettings } = await supabase
       .from("user_account_settings")
       .select("layout_preferences, writing_style_prompts")
       .eq("user_id", user.id)
       .maybeSingle();
 
-    // References retrieval
     let dbRefs: ReferenceRecord[] = [];
     if (project) {
       const { data } = await supabase
@@ -219,27 +106,11 @@ export const POST = withAuth(async (request, { supabase, user }) => {
       dbRefs = data || [];
     }
 
-    const { minYear } = readRefSettings(project);
-    const refQuery = [
-      chapterTitle,
-      subchapterTitle,
-      promptText,
-      instruction,
-      selectedText,
-    ]
-      .filter(Boolean)
-      .join(" ");
-    let selectedRefs: ReferenceContext[] = retrieveReferences({
-      references: dbRefs,
-      chapterTitle: chapterTitle || `BAB ${chapterNumber}`,
-      subchapterTitle,
-      prompt: refQuery,
-      minYear,
-    });
+    const { minYear } = parseRefSettings(
+      project?.ref_settings,
+      project?.sumber_referensi
+    );
 
-    // Pencarian sumber internet terverifikasi untuk semua penyedia AI.
-    // Dijalankan otomatis saat korpus referensi proyek kosong dan pengaturan
-    // internetSearch tidak dimatikan.
     const refSettings = (project?.ref_settings ?? {}) as Record<
       string,
       unknown
@@ -249,11 +120,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
       typeof refSettings.language === "string"
         ? refSettings.language
         : "Indonesia";
-    if (
-      action === "auto_write" &&
-      internetSearchOn &&
-      selectedRefs.length < 3
-    ) {
+    if (action === "auto_write" && internetSearchOn && project) {
       const searchQuery = [project?.title, chapterTitle, subchapterTitle]
         .filter(Boolean)
         .join(" ");
@@ -280,7 +147,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
           seenTitle
         );
 
-        if (fresh.length > 0 && project) {
+        if (fresh.length > 0) {
           if (request.signal.aborted) {
             throw new Error("Request aborted before DB write");
           }
@@ -324,212 +191,83 @@ export const POST = withAuth(async (request, { supabase, user }) => {
             );
           }
 
-          const internetRefs: ReferenceContext[] = fresh.map((item, index) => ({
-            citeKey: `[REF-${selectedRefs.length + index + 1}]`,
-            title: item.title,
-            authors: item.authors,
-            year: item.year,
-            sourceType: item.sourceType,
-            snippet: item.snippet,
-            verified: true,
-          }));
-          selectedRefs = [...selectedRefs, ...internetRefs];
+          // Re-fetch dbRefs after insert
+          const { data: refreshedData } = await supabase
+            .from("project_references")
+            .select("*")
+            .eq("project_id", project.id);
+          dbRefs = refreshedData || dbRefs;
         }
       }
     }
 
-    const methodProfile = getMethodProfile(project?.method || body?.method);
-    const hasData = Boolean(
-      (project?.data_awal && project.data_awal.trim()) ||
-      (project?.initial_data_text && project.initial_data_text.trim()) ||
-      project?.initial_data_file_url
-    );
-    const previousContext = project
-      ? extractPreviousChapterContext(project, chapterNumber).slice(0, 3000)
-      : "";
     const citationStyle = project?.citation_style || "APA 7th";
 
-    const resolvedRuleSet = resolveRules({
-      project: project || ({} as Project),
-      guideline: project?.guideline,
-      method: methodProfile.id,
-      chapterNumber,
-      subchapterTitle,
-      hasData,
-      hasReferences: selectedRefs.length > 0,
-      authorInstruction: instruction || promptText,
-    });
-    const chapterRules = [
-      ...resolvedRuleSet.rules,
-      ...chapterRulesToResolved(
-        getChapterRules({
-          chapterNumber,
-          subchapterTitle,
-          method: methodProfile,
-          hasData,
-        })
-      ),
-    ];
+    const runParagraph = async (params: {
+      systemInstruction: string;
+      prompt: string;
+    }) => {
+      const result = await runParagraphAiGeneration({
+        supabase,
+        userId: user.id,
+        systemInstruction:
+          params.systemInstruction as ParagraphSystemInstruction,
+        prompt: params.prompt,
+        useGoogleSearch:
+          action === "auto_write" && internetSearchOn && chapterNumber <= 1,
+      });
+      return {
+        text: result.text,
+        activeProvider: result.activeProvider,
+        usedModel: result.usedModel,
+        groundingSources: result.groundingSources,
+      };
+    };
 
-    // Rak bekal AI: satu seam untuk preferensi, blueprint, aturan, konteks, referensi.
-    const totalChapters = project?.chapters?.length;
-    const activeCh = project?.chapters?.find(
-      (ch) => ch.chapter_number === chapterNumber
-    );
-    const isClosingChapter = Boolean(
-      (totalChapters &&
-        totalChapters >= 5 &&
-        chapterNumber === totalChapters) ||
-      (activeCh && /penutup|kesimpulan|simpulan/i.test(activeCh.title))
-    );
-    const ai = buildAiContext({
-      project,
-      accountSettings,
-      chapterNumber,
-      totalChapters,
-      isClosingChapter,
-      blueprintAction:
-        action === "revise_selection" || action === "revise_instruction"
-          ? "revise"
-          : "write",
-      previousContext,
-      resolvedRules: chapterRules,
-      references: selectedRefs,
-    });
-    const prefsInstruction = ai.preferenceBlock;
-
-    // --- Mode revisi paragraf/seleksi ---
     if (action === "revise_selection") {
       const output = await runManuscriptGeneration(
         {
           action: "revise_selection",
           project,
+          accountSettings,
           chapterTitle,
           chapterNumber,
           subchapterTitle,
           instruction,
           selectedText,
           surroundingText,
-          hasData,
-          selectedRefs,
-          citationStyle,
+          dbRefs,
           minYear,
-          prefsInstruction,
+          citationStyle,
         },
-        {
-          runParagraphAi: async ({ systemInstruction, prompt }) => {
-            const result = await runParagraphAiGeneration({
-              supabase,
-              userId: user.id,
-              systemInstruction:
-                systemInstruction as ParagraphSystemInstruction,
-              prompt,
-            });
-            return {
-              text: result.text,
-              activeProvider: result.activeProvider,
-              usedModel: result.usedModel,
-            };
-          },
-        }
+        { runParagraphAi: runParagraph }
       );
       return NextResponse.json(output);
     }
 
     if (action === "revise_instruction") {
-      const numbered = numberParagraphs(currentContent);
-      const firstCount = countParagraphs(currentContent);
-
       const output = await runManuscriptGeneration(
         {
           action: "revise_instruction",
           project,
+          accountSettings,
           chapterTitle,
           chapterNumber,
           subchapterTitle,
           instruction,
-          selectedText: numbered,
-          hasData,
-          selectedRefs,
-          citationStyle,
+          currentContent,
+          dbRefs,
           minYear,
-          prefsInstruction,
+          citationStyle,
         },
-        {
-          runParagraphAi: async ({ systemInstruction, prompt }) => {
-            const result = await runParagraphAiGeneration({
-              supabase,
-              userId: user.id,
-              systemInstruction:
-                systemInstruction as ParagraphSystemInstruction,
-              prompt,
-            });
-            return {
-              text: result.text,
-              activeProvider: result.activeProvider,
-              usedModel: result.usedModel,
-            };
-          },
-        }
+        { runParagraphAi: runParagraph }
       );
-
-      const revised = stripParagraphMarkers(output.text);
-      const secondCount = countParagraphs(revised);
-      const warnings = [...output.warnings];
-      if (secondCount !== firstCount) {
-        warnings.push(
-          `Jumlah paragraf berubah dari ${firstCount} menjadi ${secondCount}. Perubahan dipertahankan; gunakan "Batalkan Perubahan AI Terakhir" bila tidak diinginkan.`
-        );
-      }
-
-      return NextResponse.json({
-        text: revised,
-        warnings,
-        stats: output.stats,
-        activeProvider: output.activeProvider,
-        usedModel: output.usedModel,
-      });
+      return NextResponse.json(output);
     }
 
-    // --- Mode tulis otomatis 1-klik ---
     if (action === "auto_write") {
-      const activeSub = project?.chapters
-        ?.flatMap((chapter) => chapter.subchapters ?? [])
-        .find(
-          (sub) =>
-            sub.title.toLowerCase() === subchapterTitle.toLowerCase() ||
-            sub.id === subchapterId
-        );
-      const hierarchy = activeSub
-        ? buildHierarchy(
-            project?.chapters?.flatMap(
-              (chapter) => chapter.subchapters ?? []
-            ) ?? [],
-            activeSub.id
-          )
-        : "";
-      const allowTables =
-        /sintesis|terdahulu|empiris|relevan|definisi operasional|desain/i.test(
-          subchapterTitle
-        );
-      const useGrounding =
-        internetSearchOn &&
-        (selectedRefs.length < 3 ||
-          chapterNumber === 1 ||
-          /gambaran|profil|regulasi|fenomena|objek|wilayah/i.test(
-            subchapterTitle
-          ));
-      const dataBlock = hasData
-        ? `Data awal proyek: ${(project?.data_awal || project?.initial_data_text || "").slice(0, 4000) || "(terlampir sebagai berkas)"}`
-        : chapterNumber <= 3
-          ? "Belum ada data lapangan pribadi. Gunakan referensi terverifikasi dan data sekunder; dilarang menyelipkan penanda [PERLU DATA LAPANGAN: ...] atau mengarang angka."
-          : "Belum ada data lapangan pribadi. Jangan mengarang angka atau temuan fiktif; sajikan kerangka analisis yang terstruktur.";
-
       let webGroundingNote = "";
-      if (
-        parseRefSettings(project?.ref_settings, project?.sumber_referensi)
-          .internetSearch
-      ) {
+      if (internetSearchOn) {
         try {
           const searchRes = await runAiGeneration({
             supabase,
@@ -542,7 +280,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
             webGroundingNote = `Temuan browsing web terverifikasi (Google Search):\n${searchRes.text.trim().slice(0, 2500)}`;
           }
         } catch {
-          // Browsing bersifat opsional; jangan blokir penulisan jika gagal.
+          // ponytail: browsing opsional, skip jika gagal
         }
       }
 
@@ -551,47 +289,30 @@ export const POST = withAuth(async (request, { supabase, user }) => {
         {
           action: "auto_write",
           project,
+          accountSettings,
           chapterTitle,
           chapterNumber,
           subchapterTitle,
           subchapterId,
           subchapters: project?.chapters?.flatMap((ch) => ch.subchapters ?? []),
-          hierarchy,
           instruction: promptText,
-          dataBlock,
-          webGroundingNote,
-          previousContext,
           previousSubchapterText,
-          hasData,
-          selectedRefs,
-          citationStyle,
+          dbRefs,
           minYear,
-          prefsInstruction,
-          allowTables,
+          citationStyle,
+          webGroundingNote,
         },
         {
-          runParagraphAi: async ({ systemInstruction, prompt }) => {
-            const result = await runParagraphAiGeneration({
-              supabase,
-              userId: user.id,
-              systemInstruction:
-                systemInstruction as ParagraphSystemInstruction,
-              prompt,
-              useGoogleSearch: useGrounding,
-            });
+          runParagraphAi: async (params) => {
+            const result = await runParagraph(params);
             if (result.groundingSources) {
               groundingSources = result.groundingSources;
             }
-            return {
-              text: result.text,
-              activeProvider: result.activeProvider,
-              usedModel: result.usedModel,
-            };
+            return result;
           },
         }
       );
 
-      // Simpan URL hasil Google Search Grounding ke project_references secara otomatis
       if (project && groundingSources.length > 0) {
         const existingUrls = new Set(
           dbRefs.map((r) => String(r.metadata?.url ?? ""))
@@ -633,58 +354,26 @@ export const POST = withAuth(async (request, { supabase, user }) => {
         }
       }
 
-      return NextResponse.json({
-        text: stripLeadingSubchapterHeading(
-          output.text,
-          subchapterId,
-          subchapterTitle
-        ),
-        warnings: output.warnings,
-        stats: output.stats,
-        activeProvider: output.activeProvider,
-        usedModel: output.usedModel,
-      });
+      return NextResponse.json(output);
     }
 
-    // --- Legacy: perilaku lama dipertahankan (termasuk saran struktur proyek-baru) ---
-    const bundle = buildPrompt({
-      project: project || ({} as Project),
-      chapterNumber,
-      chapterTitle,
-      subchapterTitle,
-      prompt: promptText,
-      action: "generate_content",
-      method: methodProfile,
-      hasData,
-      references: selectedRefs,
-      rules: chapterRules,
-    });
-
-    const result = await runParagraphAiGeneration({
-      supabase,
-      userId: user.id,
-      systemInstruction: buildParagraphSystemInstruction(
-        `${prefsInstruction}\n\n${bundle.systemInstruction}`,
-        true
-      ),
-      prompt: bundle.userPrompt,
-    });
-
-    const validated = validateOutput({
-      text: result.text,
-      usedReferences: selectedRefs,
-      minYear,
-      citationStyle,
-      chapterNumber,
-    });
-
-    return NextResponse.json({
-      text: sanitizeParagraphOutput(validated.cleanedText),
-      warnings: validated.warnings,
-      stats: validated.stats,
-      activeProvider: result.activeProvider,
-      usedModel: result.usedModel,
-    });
+    // legacy
+    const output = await runManuscriptGeneration(
+      {
+        action: "legacy",
+        project,
+        accountSettings,
+        chapterTitle,
+        chapterNumber,
+        subchapterTitle,
+        legacyPrompt: promptText,
+        dbRefs,
+        minYear,
+        citationStyle,
+      },
+      { runParagraphAi: runParagraph }
+    );
+    return NextResponse.json(output);
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
     const status =
