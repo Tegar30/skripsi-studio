@@ -25,6 +25,7 @@ import { DEFAULT_GUIDELINE, mergeGuideline } from "./format-guidelines";
 import { parseLayoutPreferences } from "./preferences";
 import { normalizeChapterTitle, toRomanNumeral } from "./project-store";
 import { CAPTION_LINE } from "./rich-text";
+import { segmentChapterContent } from "./landscape-segments";
 import { normalizeResearchBlueprint } from "./research-blueprint";
 
 export interface DocxReferenceItem {
@@ -538,6 +539,14 @@ function buildChapterParagraphs(
   return paragraphs;
 }
 
+export function landscapePageSize(
+  landscape: boolean,
+  width: number,
+  height: number
+): { width: number; height: number } {
+  return landscape ? { width: height, height: width } : { width, height };
+}
+
 function stripHtmlToLines(raw: string): string[] {
   return raw
     .replace(/<(?:\/p|\/div|\/h[1-6]|\/li|\/tr|br\s*\/?)>/gi, "\n")
@@ -802,7 +811,7 @@ export async function buildDocxDocument(
   const pageNumPos = layout?.page_number_position ?? "bottom_center_top_right";
   const useArabicChapter = layout?.chapter_number_format === "arab";
 
-  const chapterSections: ISectionOptions[] = sortedChapters.map(
+  const chapterSections: ISectionOptions[] = sortedChapters.flatMap(
     (chapter, index) => {
       const chapterNumLabel = useArabicChapter
         ? String(chapter.chapter_number)
@@ -829,21 +838,6 @@ export async function buildDocxDocument(
           }),
         ],
       });
-
-      const bodyParagraphs = buildChapterParagraphs(
-        chapter.content ?? "",
-        font,
-        bodySizeHalfPt,
-        subchapterSizeHalfPt,
-        captionSizeHalfPt,
-        lineSpacing,
-        paragraphAfter,
-        firstLineTwip,
-        boldHeading,
-        bodyAlign,
-        tableSizeHalfPt,
-        layout?.source_prefix ?? "Sumber:"
-      );
 
       const pageNumParagraph = (alignment: DocxAlign) =>
         new Paragraph({
@@ -881,23 +875,52 @@ export async function buildDocxDocument(
             ? { first: bottomRightFooter, default: bottomRightFooter }
             : { first: bottomCenterFooter, default: emptyFooter };
 
-      return {
-        properties: {
-          type: SectionType.NEXT_PAGE,
-          titlePage: true,
-          page: {
-            size: { width: paperWidth, height: paperHeight },
-            margin: marginSetup,
-            pageNumbers: {
-              start: index === 0 ? 1 : undefined,
-              formatType: bodyFormat,
+      const segments = segmentChapterContent(chapter.content ?? "");
+      const chapterSegments = segments.length
+        ? segments
+        : [{ landscape: false, content: "" }];
+
+      return chapterSegments.map((segment, segmentIndex) => {
+        const isFirstSegment = segmentIndex === 0;
+        const bodyParagraphs = buildChapterParagraphs(
+          segment.content,
+          font,
+          bodySizeHalfPt,
+          subchapterSizeHalfPt,
+          captionSizeHalfPt,
+          lineSpacing,
+          paragraphAfter,
+          firstLineTwip,
+          boldHeading,
+          bodyAlign,
+          tableSizeHalfPt,
+          layout?.source_prefix ?? "Sumber:"
+        );
+
+        return {
+          properties: {
+            type: SectionType.NEXT_PAGE,
+            titlePage: isFirstSegment,
+            page: {
+              size: landscapePageSize(
+                segment.landscape,
+                paperWidth,
+                paperHeight
+              ),
+              margin: marginSetup,
+              pageNumbers: {
+                start: isFirstSegment && index === 0 ? 1 : undefined,
+                formatType: bodyFormat,
+              },
             },
           },
-        },
-        headers,
-        footers,
-        children: [headerParagraph, ...bodyParagraphs],
-      };
+          headers,
+          footers,
+          children: isFirstSegment
+            ? [headerParagraph, ...bodyParagraphs]
+            : bodyParagraphs,
+        };
+      });
     }
   );
 

@@ -12,6 +12,7 @@ import {
   extractSyncedCaptions,
   formatAutoSourceLine,
   hasFollowingSourceLine,
+  landscapePageSize,
 } from "@/lib/exportDocx";
 import { CAPTION_LINE, academicTextToHtml } from "@/lib/rich-text";
 import type { Project } from "@/lib/types";
@@ -76,6 +77,17 @@ test("buildDocxDocument supports F4 / Folio paper size and chapter_arabic_arabic
   const doc = await buildDocxDocument(project);
   const buffer = await Packer.toBuffer(doc);
   assert.ok(buffer.byteLength > 1000);
+});
+
+test("landscapePageSize menukar lebar dan tinggi hanya saat landscape", () => {
+  assert.deepEqual(landscapePageSize(false, 11906, 16838), {
+    width: 11906,
+    height: 16838,
+  });
+  assert.deepEqual(landscapePageSize(true, 11906, 16838), {
+    width: 16838,
+    height: 11906,
+  });
 });
 
 test("CAPTION_LINE matches formal table/figure captions but not prose sentences", () => {
