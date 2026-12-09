@@ -106,8 +106,11 @@ test("landscape section carries LANDSCAPE orientation and swapped size", async (
           "Portrait awal.\n[LANDSCAPE]\nTabel 1.1 Data\n| A | B |\n| --- | --- |\n| 1 | 2 |\nSumber: Olahan (2026)\nPortrait akhir.",
       },
     ],
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } as any);
 
+  // Reaches into docx internals to assert OOXML page size, which has no public API.
+  /* eslint-disable @typescript-eslint/no-explicit-any */
   const body = (doc as any).Document.View.Body;
   const allSections = [
     ...(body.sectionParagraphs?.values() || []),
@@ -123,6 +126,7 @@ test("landscape section carries LANDSCAPE orientation and swapped size", async (
   const landscapeSection = allSections.find(
     (s: any) => pageSizeAttrs(s)["w:orient"] === PageOrientation.LANDSCAPE
   );
+  /* eslint-enable @typescript-eslint/no-explicit-any */
   assert.ok(landscapeSection);
   const landscapeAttrs = pageSizeAttrs(landscapeSection);
   assert.equal(landscapeAttrs["w:w"], 16838);
