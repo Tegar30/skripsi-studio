@@ -77,19 +77,23 @@ export function useAiGeneration({
   }, [activeSubchapter?.id]);
 
   // Shared state for Phase 1 (generateSubtree) and Phase 2 materialization
-  // eslint-disable-next-line prefer-const
-  let generatedTexts: Record<string, string> = {};
-  // eslint-disable-next-line prefer-const
-  let spawnRecords: Array<{
+  const generatedTexts: Record<string, string> = {};
+  const spawnRecords: Array<{
     parentId: string;
     parentLevel: number;
     subsections: Array<{ title: string; body: string; depth: number }>;
     orderStart: number;
   }> = [];
 
-  useEffect(() => {
-    activeSubchapterIdRef.current = activeSubchapter?.id;
-  }, [activeSubchapter?.id]);
+  // Hard reset of the phase collect buffers. Called at the start of every
+  // write handler; without it a second run would re-materialize stale
+  // spawn records / texts from the previous run (duplicate children).
+  // Mutates in place (no rebind) — react-hooks/immutability forbids
+  // reassigning closure captures from async-reachable functions.
+  const resetGeneration = () => {
+    for (const key of Object.keys(generatedTexts)) delete generatedTexts[key];
+    spawnRecords.length = 0;
+  };
 
   const handleCancelAi = () => {
     if (!aiAbortRef.current) return;
@@ -367,6 +371,7 @@ export function useAiGeneration({
   const handleAutoWrite = async () => {
     // Chapter-level lock still aborts the whole flow
     if (activeChapter?.is_locked) return;
+    resetGeneration();
 
     // Subchapter-level lock: enabled button, skips own content,
     // writes only unlocked descendants, skips spawning new children
@@ -444,6 +449,7 @@ export function useAiGeneration({
 
   const handleWriteChapter = async () => {
     if (!activeChapter || activeChapter.is_locked || aiLoading) return;
+    resetGeneration();
     setAiLoading(true);
     setAiError("");
     setAiNotice("");
