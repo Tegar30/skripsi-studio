@@ -21,7 +21,6 @@ import {
 import Subscript from "@tiptap/extension-subscript";
 import Superscript from "@tiptap/extension-superscript";
 import { FONT_BODY_OPTIONS, FONT_SIZE_OPTIONS } from "@/lib/preferences";
-import { Table } from "@tiptap/extension-table";
 import { TableRow } from "@tiptap/extension-table-row";
 import { TableCell } from "@tiptap/extension-table-cell";
 import { TableHeader } from "@tiptap/extension-table-header";
@@ -63,6 +62,7 @@ import { WorkspaceRuler } from "./WorkspaceRuler";
 import { normalizeChapterTitle, toRomanNumeral } from "@/lib/project-store";
 import {
   AcademicImage,
+  AcademicTable,
   buildChartDataUrl,
   BULLET_STYLES,
   CASE_OPTIONS,
@@ -236,7 +236,7 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
         Placeholder.configure({
           placeholder,
         }),
-        Table.configure({
+        AcademicTable.configure({
           resizable: true,
         }),
         TableRow,
@@ -246,7 +246,7 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
       editorProps: {
         attributes: {
           class:
-            "min-h-[120px] w-full bg-transparent font-serif text-[17px] leading-[1.85] text-ink outline-none [&_h2]:mb-4 [&_h2]:text-center [&_h2]:text-base [&_h2]:font-bold [&_h3]:mb-3 [&_h3]:text-sm [&_h3]:font-bold [&_h4]:mb-2 [&_h4]:text-sm [&_h4]:font-semibold [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-2 [&_p]:text-justify [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_td.selectedCell]:bg-accent-soft/70 [&_th]:border [&_th]:border-line [&_th]:bg-accent-soft [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_th]:font-semibold [&_th.selectedCell]:bg-accent-soft [&_ul]:list-disc [&_ul]:pl-6",
+            "min-h-[120px] w-full bg-transparent font-serif text-[17px] leading-[1.85] text-ink outline-none [&_h2]:mb-4 [&_h2]:text-center [&_h2]:text-base [&_h2]:font-bold [&_h3]:mb-3 [&_h3]:text-sm [&_h3]:font-bold [&_h4]:mb-2 [&_h4]:text-sm [&_h4]:font-semibold [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-2 [&_p]:text-justify [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_td.selectedCell]:bg-accent-soft/70 [&_th]:border [&_th]:border-line [&_th]:bg-accent-soft [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_th]:font-semibold [&_th.selectedCell]:bg-accent-soft [&_ul]:list-disc [&_ul]:pl-6 [&_.tableWrapper]:overflow-x-auto [&_table[data-landscape]]:min-w-[820px]",
           role: "textbox",
           "aria-multiline": "true",
           "aria-label": "Konten sub-bab",
@@ -2030,7 +2030,7 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
                         </>
                       ) : (
                         <div
-                          className="font-serif text-[17px] leading-[1.85] text-ink [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-2 [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_td]:h-8 [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:h-8 [&_th]:border [&_th]:border-line [&_th]:bg-accent-soft [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_ul]:list-disc [&_ul]:pl-6"
+                          className="font-serif text-[17px] leading-[1.85] text-ink [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-2 [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_td]:h-8 [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:h-8 [&_th]:border [&_th]:border-line [&_th]:bg-accent-soft [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_ul]:list-disc [&_ul]:pl-6 [&_.tableWrapper]:overflow-x-auto [&_table[data-landscape]]:min-w-[820px]"
                           dangerouslySetInnerHTML={{ __html: sec.html }}
                         />
                       )}

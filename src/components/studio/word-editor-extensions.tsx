@@ -2,19 +2,32 @@
 
 import { useRef, useState } from "react";
 import { Extension, Mark, Node as TiptapNode } from "@tiptap/core";
-import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
+import {
+  NodeViewWrapper,
+  ReactNodeViewRenderer,
+  type NodeViewProps,
+} from "@tiptap/react";
 import OrderedList from "@tiptap/extension-ordered-list";
 import BulletList from "@tiptap/extension-bullet-list";
+import { Table } from "@tiptap/extension-table";
 import { escapeHtml } from "@/lib/rich-text";
 
-function ResizableImageView({ node, selected, updateAttributes }: NodeViewProps) {
+function ResizableImageView({
+  node,
+  selected,
+  updateAttributes,
+}: NodeViewProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
 
   const widthStr = String(node.attrs.width || "75%");
   const align = String(node.attrs.align || "center");
   const justifyCls =
-    align === "left" ? "justify-start" : align === "right" ? "justify-end" : "justify-center";
+    align === "left"
+      ? "justify-start"
+      : align === "right"
+        ? "justify-end"
+        : "justify-center";
 
   const startResize = (e: React.PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
@@ -26,7 +39,9 @@ function ResizableImageView({ node, selected, updateAttributes }: NodeViewProps)
 
     try {
       handleEl.setPointerCapture(e.pointerId);
-    } catch { /* abaikan */ }
+    } catch {
+      /* abaikan */
+    }
 
     const parentWidth = parentEl.getBoundingClientRect().width || 600;
     const startX = e.clientX;
@@ -34,9 +49,13 @@ function ResizableImageView({ node, selected, updateAttributes }: NodeViewProps)
     setDragging(true);
 
     const onMove = (ev: PointerEvent) => {
-      const delta = align === "right" ? startX - ev.clientX : ev.clientX - startX;
+      const delta =
+        align === "right" ? startX - ev.clientX : ev.clientX - startX;
       const nextPx = Math.max(60, Math.min(parentWidth, startPx + delta));
-      const pct = Math.max(15, Math.min(100, Math.round((nextPx / parentWidth) * 100)));
+      const pct = Math.max(
+        15,
+        Math.min(100, Math.round((nextPx / parentWidth) * 100))
+      );
       updateAttributes({ width: `${pct}%` });
     };
 
@@ -46,7 +65,9 @@ function ResizableImageView({ node, selected, updateAttributes }: NodeViewProps)
         if (handleEl.hasPointerCapture(ev.pointerId)) {
           handleEl.releasePointerCapture(ev.pointerId);
         }
-      } catch { /* abaikan */ }
+      } catch {
+        /* abaikan */
+      }
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
@@ -58,11 +79,16 @@ function ResizableImageView({ node, selected, updateAttributes }: NodeViewProps)
   };
 
   return (
-    <NodeViewWrapper contentEditable={false} className={`my-3 flex w-full ${justifyCls}`}>
+    <NodeViewWrapper
+      contentEditable={false}
+      className={`my-3 flex w-full ${justifyCls}`}
+    >
       <div
         ref={wrapRef}
         className={`group relative inline-block select-none rounded transition-shadow ${
-          selected || dragging ? "ring-2 ring-accent ring-offset-2" : "hover:ring-1 hover:ring-accent/60"
+          selected || dragging
+            ? "ring-2 ring-accent ring-offset-2"
+            : "hover:ring-1 hover:ring-accent/60"
         }`}
         style={{ width: widthStr, maxWidth: "100%" }}
       >
@@ -81,23 +107,33 @@ function ResizableImageView({ node, selected, updateAttributes }: NodeViewProps)
         {/* Handle drag sudut kanan-bawah */}
         <button
           type="button"
-          onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
           onPointerDown={startResize}
           aria-label="Geser untuk mengubah ukuran objek"
           title="Geser untuk mengubah ukuran"
           className={`absolute -bottom-2 -right-2 z-30 h-4 w-4 cursor-nwse-resize rounded-sm border-2 border-paper bg-accent shadow transition-opacity ${
-            selected || dragging ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+            selected || dragging
+              ? "opacity-100"
+              : "opacity-0 group-hover:opacity-100"
           }`}
         />
         {/* Handle drag sisi kanan */}
         <button
           type="button"
-          onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
           onPointerDown={startResize}
           aria-label="Geser sisi kanan untuk mengubah lebar"
           title="Geser untuk mengubah lebar"
           className={`absolute right-0 top-1/2 z-30 h-7 w-2.5 -translate-y-1/2 translate-x-1/2 cursor-ew-resize rounded-full border border-paper bg-accent shadow transition-opacity ${
-            selected || dragging ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+            selected || dragging
+              ? "opacity-100"
+              : "opacity-0 group-hover:opacity-100"
           }`}
         />
       </div>
@@ -143,13 +179,25 @@ export const AcademicImage = TiptapNode.create({
   },
 });
 
-export function buildChartDataUrl(title: string, kind: "bar" | "line", rowsText: string): string {
+export function buildChartDataUrl(
+  title: string,
+  kind: "bar" | "line",
+  rowsText: string
+): string {
   const rows = rowsText
     .split("\n")
     .map((l) => l.split(",").map((p) => p.trim()))
-    .filter((parts) => parts.length >= 2 && Number.isFinite(parseFloat(parts[1])))
+    .filter(
+      (parts) => parts.length >= 2 && Number.isFinite(parseFloat(parts[1]))
+    )
     .map(([label, val]) => ({ label, value: parseFloat(val) }));
-  const data = rows.length > 0 ? rows : [{ label: "Data A", value: 10 }, { label: "Data B", value: 20 }];
+  const data =
+    rows.length > 0
+      ? rows
+      : [
+          { label: "Data A", value: 10 },
+          { label: "Data B", value: 20 },
+        ];
   const maxVal = Math.max(...data.map((d) => d.value), 1);
   const w = 520;
   const h = 280;
@@ -181,11 +229,16 @@ export function buildChartDataUrl(title: string, kind: "bar" | "line", rowsText:
       y: padT + plotH - (d.value / maxVal) * plotH,
       ...d,
     }));
-    const poly = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
-    seriesSvg = `<polyline fill="none" stroke="#365d4c" stroke-width="2.5" points="${poly}" />` +
+    const poly = pts
+      .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
+      .join(" ");
+    seriesSvg =
+      `<polyline fill="none" stroke="#365d4c" stroke-width="2.5" points="${poly}" />` +
       pts
         .map(
-          (p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4" fill="#365d4c" />
+          (
+            p
+          ) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4" fill="#365d4c" />
             <text x="${p.x.toFixed(1)}" y="${(p.y - 9).toFixed(1)}" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#203a32">${p.value}</text>
             <text x="${p.x.toFixed(1)}" y="${h - 22}" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#55655d">${escapeHtml(p.label.slice(0, 12))}</text>`
         )
@@ -208,7 +261,8 @@ export const TextHighlight = Mark.create({
       color: {
         default: "#fef08a",
         parseHTML: (el) => (el as HTMLElement).style.backgroundColor || null,
-        renderHTML: (attrs) => (attrs.color ? { style: `background-color: ${attrs.color}` } : {}),
+        renderHTML: (attrs) =>
+          attrs.color ? { style: `background-color: ${attrs.color}` } : {},
       },
     };
   },
@@ -228,7 +282,10 @@ export const HIGHLIGHT_COLORS = [
 ] as const;
 
 export function tsvToHtmlTable(plain: string): string | null {
-  const lines = plain.replace(/\r\n/g, "\n").split("\n").filter((l) => l.trim().length > 0);
+  const lines = plain
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .filter((l) => l.trim().length > 0);
   if (lines.length < 2 || !lines.every((l) => l.includes("\t"))) return null;
   const rows = lines.map((l) => l.split("\t").map((c) => c.trim()));
   const cols = Math.max(...rows.map((r) => r.length));
@@ -239,14 +296,29 @@ export function tsvToHtmlTable(plain: string): string | null {
     while (out.length < cols) out.push("");
     return out;
   };
-  const headHtml = `<thead><tr>${pad(header).map((c) => `<th>${escapeHtml(c)}</th>`).join("")}</tr></thead>`;
-  const bodyHtml = body.map((r) => `<tr>${pad(r).map((c) => `<td>${escapeHtml(c)}</td>`).join("")}</tr>`).join("");
+  const headHtml = `<thead><tr>${pad(header)
+    .map((c) => `<th>${escapeHtml(c)}</th>`)
+    .join("")}</tr></thead>`;
+  const bodyHtml = body
+    .map(
+      (r) =>
+        `<tr>${pad(r)
+          .map((c) => `<td>${escapeHtml(c)}</td>`)
+          .join("")}</tr>`
+    )
+    .join("");
   return `<table>${headHtml}<tbody>${bodyHtml}</tbody></table>`;
 }
 
 export function isMarkdownTableText(plain: string): boolean {
-  const lines = plain.replace(/\r\n/g, "\n").split("\n").map((l) => l.trim()).filter(Boolean);
-  return lines.length >= 2 && lines.filter((l) => /^\|.*\|$/.test(l)).length >= 2;
+  const lines = plain
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  return (
+    lines.length >= 2 && lines.filter((l) => /^\|.*\|$/.test(l)).length >= 2
+  );
 }
 
 export function sanitizePastedHtmlTable(html: string): string | null {
@@ -268,10 +340,16 @@ export function sanitizePastedHtmlTable(html: string): string | null {
           const colspan = cell.getAttribute("colspan");
           const rowspan = cell.getAttribute("rowspan");
           const attrs = [
-            colspan && Number(colspan) > 1 ? ` colspan="${Number(colspan)}"` : "",
-            rowspan && Number(rowspan) > 1 ? ` rowspan="${Number(rowspan)}"` : "",
+            colspan && Number(colspan) > 1
+              ? ` colspan="${Number(colspan)}"`
+              : "",
+            rowspan && Number(rowspan) > 1
+              ? ` rowspan="${Number(rowspan)}"`
+              : "",
           ].join("");
-          const text = escapeHtml((cell.textContent || "").replace(/\s+/g, " ").trim());
+          const text = escapeHtml(
+            (cell.textContent || "").replace(/\s+/g, " ").trim()
+          );
           return `<${tag}${attrs}>${text}</${tag}>`;
         })
         .join("");
@@ -390,29 +468,60 @@ export const ParagraphIndent = Extension.create({
   addKeyboardShortcuts() {
     return {
       Tab: () => {
-        if (this.editor.isActive("bulletList") || this.editor.isActive("orderedList") || this.editor.isActive("table")) {
+        if (
+          this.editor.isActive("bulletList") ||
+          this.editor.isActive("orderedList") ||
+          this.editor.isActive("table")
+        ) {
           return false;
         }
         const attrs = this.editor.getAttributes("paragraph");
         const left = Number(attrs.indentLeft) || 0;
         const special = (attrs.specialIndent as SpecialIndent) || "none";
         if (left === 0 && special === "none") {
-          return this.editor.chain().focus().updateAttributes("paragraph", { specialIndent: "first-line", specialBy: 1.27 }).run();
+          return this.editor
+            .chain()
+            .focus()
+            .updateAttributes("paragraph", {
+              specialIndent: "first-line",
+              specialBy: 1.27,
+            })
+            .run();
         }
-        return this.editor.chain().focus().updateAttributes("paragraph", { indentLeft: Number((left + 1.27).toFixed(2)) }).run();
+        return this.editor
+          .chain()
+          .focus()
+          .updateAttributes("paragraph", {
+            indentLeft: Number((left + 1.27).toFixed(2)),
+          })
+          .run();
       },
       "Shift-Tab": () => {
-        if (this.editor.isActive("bulletList") || this.editor.isActive("orderedList") || this.editor.isActive("table")) {
+        if (
+          this.editor.isActive("bulletList") ||
+          this.editor.isActive("orderedList") ||
+          this.editor.isActive("table")
+        ) {
           return false;
         }
         const attrs = this.editor.getAttributes("paragraph");
         const left = Number(attrs.indentLeft) || 0;
         const special = (attrs.specialIndent as SpecialIndent) || "none";
         if (left > 0) {
-          return this.editor.chain().focus().updateAttributes("paragraph", { indentLeft: Math.max(0, Number((left - 1.27).toFixed(2))) }).run();
+          return this.editor
+            .chain()
+            .focus()
+            .updateAttributes("paragraph", {
+              indentLeft: Math.max(0, Number((left - 1.27).toFixed(2))),
+            })
+            .run();
         }
         if (special !== "none") {
-          return this.editor.chain().focus().updateAttributes("paragraph", { specialIndent: "none" }).run();
+          return this.editor
+            .chain()
+            .focus()
+            .updateAttributes("paragraph", { specialIndent: "none" })
+            .run();
         }
         return true;
       },
@@ -428,7 +537,9 @@ export const StyledOrderedList = OrderedList.extend({
         default: "decimal",
         parseHTML: (el) => (el as HTMLElement).style.listStyleType || "decimal",
         renderHTML: (attrs) =>
-          attrs.listStyleType ? { style: `list-style-type: ${attrs.listStyleType}` } : {},
+          attrs.listStyleType
+            ? { style: `list-style-type: ${attrs.listStyleType}` }
+            : {},
       },
     };
   },
@@ -442,7 +553,23 @@ export const StyledBulletList = BulletList.extend({
         default: "disc",
         parseHTML: (el) => (el as HTMLElement).style.listStyleType || "disc",
         renderHTML: (attrs) =>
-          attrs.listStyleType ? { style: `list-style-type: ${attrs.listStyleType}` } : {},
+          attrs.listStyleType
+            ? { style: `list-style-type: ${attrs.listStyleType}` }
+            : {},
+      },
+    };
+  },
+});
+
+export const AcademicTable = Table.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      landscape: {
+        default: false,
+        parseHTML: (el: HTMLElement) => el.hasAttribute("data-landscape"),
+        renderHTML: (attrs: Record<string, unknown>) =>
+          attrs.landscape ? { "data-landscape": "true" } : {},
       },
     };
   },
@@ -482,7 +609,8 @@ export function makeCaseTransformer(mode: CaseMode) {
     for (const ch of text) {
       if (mode === "lower") out += ch.toLowerCase();
       else if (mode === "upper") out += ch.toUpperCase();
-      else if (mode === "toggle") out += ch === ch.toUpperCase() ? ch.toLowerCase() : ch.toUpperCase();
+      else if (mode === "toggle")
+        out += ch === ch.toUpperCase() ? ch.toLowerCase() : ch.toUpperCase();
       else if (mode === "sentence") {
         if (isLetter(ch)) {
           out += newSentence ? ch.toUpperCase() : ch.toLowerCase();

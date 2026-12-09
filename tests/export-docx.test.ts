@@ -12,6 +12,7 @@ import {
   extractSyncedCaptions,
   formatAutoSourceLine,
   hasFollowingSourceLine,
+  landscapePageSize,
 } from "@/lib/exportDocx";
 import { CAPTION_LINE, academicTextToHtml } from "@/lib/rich-text";
 import type { Project } from "@/lib/types";
@@ -76,6 +77,65 @@ test("buildDocxDocument supports F4 / Folio paper size and chapter_arabic_arabic
   const doc = await buildDocxDocument(project);
   const buffer = await Packer.toBuffer(doc);
   assert.ok(buffer.byteLength > 1000);
+});
+
+test("landscapePageSize menukar lebar dan tinggi hanya saat landscape", () => {
+  assert.deepEqual(landscapePageSize(false, 11906, 16838), {
+    width: 11906,
+    height: 16838,
+  });
+  assert.deepEqual(landscapePageSize(true, 11906, 16838), {
+    width: 16838,
+    height: 11906,
+  });
+});
+
+test("landscape section carries LANDSCAPE orientation and swapped size", async () => {
+  const { PageOrientation } = await import("docx");
+  const doc = await buildDocxDocument({
+    id: "p",
+    title: "Uji",
+    chapters: [
+      {
+        id: "1",
+        chapter_number: 1,
+        title: "Pendahuluan",
+        subchapters: [],
+        is_locked: false,
+        content:
+          "Portrait awal.\n[LANDSCAPE]\nTabel 1.1 Data\n| A | B |\n| --- | --- |\n| 1 | 2 |\nSumber: Olahan (2026)\nPortrait akhir.",
+      },
+    ],
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  } as any);
+
+  // Reaches into docx internals to assert OOXML page size, which has no public API.
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const body = (doc as any).Document.View.Body;
+  const allSections = [
+    ...(body.sectionParagraphs?.values() || []),
+    ...(body.sections || []),
+  ];
+  const pageSizeAttrs = (section: any) => {
+    const pgSz = section.root.find((e: any) => e.rootKey === "w:pgSz");
+    return Object.fromEntries(
+      Object.values(pgSz.root[0].root).map((v: any) => [v.key, v.value])
+    );
+  };
+
+  const landscapeSection = allSections.find(
+    (s: any) => pageSizeAttrs(s)["w:orient"] === PageOrientation.LANDSCAPE
+  );
+  /* eslint-enable @typescript-eslint/no-explicit-any */
+  assert.ok(landscapeSection);
+  const landscapeAttrs = pageSizeAttrs(landscapeSection);
+  assert.equal(landscapeAttrs["w:w"], 16838);
+  assert.equal(landscapeAttrs["w:h"], 11906);
+
+  const portraitAttrs = pageSizeAttrs(allSections[0]);
+  assert.equal(portraitAttrs["w:w"], 11906);
+  assert.equal(portraitAttrs["w:h"], 16838);
+  assert.equal(portraitAttrs["w:orient"], PageOrientation.PORTRAIT);
 });
 
 test("CAPTION_LINE matches formal table/figure captions but not prose sentences", () => {

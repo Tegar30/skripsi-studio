@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   BLADER_PARAGRAPH_RULES,
   STRUCTURED_LIST_EXCEPTION,
+  TABLE_EXCEPTION,
   buildParagraphSystemInstruction,
   sanitizeParagraphOutput,
 } from "../src/lib/writing-rules";
@@ -22,6 +23,10 @@ test("structured list exception only appears when enabled", () => {
   assert.ok(!prose.includes(STRUCTURED_LIST_EXCEPTION));
   assert.ok(structured.includes(STRUCTURED_LIST_EXCEPTION));
   assert.ok(structured.includes("A., B., C."));
+});
+
+test("TABLE_EXCEPTION memuat instruksi [LANDSCAPE]", () => {
+  assert.match(TABLE_EXCEPTION, /\[LANDSCAPE\]/);
 });
 
 test("sanitize replaces em dash and en dash with comma while preserving numeric ranges", () => {

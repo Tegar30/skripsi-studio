@@ -1,8 +1,15 @@
 // Self-check jembatan teks akademik <-> HTML (tanpa DOM: hanya arah teks->HTML).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { academicTextToHtml, LIST_MARKERS } from "../src/lib/rich-text";
-import { parseLayoutPreferences, FONT_SIZE_OPTIONS } from "../src/lib/preferences";
+import {
+  academicTextToHtml,
+  withLandscapeMarker,
+  LIST_MARKERS,
+} from "../src/lib/rich-text";
+import {
+  parseLayoutPreferences,
+  FONT_SIZE_OPTIONS,
+} from "../src/lib/preferences";
 
 test("subscript, superscript, color, size and font markers convert to safe HTML", () => {
   const html = academicTextToHtml(
@@ -52,8 +59,33 @@ test("font size options cover 8..20 pt", () => {
   assert.equal(FONT_SIZE_OPTIONS[FONT_SIZE_OPTIONS.length - 1], 20);
 });
 
+test("academicTextToHtml: [LANDSCAPE] menandai tabel berikutnya", () => {
+  const html = academicTextToHtml(
+    ["[LANDSCAPE]", "Tabel 4.1 X", "| A | B |", "|---|---|", "| 1 | 2 |"].join(
+      "\n"
+    )
+  );
+  assert.match(html, /<table[^>]*data-landscape="true"/);
+  assert.ok(!html.includes("[LANDSCAPE]"));
+  assert.match(html, /Tabel 4\.1 X/);
+});
+
+test("academicTextToHtml: tabel tanpa marker tidak berubah", () => {
+  const html = academicTextToHtml("| A | B |\n|---|---|\n| 1 | 2 |");
+  assert.ok(!html.includes("data-landscape"));
+});
+
+test("withLandscapeMarker: bolak-balik marker", () => {
+  assert.equal(withLandscapeMarker("| A |", true), "[LANDSCAPE]\n| A |");
+  assert.equal(withLandscapeMarker("| A |", false), "| A |");
+});
+
 test("layout preferences parser is stable for export priority", () => {
-  const layout = parseLayoutPreferences({ font_body: "Arial", size_body: 11, numbering_style: "arab_dot" });
+  const layout = parseLayoutPreferences({
+    font_body: "Arial",
+    size_body: 11,
+    numbering_style: "arab_dot",
+  });
   assert.equal(layout.font_body, "Arial");
   assert.equal(layout.size_body, 11);
   assert.equal(layout.numbering_style, "arab_dot");

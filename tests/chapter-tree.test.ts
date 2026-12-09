@@ -4,6 +4,10 @@ import {
   parseChapterSections,
   toRomanNumeral,
   splitGeneratedSubsections,
+  buildGeneratedSubchapters,
+  canSpawnChildren,
+  directChildSubchapters,
+  isSubchapterLocked,
 } from "@/lib/chapter-tree";
 
 test("parseChapterSections: pisahkan section berdasarkan heading ## - ####", () => {
@@ -71,4 +75,97 @@ test("splitGeneratedSubsections: sub-bab tanpa body dibuang", () => {
   );
   // hanya 1 sub-bab valid -> null (butuh >= 2)
   assert.equal(result, null);
+});
+
+test("splitGeneratedSubsections: depth relatif terhadap heading terdangkal", () => {
+  const result = splitGeneratedSubsections(
+    "intro\n\n### A\nisi a\n\n#### A1\nisi a1\n\n### B\nisi b\n"
+  );
+  assert.ok(result);
+  assert.deepEqual(
+    result.subsections.map((s) => [s.title, s.depth]),
+    [
+      ["A", 1],
+      ["A1", 2],
+      ["B", 1],
+    ]
+  );
+});
+
+test("splitGeneratedSubsections: semua heading sama dalam -> depth 1", () => {
+  const result = splitGeneratedSubsections("### A\nisi a\n\n### B\nisi b\n");
+  assert.ok(result);
+  assert.deepEqual(
+    result.subsections.map((s) => s.depth),
+    [1, 1]
+  );
+});
+
+test("lock helpers: locked dan batas level", () => {
+  assert.equal(
+    isSubchapterLocked({ id: "1.1", title: "A", locked: true }),
+    true
+  );
+  assert.equal(isSubchapterLocked(null), false);
+  assert.equal(canSpawnChildren({ id: "1.1", title: "A", level: 2 }), true);
+  assert.equal(
+    canSpawnChildren({ id: "1.1", title: "A", level: 2, locked: true }),
+    false
+  );
+  assert.equal(canSpawnChildren({ id: "1.1.1", title: "A", level: 4 }), false);
+});
+
+test("directChildSubchapters: hanya anak langsung yang enabled, urut order", () => {
+  const kids = directChildSubchapters(
+    [
+      { id: "1.1.2", title: "B", parent_id: "1.1", order: 2 },
+      { id: "1.1.1", title: "A", parent_id: "1.1", order: 1 },
+      { id: "1.1.1.1", title: "A1", parent_id: "1.1.1", order: 1 },
+      { id: "1.1.3", title: "C", parent_id: "1.1", order: 3, enabled: false },
+    ],
+    "1.1"
+  );
+  assert.deepEqual(
+    kids.map((s) => s.id),
+    ["1.1.1", "1.1.2"]
+  );
+});
+
+test("buildGeneratedSubchapters: rantai parent sesuai depth", () => {
+  const { subchapters, bodies } = buildGeneratedSubchapters({
+    parentId: "1.1",
+    parentLevel: 2,
+    orderStart: 0,
+    seed: "s",
+    subsections: [
+      { title: "A", body: "isi a", depth: 1 },
+      { title: "A1", body: "isi a1", depth: 2 },
+      { title: "B", body: "isi b", depth: 1 },
+    ],
+  });
+  assert.deepEqual(
+    subchapters.map((s) => s.level),
+    [3, 4, 3]
+  );
+  assert.equal(subchapters[1].parent_id, subchapters[0].id);
+  assert.equal(subchapters[2].parent_id, "1.1");
+  assert.equal(bodies[subchapters[1].id], "isi a1");
+  assert.equal(subchapters[0].order, 1);
+});
+
+test("buildGeneratedSubchapters: level diklamp ke 4", () => {
+  const { subchapters } = buildGeneratedSubchapters({
+    parentId: "1.1.1",
+    parentLevel: 3,
+    orderStart: 0,
+    seed: "s",
+    subsections: [
+      { title: "X", body: "x", depth: 1 },
+      { title: "Y", body: "y", depth: 2 },
+    ],
+  });
+  assert.deepEqual(
+    subchapters.map((s) => s.level),
+    [4, 4]
+  );
 });
