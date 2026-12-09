@@ -2,10 +2,10 @@
   "version": 1,
   "sessions": {
     "e5c38c0e-19c5-4b7d-85dc-4b9dff989eb5": {
-      "updatedAt": 1796773375676,
+      "updatedAt": 1796775080887,
       "files": {
         "C:\\Users\\Administrator\\.copilot\\repos\\copilot-worktrees\\web-skripsi\\tegar30-jubilant-spoon\\src\\app\\api\\ai\\generate\\route.ts": {
-          "editCount": 11,
+          "editCount": 15,
           "findings": []
         },
         "C:\\Users\\Administrator\\.copilot\\repos\\copilot-worktrees\\web-skripsi\\tegar30-jubilant-spoon\\src\\lib\\ai-client.ts": {
@@ -16,6 +16,18 @@
           "editCount": 2,
           "findings": [],
           "cleanAcked": true
+        },
+        "C:\\Users\\Administrator\\.copilot\\repos\\copilot-worktrees\\web-skripsi\\tegar30-jubilant-spoon\\src\\lib\\reference-dedup.ts": {
+          "editCount": 1,
+          "findings": []
+        },
+        "C:\\Users\\Administrator\\.copilot\\repos\\copilot-worktrees\\web-skripsi\\tegar30-jubilant-spoon\\src\\app\\api\\references\\search\\route.ts": {
+          "editCount": 2,
+          "findings": []
+        },
+        "C:\\Users\\Administrator\\.copilot\\repos\\copilot-worktrees\\web-skripsi\\tegar30-jubilant-spoon\\src\\app\\(studio)\\dashboard\\studio\\[projectId]\\hooks\\useAiGeneration.ts": {
+          "editCount": 5,
+          "findings": []
         }
       }
     }

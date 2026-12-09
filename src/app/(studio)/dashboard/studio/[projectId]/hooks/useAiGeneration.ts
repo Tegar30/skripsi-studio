@@ -6,6 +6,7 @@ import {
   mergeChapterContent,
   normalizeChapterTitle,
   renumberChapterSubchapters,
+  renameChapterContentKeys,
   saveChapterContent,
   saveProject,
   splitGeneratedSubsections,
@@ -57,6 +58,8 @@ export function useAiGeneration({
   const [aiSnapshot, setAiSnapshot] = useState<string | null>(null);
   const aiAbortRef = useRef<AbortController | null>(null);
   const abortReasonRef = useRef<"timeout" | "user" | null>(null);
+  const activeSubchapterIdRef = useRef(activeSubchapter?.id);
+  activeSubchapterIdRef.current = activeSubchapter?.id;
 
   const handleCancelAi = () => {
     if (!aiAbortRef.current) return;
@@ -174,6 +177,7 @@ export function useAiGeneration({
         }));
 
         const localContents: Record<string, string> = {};
+        renameChapterContentKeys(projectId, idMap, []);
         await Promise.all(
           childEntries.map(async ({ id, body }) => {
             localContents[id] = body;
@@ -424,7 +428,7 @@ export function useAiGeneration({
           await saveChapterContent(projectId, sub.id, generated);
           updateFullDocSection(sub.id, generated);
           prevText = generated;
-          if (sub.id === activeSubchapter?.id) {
+          if (sub.id === activeSubchapterIdRef.current) {
             setContent(generated);
             wordEditorRef.current?.setHtml(academicTextToHtml(generated));
           }

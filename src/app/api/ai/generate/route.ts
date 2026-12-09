@@ -4,6 +4,10 @@ import {
   runAiGeneration,
   runParagraphAiGeneration,
 } from "@/lib/ai-client";
+import {
+  buildDeduplicationSets,
+  filterDuplicates,
+} from "@/lib/reference-dedup";
 import { withAuth } from "@/lib/route-auth";
 import { cleanText, isUuid } from "@/lib/server-validation";
 import { parseRefSettings } from "@/lib/preferences";
@@ -18,7 +22,10 @@ import {
 import { validateOutput } from "@/lib/academic/output-validator";
 import { buildAiContext, chapterRulesToResolved } from "@/lib/ai-context";
 import { createSupabaseProjectRepository } from "@/lib/project-repository";
-import { searchAcademicSources } from "@/lib/academic/source-search";
+import {
+  searchAcademicSources,
+  type SourceSearchResult,
+} from "@/lib/academic/source-search";
 import { parseChapterNumber } from "@/lib/academic/chapter-number";
 import {
   buildParagraphSystemInstruction,
@@ -266,35 +273,12 @@ export const POST = withAuth(async (request, { supabase, user }) => {
             limit: 5,
           });
         }
-        const existingDoi = new Set(
-          dbRefs
-            .map((r) =>
-              String(r.metadata?.doi ?? "")
-                .toLowerCase()
-                .trim()
-            )
-            .filter(Boolean)
+        const { seenDoi, seenTitle } = buildDeduplicationSets(dbRefs);
+        const fresh = filterDuplicates<SourceSearchResult>(
+          found,
+          seenDoi,
+          seenTitle
         );
-        const existingTitle = new Set(
-          dbRefs
-            .map((r) =>
-              String(r.metadata?.title ?? "")
-                .toLowerCase()
-                .replace(/[^a-z0-9]/g, "")
-                .slice(0, 200)
-            )
-            .filter(Boolean)
-        );
-        const fresh = found.filter((item) => {
-          const doi = (item.doi ?? "").toLowerCase().trim();
-          const title = item.title
-            .toLowerCase()
-            .replace(/[^a-z0-9]/g, "")
-            .slice(0, 200);
-          if (doi && existingDoi.has(doi)) return false;
-          if (!doi && title && existingTitle.has(title)) return false;
-          return true;
-        });
 
         if (fresh.length > 0 && project) {
           if (request.signal.aborted) {
