@@ -753,7 +753,7 @@ function EditorContent() {
               <button
                 type="button"
                 onClick={handleAutoWrite}
-                disabled={aiLoading || sectionLocked}
+                disabled={aiLoading}
                 className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md bg-ink text-sm font-semibold text-white hover:bg-accent disabled:opacity-40"
               >
                 {aiLoading && !batchProgress ? (
@@ -764,7 +764,7 @@ function EditorContent() {
                 ) : (
                   <Sparkles className="h-4 w-4" aria-hidden="true" />
                 )}
-                {sectionLocked ? "Bagian terkunci" : "Tulis Otomatis"}
+                {sectionLocked ? "Tulis Turunan (terkunci)" : "Tulis Otomatis"}
               </button>
               <button
                 type="button"
