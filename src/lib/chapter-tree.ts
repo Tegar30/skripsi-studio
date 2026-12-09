@@ -399,18 +399,23 @@ export function sortSubchaptersHierarchically(
  */
 export function splitGeneratedSubsections(text: string): {
   intro: string;
-  subsections: Array<{ title: string; body: string }>;
+  subsections: Array<{ title: string; body: string; depth: number }>;
 } | null {
   const lines = text.split(/\r?\n/);
   const introLines: string[] = [];
-  const subsections: Array<{ title: string; bodyLines: string[] }> = [];
+  const subsections: Array<{
+    title: string;
+    bodyLines: string[];
+    level: number;
+  }> = [];
 
   for (const line of lines) {
     const match = line.match(/^#{2,4}\s+(.+)$/);
     if (match) {
       const cleanTitle = match[1].replace(/^\d+(?:\.\d+)*\.?\s+/, "").trim();
       if (cleanTitle) {
-        subsections.push({ title: cleanTitle, bodyLines: [] });
+        const level = match[0].match(/^#+/)?.[0].length ?? 0;
+        subsections.push({ title: cleanTitle, bodyLines: [], level });
         continue;
       }
     }
@@ -422,12 +427,21 @@ export function splitGeneratedSubsections(text: string): {
   }
 
   const valid = subsections
-    .map((s) => ({ title: s.title, body: s.bodyLines.join("\n").trim() }))
+    .map((s) => ({
+      title: s.title,
+      body: s.bodyLines.join("\n").trim(),
+      level: s.level,
+    }))
     .filter((s) => s.body.length > 0);
 
   if (valid.length < 2) return null;
+  const minLevel = Math.min(...valid.map((s) => s.level));
   return {
     intro: introLines.join("\n").trim(),
-    subsections: valid,
+    subsections: valid.map((s) => ({
+      title: s.title,
+      body: s.body,
+      depth: s.level - minLevel + 1,
+    })),
   };
 }

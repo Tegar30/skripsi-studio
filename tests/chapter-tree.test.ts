@@ -72,3 +72,27 @@ test("splitGeneratedSubsections: sub-bab tanpa body dibuang", () => {
   // hanya 1 sub-bab valid -> null (butuh >= 2)
   assert.equal(result, null);
 });
+
+test("splitGeneratedSubsections: depth relatif terhadap heading terdangkal", () => {
+  const result = splitGeneratedSubsections(
+    "intro\n\n### A\nisi a\n\n#### A1\nisi a1\n\n### B\nisi b\n"
+  );
+  assert.ok(result);
+  assert.deepEqual(
+    result.subsections.map((s) => [s.title, s.depth]),
+    [
+      ["A", 1],
+      ["A1", 2],
+      ["B", 1],
+    ]
+  );
+});
+
+test("splitGeneratedSubsections: semua heading sama dalam -> depth 1", () => {
+  const result = splitGeneratedSubsections("### A\nisi a\n\n### B\nisi b\n");
+  assert.ok(result);
+  assert.deepEqual(
+    result.subsections.map((s) => s.depth),
+    [1, 1]
+  );
+});
