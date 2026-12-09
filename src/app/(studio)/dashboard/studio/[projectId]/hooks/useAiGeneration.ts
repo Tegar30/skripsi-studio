@@ -221,14 +221,7 @@ export function useAiGeneration({
         await refreshReferences();
         return;
       }
-      if (loadedChapterRef.current !== targetSubId) {
-        await applyGeneratedSection(targetSubId, text);
-        await refreshReferences();
-        return;
-      }
-      captureSnapshot();
-      wordEditorRef.current?.appendHtml(academicTextToHtml(text));
-      markDirty();
+      await applyGeneratedSection(targetSubId, text);
       await onSaveNow?.();
       await refreshReferences();
       return;
@@ -416,10 +409,12 @@ export function useAiGeneration({
         selectedText,
         surroundingText: surrounding,
       });
-      if (!text || loadedChapterRef.current !== targetSubId) return;
-      captureSnapshot();
-      wordEditorRef.current.replaceSelection(text);
-      markDirty();
+      if (!text) return;
+      if (loadedChapterRef.current === targetSubId && wordEditorRef.current) {
+        captureSnapshot();
+        wordEditorRef.current.replaceSelection(text);
+        markDirty();
+      }
       setSelectedText("");
       return;
     }
@@ -435,10 +430,12 @@ export function useAiGeneration({
       instruction: aiInstruction,
       currentContent: current,
     });
-    if (!text || loadedChapterRef.current !== targetSubId) return;
-    captureSnapshot();
-    wordEditorRef.current.setHtml(academicTextToHtml(text));
-    markDirty();
+    if (!text) return;
+    if (loadedChapterRef.current === targetSubId && wordEditorRef.current) {
+      captureSnapshot();
+      wordEditorRef.current.setHtml(academicTextToHtml(text));
+      markDirty();
+    }
   };
 
   const applyGeneratedSection = async (

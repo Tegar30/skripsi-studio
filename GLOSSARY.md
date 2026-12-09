@@ -24,10 +24,26 @@ _Avoid_: AI service, prompt helper, generate handler
 Hasil perakitan `buildAiContext()` — enam blok teks mandiri (kontrak blueprint, label metode, preferensi tata letak/gaya, aturan aktif, konteks bab sebelumnya, referensi terverifikasi) yang disusun tanpa I/O. Tiap fitur AI mengambil blok yang dibutuhkannya.
 _Avoid_: Rak bekal, context pack, AI context assembly
 
-**Chapter Structure Module**:
-Modul zero-I/O untuk tree renumbering, merging, context extraction, dan parsing markdown chapter sections. Pure functions testable tanpa DOM/localStorage mocks.
-_Avoid_: Chapter utils, tree helper
+**Chapter Tree**:
+Modul pure zero-I/O untuk operasi struktur bab: renumbering hierarki (1.1, 1.1.1, 1.1.1.1), merging konten, ekstraksi konteks bab sebelumnya, sorting depth-first, parsing markdown sections, dan splitting generated subsections. 12 fungsi deterministik testable tanpa DOM/localStorage mocks.
+_Avoid_: Chapter utils, tree helper, chapter service
 
 **Project Store**:
-Client persistence adapter untuk localStorage + Supabase sync. Wraps browser storage APIs, re-exports pure **Chapter Structure Module** functions untuk backward compatibility.
+Client persistence adapter untuk localStorage + Supabase sync. Wraps browser storage APIs, re-exports pure **Chapter Tree** functions untuk backward compatibility. Handles content key renaming saat renumbering.
 _Avoid_: Storage service, project manager
+
+**AI Provider Planner**:
+Pure planner module yang menentukan urutan kandidat provider AI (Gemini, OpenAI-compatible) berdasarkan: browsing provider ID, useGoogleSearch flag, dan priority user settings. Zero I/O, fully deterministic, testable via seam. Dipakai oleh AI Client sebelum retry loop transport.
+_Avoid_: Provider selector, fallback manager, AI router
+
+**Editor History Manager**:
+React hook untuk undo/redo stack dengan debounced snapshot (400ms). Zero DOM coupling via getHtml/setHtml callbacks. Testable state machine tanpa mock browser APIs.
+_Avoid_: History service, undo manager
+
+**Full Doc Synchronizer**:
+Pure module untuk build/update FullScrollSection array dari chapters + content map. Async adapter untuk initial sync dengan I/O. Separates chapter structure traversal dari persistence.
+_Avoid_: Doc builder, section manager
+
+**CSV Table Parser**:
+Pure RFC 4180-ish CSV parser + HTML table generator. Zero I/O, reusable untuk import/export workflows. Handles quoted cells, multi-delimiter support (`,` `/` `;`).
+_Avoid_: Table builder, CSV service

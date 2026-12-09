@@ -42,6 +42,7 @@ import {
 } from "./hooks/useReferences";
 import { useBlueprintSync } from "./hooks/useBlueprintSync";
 import { useAiGeneration } from "./hooks/useAiGeneration";
+import { useEditorHistory } from "./hooks/useEditorHistory";
 import type { Project, Chapter } from "@/lib/types";
 import { ChapterTree } from "@/components/structure/ChapterTree";
 import {
@@ -49,6 +50,10 @@ import {
   type WordEditorHandle,
   type FullScrollSection,
 } from "@/components/studio/WordEditor";
+import {
+  syncFullDocSectionsAsync,
+  updateFullDocSection as updateFullDocSectionPure,
+} from "@/lib/full-doc-sync";
 import BlueprintDrawer from "@/components/studio/BlueprintDrawer";
 import PreExportAuditModal from "@/components/studio/PreExportAuditModal";
 import type { PreExportAuditReport } from "@/lib/pre-export-audit";
@@ -58,6 +63,7 @@ import {
   htmlToAcademicText,
   LIST_MARKERS,
 } from "@/lib/rich-text";
+import { parseCsvRows, rowsToTableHtml } from "@/lib/csv-table-parser";
 import {
   FONT_BODY_OPTIONS,
   FONT_SIZE_OPTIONS,
@@ -74,41 +80,6 @@ import { PaperMarginSection } from "@/components/settings/PaperMarginSection";
 import { PageNumberSection } from "@/components/settings/PageNumberSection";
 import { SpacingSection } from "@/components/settings/SpacingSection";
 import { HierarchyCitationSection } from "@/components/settings/HierarchyCitationSection";
-
-function parseCsvRows(text: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = "";
-  let inQuotes = false;
-  for (let i = 0; i < text.length; i += 1) {
-    const ch = text[i];
-    if (inQuotes) {
-      if (ch === '"' && text[i + 1] === '"') {
-        cell += '"';
-        i += 1;
-      } else if (ch === '"') {
-        inQuotes = false;
-      } else {
-        cell += ch;
-      }
-    } else if (ch === '"') {
-      inQuotes = true;
-    } else if (ch === "," || ch === ";") {
-      row.push(cell.trim());
-      cell = "";
-    } else if (ch === "\n") {
-      row.push(cell.trim());
-      if (row.some((v) => v !== "")) rows.push(row);
-      row = [];
-      cell = "";
-    } else if (ch !== "\r") {
-      cell += ch;
-    }
-  }
-  row.push(cell.trim());
-  if (row.some((v) => v !== "")) rows.push(row);
-  return rows;
-}
 
 const REF_ORIGINS = [
   "Campuran",
@@ -130,34 +101,6 @@ function safeHttpUrl(raw?: string | null): string | null {
   } catch {
     return null;
   }
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-}
-
-function rowsToTableHtml(
-  rows: Array<Array<string | number | boolean>>
-): string {
-  const filled = rows.filter((row) =>
-    row.some((cell) => String(cell ?? "").trim() !== "")
-  );
-  if (filled.length === 0) return "";
-  const width = Math.max(...filled.map((row) => row.length));
-  const pad = (row: Array<string | number | boolean>) => {
-    const next = row.map((cell) => escapeHtml(String(cell ?? "").trim()));
-    while (next.length < width) next.push("");
-    return next;
-  };
-  const [header, ...body] = filled.map(pad);
-  const head = `<thead><tr>${header.map((cell) => `<th>${cell}</th>`).join("")}</tr></thead>`;
-  const bodyHtml = body
-    .map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join("")}</tr>`)
-    .join("");
-  return `<table class="academic-table" style="border-collapse:collapse;width:100%">${head}<tbody>${bodyHtml}</tbody></table><p><br></p>`;
 }
 
 function EditorContent() {
@@ -193,157 +136,41 @@ function EditorContent() {
     currentSubId: string,
     currentLiveText?: string
   ) => {
-    const items: FullScrollSection[] = [];
-    const sorted = [...chapterList].sort(
-      (a, b) => a.chapter_number - b.chapter_number
+    const sections = await syncFullDocSectionsAsync(
+      projectId,
+      chapterList,
+      currentSubId,
+      currentLiveText || "",
+      loadChapterContent
     );
-    for (const ch of sorted) {
-      for (const sub of sortSubchaptersHierarchically(ch.subchapters)) {
-        if (sub.enabled === false) continue;
-        const local =
-          sub.id === currentSubId && currentLiveText !== undefined
-            ? currentLiveText
-            : await loadChapterContent(projectId, sub.id);
-        const text = local || extractSubchapterContent(ch, sub.id);
-        items.push({
-          chapterNumber: ch.chapter_number,
-          chapterTitle: ch.title,
-          subId: sub.id,
-          subTitle: sub.title,
-          html: text
-            ? academicTextToHtml(text)
-            : '<p class="text-muted italic">(Belum ada isi)</p>',
-          isLocked: Boolean(ch.is_locked) || Boolean(sub.locked),
-        });
-      }
-    }
-    setFullDocSections(items);
+    setFullDocSections(sections);
   };
 
   const updateFullDocSection = (subId: string, text: string) => {
-    setFullDocSections((prev) =>
-      prev.map((sec) =>
-        sec.subId === subId
-          ? {
-              ...sec,
-              html: text
-                ? academicTextToHtml(text)
-                : '<p class="text-muted italic">(Belum ada isi)</p>',
-            }
-          : sec
-      )
-    );
+    setFullDocSections((prev) => updateFullDocSectionPure(prev, subId, text));
   };
+
   const [toolbarFont, setToolbarFont] = useState("Times New Roman");
   const [toolbarSize, setToolbarSize] = useState("12");
   const [layoutDraft, setLayoutDraft] = useState<LayoutPreferences>(
     parseLayoutPreferences(null)
   );
-  const [canEditorUndo, setCanEditorUndo] = useState(false);
-  const [canEditorRedo, setCanEditorRedo] = useState(false);
-  const editorHistoryRef = useRef<{
-    past: string[];
-    future: string[];
-    lastHtml: string;
-  }>({
-    past: [],
-    future: [],
-    lastHtml: "",
+
+  const editorHistory = useEditorHistory({
+    getHtml: () => wordEditorRef.current?.getHtml() || "",
+    setHtml: (html: string) => {
+      if (wordEditorRef.current) wordEditorRef.current.setHtml(html);
+    },
+    onHistoryChange: () => {
+      markDirty();
+      editorRef.current?.focus();
+    },
   });
-  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const syncHistoryFlags = () => {
-    setCanEditorUndo(editorHistoryRef.current.past.length > 0);
-    setCanEditorRedo(editorHistoryRef.current.future.length > 0);
-  };
-
-  const resetEditorHistory = (html: string) => {
-    if (undoTimerRef.current) {
-      clearTimeout(undoTimerRef.current);
-      undoTimerRef.current = null;
-    }
-    editorHistoryRef.current = { past: [], future: [], lastHtml: html };
-    syncHistoryFlags();
-  };
-
-  const flushPendingHistory = () => {
-    if (undoTimerRef.current) {
-      clearTimeout(undoTimerRef.current);
-      undoTimerRef.current = null;
-      const el = editorRef.current;
-      if (el) editorHistoryRef.current.lastHtml = el.innerHTML;
-    }
-  };
-
-  const pushSnapshotNow = () => {
-    flushPendingHistory();
-    const el = editorRef.current;
-    if (!el) return;
-    const html = el.innerHTML;
-    const h = editorHistoryRef.current;
-    if (h.past[h.past.length - 1] !== html) {
-      h.past = [...h.past.slice(-49), html];
-    }
-    h.future = [];
-    h.lastHtml = html;
-    syncHistoryFlags();
-  };
-
-  const handleEditorInputHistory = () => {
-    const el = editorRef.current;
-    if (!el) return;
-    if (!undoTimerRef.current) {
-      const h = editorHistoryRef.current;
-      if (h.past[h.past.length - 1] !== h.lastHtml) {
-        h.past = [...h.past.slice(-49), h.lastHtml];
-      }
-      h.future = [];
-      syncHistoryFlags();
-    } else {
-      clearTimeout(undoTimerRef.current);
-    }
-    undoTimerRef.current = setTimeout(() => {
-      undoTimerRef.current = null;
-      if (editorRef.current) {
-        editorHistoryRef.current.lastHtml = editorRef.current.innerHTML;
-      }
-    }, 400);
-  };
-
-  const handleEditorUndo = () => {
-    if (sectionLocked) return;
-    flushPendingHistory();
-    const el = editorRef.current;
-    const h = editorHistoryRef.current;
-    if (!el || h.past.length === 0) return;
-    const prev = h.past.pop()!;
-    h.future.push(el.innerHTML);
-    el.innerHTML = prev;
-    h.lastHtml = prev;
-    syncHistoryFlags();
-    markDirty();
-    el.focus();
-  };
-
-  const handleEditorRedo = () => {
-    if (sectionLocked) return;
-    flushPendingHistory();
-    const el = editorRef.current;
-    const h = editorHistoryRef.current;
-    if (!el || h.future.length === 0) return;
-    const next = h.future.pop()!;
-    h.past.push(el.innerHTML);
-    el.innerHTML = next;
-    h.lastHtml = next;
-    syncHistoryFlags();
-    markDirty();
-    el.focus();
-  };
 
   const setEditorContent = (text: string) => {
     const html = academicTextToHtml(text);
     wordEditorRef.current?.setHtml(html);
-    resetEditorHistory(html);
+    editorHistory.reset(html);
   };
 
   const readEditorText = (): string => {
@@ -429,11 +256,9 @@ function EditorContent() {
   const markDirty = () => setSaved(false);
 
   const exec = (command: string, value?: string) => {
-    pushSnapshotNow();
+    editorHistory.pushSnapshot();
     editorRef.current?.focus();
     document.execCommand(command, false, value);
-    if (editorRef.current)
-      editorHistoryRef.current.lastHtml = editorRef.current.innerHTML;
     markDirty();
   };
 
@@ -441,7 +266,7 @@ function EditorContent() {
   const applyFontSize = (pt: number) => {
     const el = editorRef.current;
     if (!el) return;
-    pushSnapshotNow();
+    editorHistory.pushSnapshot();
     el.focus();
     document.execCommand("fontSize", false, "7");
     el.querySelectorAll('font[size="7"]').forEach((node) => {
@@ -450,17 +275,14 @@ function EditorContent() {
       span.innerHTML = node.innerHTML;
       node.replaceWith(span);
     });
-    editorHistoryRef.current.lastHtml = el.innerHTML;
     markDirty();
   };
 
   const insertMarker = (marker: string) => {
     if (sectionLocked) return;
-    pushSnapshotNow();
+    editorHistory.pushSnapshot();
     editorRef.current?.focus();
     document.execCommand("insertText", false, `${marker} `);
-    if (editorRef.current)
-      editorHistoryRef.current.lastHtml = editorRef.current.innerHTML;
     markDirty();
   };
 
