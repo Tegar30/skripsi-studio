@@ -254,6 +254,103 @@ export function useAiGeneration({
     return lastText;
   };
 
+  // Shared Phase 2 materialization: builds temp children from spawnRecords,
+  // renumbers once, remaps text keys, saves, sets chapters + saves project,
+  // merges chapter content, and returns the final chapter.
+  // Also updates the editor if the active sub-bab was written.
+  const materializePhase2 = async (baseChapter: Chapter): Promise<Chapter> => {
+    const allTempChildren: SubChapter[] = [];
+
+    for (const record of spawnRecords) {
+      const { subchapters: tempChildren } = buildGeneratedSubchapters({
+        parentId: record.parentId,
+        parentLevel: record.parentLevel,
+        subsections: record.subsections,
+        orderStart: record.orderStart,
+        seed: crypto.randomUUID().slice(0, 8),
+      });
+
+      allTempChildren.push(...tempChildren);
+    }
+
+    // Append temp children to base chapter subchapters
+    const updatedSubchapters = [
+      ...(baseChapter.subchapters ?? []),
+      ...allTempChildren,
+    ];
+
+    // Renumber ONCE
+    const chapterForRenumber: Chapter = {
+      ...baseChapter,
+      subchapters: updatedSubchapters,
+    };
+    const { chapter: renumberedChapter, idMap } = renumberChapterSubchapters({
+      ...chapterForRenumber,
+      subchapters: updatedSubchapters,
+    });
+
+    // Remap collected text keys through idMap
+    const remappedTexts: Record<string, string> = {};
+    for (const [id, text] of Object.entries(generatedTexts)) {
+      const newId = idMap[id] ?? id;
+      remappedTexts[newId] = text;
+    }
+
+    // Save each text
+    await Promise.all(
+      Object.entries(remappedTexts).map(async ([id, text]) =>
+        saveChapterContent(projectId, id, text)
+      )
+    );
+
+    // Set chapters + save project
+    const chapterToSave = {
+      ...baseChapter,
+      subchapters: updatedSubchapters,
+      content: "",
+      is_locked: baseChapter.is_locked,
+      guidelineNote: baseChapter.guidelineNote,
+    };
+    const updatedChapters = chapters.map((ch) =>
+      ch.id === chapterToSave.id ? renumberedChapter : ch
+    );
+    setChapters(updatedChapters);
+    await saveProject({
+      ...project,
+      chapters: updatedChapters,
+    } as unknown as Project);
+
+    // Merge chapter content
+    const finalTargetId = idMap[chapterToSave.id] ?? chapterToSave.id;
+    const mergedContent = mergeChapterContent(
+      renumberedChapter,
+      finalTargetId,
+      "",
+      remappedTexts
+    );
+
+    // Update the active chapter
+    const finalChapter: Chapter = {
+      ...renumberedChapter,
+      content: mergedContent,
+    };
+    const finalChapters = chapters.map((ch) =>
+      ch.id === chapterToSave.id ? finalChapter : ch
+    );
+    setChapters(finalChapters);
+    await saveProject({
+      ...project,
+      chapters: finalChapters,
+    } as unknown as Project);
+
+    setAiNotice(
+      `Dibuat ${allTempChildren.length} anak sub-bab otomatis di bawah ${chapterToSave.id}.`
+    );
+    await refreshReferences();
+
+    return finalChapter;
+  };
+
   const handleAutoWrite = async () => {
     // Chapter-level lock still aborts the whole flow
     if (activeChapter?.is_locked) return;
@@ -320,104 +417,7 @@ export function useAiGeneration({
 
     // Phase 2: materialize (only if spawn records exist)
     if (spawnRecords.length > 0) {
-      // Build temp children per record
-      const allTempChildren: SubChapter[] = [];
-
-      for (const record of spawnRecords) {
-        const { subchapters: tempChildren } = buildGeneratedSubchapters({
-          parentId: record.parentId,
-          parentLevel: record.parentLevel,
-          subsections: record.subsections,
-          orderStart: record.orderStart,
-          seed: crypto.randomUUID().slice(0, 8),
-        });
-
-        allTempChildren.push(...tempChildren);
-      }
-
-      // Append temp children to active chapter subchapters
-      const updatedSubchapters = [
-        ...(activeChapter?.subchapters ?? []),
-        ...allTempChildren,
-      ];
-
-      // Renumber ONCE
-      const chapterForRenumber: Chapter = activeChapter ?? {
-        id: targetSubIdRef,
-        chapter_number: 1,
-        title: "",
-        subchapters: [],
-        content: "",
-        is_locked: false,
-      };
-      const { chapter: renumberedChapter, idMap } = renumberChapterSubchapters({
-        ...chapterForRenumber,
-        subchapters: updatedSubchapters,
-      });
-
-      // Remap collected text keys through idMap
-      const remappedTexts: Record<string, string> = {};
-      for (const [id, text] of Object.entries(generatedTexts)) {
-        const newId = idMap[id] ?? id;
-        remappedTexts[newId] = text;
-      }
-
-      // Save each text
-      await Promise.all(
-        Object.entries(remappedTexts).map(async ([id, text]) =>
-          saveChapterContent(projectId, id, text)
-        )
-      );
-
-      // Set chapters + save project
-      const chapterToSave = activeChapter ?? {
-        id: targetSubIdRef,
-        chapter_number: 1,
-        title: "BAB 1",
-        subchapters: [],
-        content: "",
-        is_locked: false,
-        user_id: "",
-        research_type: "",
-        method: "",
-        guidelineNote: "",
-      };
-      const updatedChapters = chapters.map((ch) =>
-        ch.id === chapterToSave.id ? renumberedChapter : ch
-      );
-      setChapters(updatedChapters);
-      await saveProject({
-        ...project,
-        chapters: updatedChapters,
-      } as unknown as Project);
-
-      // Merge chapter content
-      const finalTargetId = idMap[targetSubIdRef] ?? targetSubIdRef;
-      const mergedContent = mergeChapterContent(
-        renumberedChapter,
-        finalTargetId,
-        "",
-        remappedTexts
-      );
-
-      // Update the active chapter
-      const finalChapter: Chapter = {
-        ...renumberedChapter,
-        content: mergedContent,
-      };
-      const finalChapters = chapters.map((ch) =>
-        ch.id === chapterToSave.id ? finalChapter : ch
-      );
-      setChapters(finalChapters);
-      await saveProject({
-        ...project,
-        chapters: finalChapters,
-      } as unknown as Project);
-
-      setAiNotice(
-        `Dibuat ${allTempChildren.length} anak sub-bab otomatis di bawah ${targetSubIdRef}.`
-      );
-      await refreshReferences();
+      await materializePhase2(activeChapter!);
     } else {
       // Backward compatible: unlocked targets with no H3/H4 in AI output
       // behave as before — apply generated texts inline
@@ -520,100 +520,9 @@ export function useAiGeneration({
         // the active subchapter content update is handled by the shared Phase 2.
       }
 
-      // Phase 2: shared materialization (same logic as handleAutoWrite)
+      // Phase 2: shared materialization
       if (spawnRecords.length > 0) {
-        const allTempChildren: SubChapter[] = [];
-
-        for (const record of spawnRecords) {
-          const { subchapters: tempChildren } = buildGeneratedSubchapters({
-            parentId: record.parentId,
-            parentLevel: record.parentLevel,
-            subsections: record.subsections,
-            orderStart: record.orderStart,
-            seed: crypto.randomUUID().slice(0, 8),
-          });
-
-          allTempChildren.push(...tempChildren);
-        }
-
-        // Append temp children to active chapter subchapters
-        const updatedSubchapters = [
-          ...(targetChapter.subchapters ?? []),
-          ...allTempChildren,
-        ];
-
-        // Renumber ONCE
-        const chapterForRenumber: Chapter = {
-          ...targetChapter,
-          subchapters: updatedSubchapters,
-        };
-        const { chapter: renumberedChapter, idMap } =
-          renumberChapterSubchapters({
-            ...chapterForRenumber,
-            subchapters: updatedSubchapters,
-          });
-
-        // Remap collected text keys through idMap
-        const remappedTexts: Record<string, string> = {};
-        for (const [id, text] of Object.entries(generatedTexts)) {
-          const newId = idMap[id] ?? id;
-          remappedTexts[newId] = text;
-        }
-
-        // Save each text
-        await Promise.all(
-          Object.entries(remappedTexts).map(async ([id, text]) =>
-            saveChapterContent(projectId, id, text)
-          )
-        );
-
-        // Set chapters + save project
-        const chapterToSave = {
-          ...targetChapter,
-          id: targetChapter.id,
-          chapter_number: targetChapter.chapter_number,
-          title: targetChapter.title,
-          subchapters: updatedSubchapters,
-          content: "",
-          is_locked: targetChapter.is_locked,
-          guidelineNote: targetChapter.guidelineNote,
-        };
-        const updatedChapters = chapters.map((ch) =>
-          ch.id === chapterToSave.id ? renumberedChapter : ch
-        );
-        setChapters(updatedChapters);
-        await saveProject({
-          ...project,
-          chapters: updatedChapters,
-        } as unknown as Project);
-
-        // Merge chapter content
-        const finalTargetId = idMap[targetChapter.id] ?? targetChapter.id;
-        const mergedContent = mergeChapterContent(
-          renumberedChapter,
-          finalTargetId,
-          "",
-          remappedTexts
-        );
-
-        // Update the active chapter
-        const finalChapter: Chapter = {
-          ...renumberedChapter,
-          content: mergedContent,
-        };
-        const finalChapters = chapters.map((ch) =>
-          ch.id === chapterToSave.id ? finalChapter : ch
-        );
-        setChapters(finalChapters);
-        await saveProject({
-          ...project,
-          chapters: finalChapters,
-        } as unknown as Project);
-
-        setAiNotice(
-          `Dibuat ${allTempChildren.length} anak sub-bab otomatis di bawah ${targetChapter.id}.`
-        );
-        await refreshReferences();
+        await materializePhase2(targetChapter);
       } else {
         // Backward compatible: unlocked targets with no H3/H4 in AI output
         // behave as before — apply generated texts inline
