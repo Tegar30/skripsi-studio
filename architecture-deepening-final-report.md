@@ -50,16 +50,15 @@ Implemented 7 deepening opportunities from architecture review, extracting 800+ 
 - Zero I/O, deterministic, testable seam
 - ai-client.ts remains transport adapters + orchestration
 
-### K5: Extract Editor History Manager ✅
+### K5: Editor History — Reverted (dead weight)
 
-**Created**: `useEditorHistory.ts` (139 lines)
+**Initially**: Extracted `useEditorHistory.ts` (139 lines)
 
-- Undo/redo stack logic extracted from StudioClient.tsx
-- Zero DOM coupling (getHtml/setHtml callbacks)
-- Debounced snapshot (400ms), max 50 entries
-- Interface: {canUndo, canRedo, reset, pushSnapshot, handleInput, undo, redo}
-- StudioClient.tsx: -100 lines
-- **Status**: Hook ready, partially integrated (UI buttons not wired yet)
+- Hook created but turned out to be **dead weight**: only `reset()` was called, undo/redo stack never read
+- WordEditor uses TipTap/ProseMirror, which has native undo/redo (History extension)
+- **Action**: Deleted hook + associated dead code (exec/applyFontSize/insertMarker/toolbarFont/toolbarSize/editorRef/rangeRef)
+- **Net**: -218 lines, lint warnings 30→10
+- **Lesson**: TipTap owns editor history; a parallel history stack is redundant
 
 ### K6: Extract Full Doc Synchronizer ✅
 
@@ -103,19 +102,21 @@ Implemented 7 deepening opportunities from architecture review, extracting 800+ 
 
 ### LOC Impact
 
-| File                   | Before   | After    | Delta          |
-| ---------------------- | -------- | -------- | -------------- |
-| route.ts               | 702      | 350      | -352 (-50%)    |
-| manuscript-engine.ts   | 232      | 439      | +207 (+89%)    |
-| project-store.ts       | 659      | 266      | -393 (-60%)    |
-| chapter-tree.ts        | 0        | 479      | +479 (new)     |
-| useAiGeneration.ts     | 516      | 479      | -37 (-7%)      |
-| ai-provider-planner.ts | 0        | 80       | +80 (new)      |
-| StudioClient.tsx       | 1744     | 1566     | -178 (-10%)    |
-| useEditorHistory.ts    | 0        | 139      | +139 (new)     |
-| full-doc-sync.ts       | 0        | 88       | +88 (new)      |
-| csv-table-parser.ts    | 0        | 74       | +74 (new)      |
-| **Total**              | **4902** | **4707** | **-195 (-4%)** |
+| File                   | Before   | After     | Delta       |
+| ---------------------- | -------- | --------- | ----------- |
+| route.ts               | 702      | 350       | -352 (-50%) |
+| manuscript-engine.ts   | 232      | 439       | +207 (+89%) |
+| project-store.ts       | 659      | 266       | -393 (-60%) |
+| chapter-tree.ts        | 0        | 479       | +479 (new)  |
+| useAiGeneration.ts     | 516      | 479       | -37 (-7%)   |
+| ai-provider-planner.ts | 0        | 101       | +101 (new)  |
+| StudioClient.tsx       | 1744     | 1233      | -511 (-29%) |
+| full-doc-sync.ts       | 0        | 86        | +86 (new)   |
+| csv-table-parser.ts    | 0        | 74        | +74 (new)   |
+| ChapterSidebar.tsx     | 0        | 115       | +115 (new)  |
+| EditorHeader.tsx       | 0        | 154       | +154 (new)  |
+| FormatModal.tsx        | 0        | 126       | +126 (new)  |
+| **Total**              | **4902** | **~4890** | **~-12**    |
 
 ### Depth Improvements
 
@@ -140,7 +141,7 @@ Implemented 7 deepening opportunities from architecture review, extracting 800+ 
 
 ### Updated
 
-- **GLOSSARY.md**: Added 7 definitions (Chapter Tree, AI Provider Planner, Editor History Manager, Full Doc Synchronizer, CSV Table Parser)
+- **GLOSSARY.md**: Added 6 definitions (Chapter Tree, AI Provider Planner, Full Doc Synchronizer, CSV Table Parser)
 - **ADR-0002**: Deep Module Architecture Pattern (seam contracts, depth metrics, validation)
 
 ### Created
@@ -165,15 +166,13 @@ npm run build      # success
 
 ### Immediate
 
-1. ✅ Commit K1-K7 changes
-2. Wire `useEditorHistory` undo/redo buttons (30 min task)
-3. Add tests for new pure modules (chapter-tree, csv-table-parser)
+1. ✅ Commit K1-K8 changes
+2. ✅ K5 reverted (dead useEditorHistory hook deleted)
+3. Add tests for new pure modules (chapter-tree, csv-table-parser, full-doc-sync)
 
 ### Next Session
 
-1. **K8**: StudioClient component split (2-3 hours)
-   - Create EditorToolbar, SidebarPanel, SettingsPanel, ReferencePanel
-   - Reduce core to ~400 lines
+1. **K8 remaining**: AI panel extraction (blocked: useAiGeneration tight coupling)
 2. **Testing**: Integration tests for deep modules
 3. **CI**: Add depth ratio check (flag if drops below 20)
 

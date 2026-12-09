@@ -36,10 +36,6 @@ _Avoid_: Storage service, project manager
 Pure planner module yang menentukan urutan kandidat provider AI (Gemini, OpenAI-compatible) berdasarkan: browsing provider ID, useGoogleSearch flag, dan priority user settings. Zero I/O, fully deterministic, testable via seam. Dipakai oleh AI Client sebelum retry loop transport.
 _Avoid_: Provider selector, fallback manager, AI router
 
-**Editor History Manager**:
-React hook untuk undo/redo stack dengan debounced snapshot (400ms). Zero DOM coupling via getHtml/setHtml callbacks. Testable state machine tanpa mock browser APIs.
-_Avoid_: History service, undo manager
-
 **Full Doc Synchronizer**:
 Pure module untuk build/update FullScrollSection array dari chapters + content map. Async adapter untuk initial sync dengan I/O. Separates chapter structure traversal dari persistence.
 _Avoid_: Doc builder, section manager
