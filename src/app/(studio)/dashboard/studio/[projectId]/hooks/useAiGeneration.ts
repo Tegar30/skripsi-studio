@@ -369,9 +369,9 @@ export function useAiGeneration({
   };
 
   const handleAutoWrite = async () => {
+    resetGeneration();
     // Chapter-level lock still aborts the whole flow
     if (activeChapter?.is_locked) return;
-    resetGeneration();
 
     // Subchapter-level lock: enabled button, skips own content,
     // writes only unlocked descendants, skips spawning new children
@@ -448,8 +448,8 @@ export function useAiGeneration({
   };
 
   const handleWriteChapter = async () => {
-    if (!activeChapter || activeChapter.is_locked || aiLoading) return;
     resetGeneration();
+    if (!activeChapter || activeChapter.is_locked || aiLoading) return;
     setAiLoading(true);
     setAiError("");
     setAiNotice("");
