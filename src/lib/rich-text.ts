@@ -19,6 +19,15 @@ const PARA_FORMAT_MARKER = /^\[PF:([^\]]+)\]\s?/;
 const IMG_MARKER = /^\[IMG:([^\]]*)\](.*?)\[\/IMG\]$/;
 export const CAPTION_LINE = /^(Tabel|Gambar)\s+[IVX0-9]+[.\-]?[0-9]*/i;
 const TABLE_ROW = /^\|.*\|$/;
+const LANDSCAPE_MARKER = "[LANDSCAPE]";
+
+/** Tempelkan `[LANDSCAPE]` di depan teks tabel bila tabelnya lanskap. */
+export function withLandscapeMarker(
+  tableText: string,
+  landscape: boolean
+): string {
+  return landscape ? `${LANDSCAPE_MARKER}\n${tableText}` : tableText;
+}
 
 export function escapeHtml(text: string): string {
   return text
@@ -92,7 +101,7 @@ function isTableSeparator(line: string): boolean {
   return /^\|?[\s:|-]+\|?$/.test(line.trim()) && line.includes("-");
 }
 
-function tableToHtml(rows: string[]): string {
+function tableToHtml(rows: string[], landscape = false): string {
   const cells = rows.map(splitTableRow);
   const [header, ...body] = cells;
   const head = `<thead><tr>${header.map((cell) => `<th>${inlineToHtml(cell)}</th>`).join("")}</tr></thead>`;
@@ -102,7 +111,8 @@ function tableToHtml(rows: string[]): string {
         `<tr>${row.map((cell) => `<td>${inlineToHtml(cell)}</td>`).join("")}</tr>`
     )
     .join("");
-  return `<table class="academic-table" style="border-collapse:collapse;width:100%">${head}<tbody>${rowsHtml}</tbody></table>`;
+  const attr = landscape ? ' data-landscape="true"' : "";
+  return `<table class="academic-table"${attr} style="border-collapse:collapse;width:100%">${head}<tbody>${rowsHtml}</tbody></table>`;
 }
 
 /**
@@ -112,10 +122,16 @@ function tableToHtml(rows: string[]): string {
 export function academicTextToHtml(text: string): string {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   const html: string[] = [];
+  let landscapePending = false;
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     if (!line.trim()) continue;
+
+    if (line.trim() === LANDSCAPE_MARKER) {
+      landscapePending = true;
+      continue;
+    }
 
     if (line.trim() === "[PAGEBREAK]") {
       html.push('<hr data-page-break="true" />');
@@ -169,7 +185,10 @@ export function academicTextToHtml(text: string): string {
         i += 1;
       }
       i -= 1;
-      if (block.length) html.push(tableToHtml(block));
+      if (block.length) {
+        html.push(tableToHtml(block, landscapePending));
+        landscapePending = false;
+      }
       continue;
     }
 
@@ -335,7 +354,11 @@ function blockToText(el: HTMLElement): string {
     const alt = encodeURIComponent(el.getAttribute("alt") || "");
     return `[IMG:w=${w};al=${al};alt=${alt}]${src}[/IMG]`;
   }
-  if (tag === "table") return tableToText(el);
+  if (tag === "table")
+    return withLandscapeMarker(
+      tableToText(el),
+      el.getAttribute("data-landscape") === "true"
+    );
 
   if (tag === "ul" || tag === "ol") {
     return Array.from(el.querySelectorAll(":scope > li"))
