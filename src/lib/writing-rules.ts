@@ -62,7 +62,7 @@ export type ParagraphSystemInstruction = string & {
 };
 
 export const TABLE_EXCEPTION =
-  "PENGECUALIAN TABEL: Tabel Markdown atau matriks ringkas diizinkan untuk merangkum perbandingan teori, penelitian terdahulu, definisi operasional, atau desain penelitian.";
+  "PENGECUALIAN TABEL: Tabel Markdown atau matriks ringkas diizinkan untuk merangkum perbandingan teori, penelitian terdahulu, definisi operasional, atau desain penelitian. Jika tabel memiliki banyak kolom atau lebih lebar dari area cetak potret, tulis [LANDSCAPE] sendiri di satu baris tepat di atas caption tabel (atau tepat di atas tabelnya jika tidak ada caption).";
 
 export function buildParagraphSystemInstruction(
   baseInstruction: string,
