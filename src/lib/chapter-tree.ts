@@ -445,3 +445,66 @@ export function splitGeneratedSubsections(text: string): {
     })),
   };
 }
+
+/** Sub-bab terkunci hanya dilindungi dari edit, hapus, dan timpaan AI. */
+export function isSubchapterLocked(sub?: SubChapter | null): boolean {
+  return sub?.locked === true;
+}
+
+/** Sub-bab boleh punya anak jika tidak terkunci dan levelnya masih di bawah 4. */
+export function canSpawnChildren(sub: SubChapter): boolean {
+  return !isSubchapterLocked(sub) && subchapterLevel(sub) < 4;
+}
+
+/** Anak langsung yang aktif (`enabled !== false`), terurut berdasarkan `order`. */
+export function directChildSubchapters(
+  subchapters: SubChapter[],
+  parentId: string
+): SubChapter[] {
+  return subchapters
+    .filter((s) => s.parent_id === parentId && s.enabled !== false)
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+}
+
+/**
+ * Bangun anak sub-bab dari hasil AI: level mengikuti kedalaman relatif,
+ * induk = kedalaman terdekat yang lebih dangkal (atau `parentId`), order
+ * berurutan per induk, dan isi disimpan di `bodies` dengan ID sementara.
+ */
+export function buildGeneratedSubchapters(params: {
+  parentId: string;
+  parentLevel: number;
+  subsections: Array<{ title: string; body: string; depth: number }>;
+  orderStart: number;
+  seed: string;
+}): { subchapters: SubChapter[]; bodies: Record<string, string> } {
+  const { parentId, parentLevel, subsections, orderStart, seed } = params;
+  const subchapters: SubChapter[] = [];
+  const bodies: Record<string, string> = {};
+  const stack: Array<{ depth: number; id: string }> = [];
+  const siblingCount = new Map<string, number>([[parentId, orderStart]]);
+
+  subsections.forEach((sub, index) => {
+    while (stack.length > 0 && stack[stack.length - 1].depth >= sub.depth) {
+      stack.pop();
+    }
+    const parent = stack.length > 0 ? stack[stack.length - 1].id : parentId;
+    const order = (siblingCount.get(parent) ?? 0) + 1;
+    siblingCount.set(parent, order);
+    const id = `${parentId}.__auto_${seed}_${index + 1}`;
+    const level = Math.min(parentLevel + sub.depth, 4) as 1 | 2 | 3 | 4;
+    subchapters.push({
+      id,
+      title: sub.title,
+      parent_id: parent,
+      level,
+      order,
+      enabled: true,
+      locked: false,
+    });
+    bodies[id] = sub.body;
+    stack.push({ depth: sub.depth, id });
+  });
+
+  return { subchapters, bodies };
+}

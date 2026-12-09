@@ -12,6 +12,10 @@ import {
   collectDescendantSubchapters,
   sortSubchaptersHierarchically,
   splitGeneratedSubsections,
+  isSubchapterLocked,
+  canSpawnChildren,
+  directChildSubchapters,
+  buildGeneratedSubchapters,
 } from "./chapter-tree";
 
 const LS_PROJECTS_KEY = "skripsi_projects";
@@ -251,4 +255,8 @@ export {
   collectDescendantSubchapters,
   sortSubchaptersHierarchically,
   splitGeneratedSubsections,
+  isSubchapterLocked,
+  canSpawnChildren,
+  directChildSubchapters,
+  buildGeneratedSubchapters,
 };
