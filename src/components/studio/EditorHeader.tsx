@@ -51,7 +51,7 @@ export function EditorHeader({
   onToggleRight,
 }: EditorHeaderProps) {
   return (
-    <header className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-line bg-paper px-4 sm:px-5">
+    <header className="flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-line bg-paper px-2 sm:gap-3 sm:px-5">
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <button
           onClick={onToggleLeft}
@@ -62,7 +62,7 @@ export function EditorHeader({
         </button>
         <Link
           href="/dashboard"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-accent-soft hover:text-ink sm:h-9 sm:w-9"
+          className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-accent-soft hover:text-ink sm:flex sm:h-9 sm:w-9"
           aria-label="Kembali ke dasbor"
         >
           <ArrowLeft className="h-4 w-4" />
