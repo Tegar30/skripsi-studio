@@ -212,7 +212,9 @@ function buildTable(rows: string[][], font: string, sizeHalfPt: number): Table {
         new TableRow({
           tableHeader: rowIndex === 0,
           children: Array.from({ length: width }, (_, index) => {
-            const cell = (row[index] ?? "").replace(/\\\|/g, "|");
+            const cell = stripPlaceholderMarkers(
+              (row[index] ?? "").replace(/\\\|/g, "|")
+            );
             return new TableCell({
               children: [
                 new Paragraph({
@@ -254,6 +256,17 @@ export function hasFollowingSourceLine(
     if (!CAPTION_LINE.test(candidate)) return false;
   }
   return false;
+}
+
+export function stripPlaceholderMarkers(text: string): string {
+  return text
+    .replace(
+      /\[(?:PERLU DATA LAPANGAN|MASUKKAN DATA(?: HASIL OLAH)?|BUTUH REFERENSI)[^\]]*\]/gi,
+      ""
+    )
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\s+([.,;:])/g, "$1")
+    .trim();
 }
 
 function buildChapterParagraphs(
@@ -395,7 +408,8 @@ function buildChapterParagraphs(
       continue;
     }
 
-    let text = line;
+    let text = stripPlaceholderMarkers(line);
+    if (!text) continue;
     let alignStr: string | undefined;
     let pfRaw: string | undefined;
     for (let k = 0; k < 2; k += 1) {

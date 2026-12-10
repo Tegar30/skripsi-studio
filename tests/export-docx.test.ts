@@ -13,6 +13,7 @@ import {
   formatAutoSourceLine,
   hasFollowingSourceLine,
   landscapePageSize,
+  stripPlaceholderMarkers,
 } from "@/lib/exportDocx";
 import { CAPTION_LINE, academicTextToHtml } from "@/lib/rich-text";
 import type { Project } from "@/lib/types";
@@ -422,4 +423,40 @@ test("DAFTAR TABEL lists a real table without a numbered caption and never claim
   const xml = await zip.file("word/document.xml")!.async("string");
   assert.ok(xml.includes("Tabel 4.1 Tanpa Judul"));
   assert.ok(!xml.includes("Belum ada tabel pada naskah"));
+});
+
+test("export strips reference placeholders from DOCX body while audit still warns", async () => {
+  const content =
+    "## 1.1 Latar Belakang\nPendapatan naik [BUTUH REFERENSI: data BPS 2025] dan terus tumbuh.";
+  const doc = await buildDocxDocument({
+    id: "p-placeholder",
+    title: "Uji Placeholder",
+    chapters: [
+      {
+        id: "1",
+        chapter_number: 1,
+        title: "Pendahuluan",
+        subchapters: [],
+        is_locked: false,
+        content,
+      },
+    ],
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  } as any);
+
+  const zip = await unzipDocx(await Packer.toBuffer(doc));
+  const xml = await zip.file("word/document.xml")!.async("string");
+  assert.ok(!xml.includes("BUTUH REFERENSI"));
+  assert.ok(xml.includes("Pendapatan naik"));
+  assert.ok(xml.includes("dan terus tumbuh"));
+});
+
+test("stripPlaceholderMarkers removes markers but keeps surrounding prose", () => {
+  assert.equal(
+    stripPlaceholderMarkers(
+      "A [BUTUH REFERENSI: data] B [PERLU DATA LAPANGAN: x] C [MASUKKAN DATA HASIL OLAH: y]."
+    ),
+    "A B C."
+  );
+  assert.equal(stripPlaceholderMarkers("Tanpa penanda."), "Tanpa penanda.");
 });
