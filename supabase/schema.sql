@@ -92,13 +92,6 @@ create table if not exists public.chapters (
   constraint chapters_chapter_number_check check (chapter_number >= 1 and chapter_number <= 10)
 );
 
-alter table public.chapters
-  drop constraint if exists chapters_chapter_number_check;
-
-alter table public.chapters
-  add constraint chapters_chapter_number_check
-  check (chapter_number >= 1 and chapter_number <= 10);
-
 drop trigger if exists trg_set_chapter_lock on public.chapters;
 create trigger trg_set_chapter_lock
   before insert on public.chapters
@@ -151,6 +144,10 @@ alter table public.user_account_settings
   add column if not exists citation_style text not null default 'APA 7th',
   add column if not exists layout_preferences jsonb not null default '{}'::jsonb,
   add column if not exists writing_style_prompts jsonb not null default '{}'::jsonb;
+
+-- ponytail: kolom institution/study_program/default_citation_style/default_work_type
+-- di user_account_settings adalah warisan skema lama; kolom aktif adalah
+-- university_name, major, citation_style (lihat CREATE di atas).
 
 create table if not exists public.user_api_providers (
   id uuid primary key default gen_random_uuid(),
