@@ -93,6 +93,7 @@ test(".env.example documents every env var the app reads", async () => {
     "NEXT_PUBLIC_SUPABASE_ANON_KEY",
     "API_KEY_ENCRYPTION_SECRET",
     "SUPABASE_SERVICE_ROLE_KEY",
+    "OPENALEX_API_KEY",
   ]) {
     assert.match(example, new RegExp(`^${key}=`, "m"));
   }

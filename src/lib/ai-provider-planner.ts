@@ -40,15 +40,21 @@ export function planProviderCandidates(params: {
 
   const orderedProviders = [...userProviders].sort((a, b) => {
     if (useGoogleSearch) {
-      const aMatch =
-        a.id === browsingProviderId ? 0 : a.provider_type === "gemini" ? 1 : 2;
-      const bMatch =
-        b.id === browsingProviderId ? 0 : b.provider_type === "gemini" ? 1 : 2;
-      return aMatch - bMatch;
+      // Grounding hanya tersedia di Gemini: browsing provider → Gemini → lain.
+      const rank = (p: ProviderCandidate) =>
+        p.id === browsingProviderId ? 0 : p.provider_type === "gemini" ? 1 : 2;
+      return rank(a) - rank(b);
     }
-    const aBrowsing = a.id === browsingProviderId ? 1 : 0;
-    const bBrowsing = b.id === browsingProviderId ? 1 : 0;
-    return aBrowsing - bBrowsing;
+    // Tanpa grounding: provider non-Gemini didahulukan, Gemini jadi fallback.
+    const rank = (p: ProviderCandidate) =>
+      p.provider_type === "gemini" ? 1 : 0;
+    const diff = rank(a) - rank(b);
+    if (diff !== 0) return diff;
+    return a.id === browsingProviderId
+      ? -1
+      : b.id === browsingProviderId
+        ? 1
+        : 0;
   });
 
   const candidates: PlannedCandidate[] = [];

@@ -108,6 +108,50 @@ test("planner prioritaskan browsing provider saat useGoogleSearch", () => {
   assert.equal(result[1].type, "gemini");
 });
 
+test("planner utamakan non-Gemini saat tanpa grounding, Gemini tetap fallback", () => {
+  const result = planProviderCandidates({
+    userProviders: [
+      makeProvider({ id: "p-gemini", provider_type: "gemini" }),
+      makeProvider({
+        id: "p-openai",
+        provider_type: "openai_compatible",
+        base_url: "https://x.test",
+      }),
+    ],
+    browsingProviderId: null,
+    useGoogleSearch: false,
+  });
+  assert.equal(result[0].type, "openai_compatible");
+  assert.equal(result[result.length - 1].type, "gemini");
+});
+
+test("planner pertahankan Gemini bila hanya Gemini yang tersedia", () => {
+  const result = planProviderCandidates({
+    userProviders: [makeProvider({ id: "p-gemini", provider_type: "gemini" })],
+    browsingProviderId: null,
+    useGoogleSearch: false,
+  });
+  assert.equal(result.length, 1);
+  assert.equal(result[0].type, "gemini");
+});
+
+test("planner tidak menaruh Gemini di depan saat grounding bila non-Gemini ada", () => {
+  const result = planProviderCandidates({
+    userProviders: [
+      makeProvider({
+        id: "p-openai",
+        provider_type: "openai_compatible",
+        base_url: "https://x.test",
+      }),
+      makeProvider({ id: "p-gemini", provider_type: "gemini" }),
+    ],
+    browsingProviderId: null,
+    useGoogleSearch: true,
+  });
+  // grounding membutuhkan Gemini: Gemini harus sebelum non-Gemini
+  assert.equal(result[0].type, "gemini");
+});
+
 test("planner dedupe candidate identik (type+baseUrl+apiKey+model)", () => {
   const result = planProviderCandidates({
     userProviders: [

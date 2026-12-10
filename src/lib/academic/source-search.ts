@@ -35,6 +35,35 @@ const OPENALEX_API = "https://api.openalex.org/works";
 const CROSSREF_API = "https://api.crossref.org/works";
 const SOURCE_SEARCH_TIMEOUT_MS = 15_000;
 
+/**
+ * URL OpenAlex murni (tanpa I/O) agar bisa diuji.
+ * `api_key` hanya ditambahkan bila tersedia; tanpa key OpenAlex tetap jalan
+ * dengan anggaran gratis bersama per IP.
+ */
+export function buildOpenAlexUrl(
+  query: string,
+  options: {
+    minYear?: number;
+    language?: string;
+    limit?: number;
+    apiKey?: string;
+  } = {}
+): string {
+  const { minYear, limit = 5, language, apiKey } = options;
+  const filters = ["has_abstract:true"];
+  if (minYear) filters.push(`from_publication_date:${minYear}-01-01`);
+  if (language === "Indonesia") filters.push("language:id");
+  if (language === "Inggris") filters.push("language:en");
+  const params = new URLSearchParams({
+    filter: filters.join(","),
+    search: query,
+    "per-page": String(limit),
+  });
+  const key = (apiKey ?? "").trim();
+  if (key) params.set("api_key", key);
+  return `${OPENALEX_API}?${params.toString()}`;
+}
+
 export function normalizeDoi(raw?: string | null): string | undefined {
   if (!raw || typeof raw !== "string") return undefined;
   const cleaned = raw
@@ -67,14 +96,12 @@ export async function searchOpenAlex(
   options: SourceSearchOptions = {}
 ): Promise<SourceSearchResult[]> {
   const { minYear, limit = 5, language, sourceType } = options;
-  const encoded = encodeURIComponent(query);
-  const filters = ["has_abstract:true"];
-  if (minYear) filters.push(`from_publication_date:${minYear}-01-01`);
-  if (language === "Indonesia") filters.push("language:id");
-  if (language === "Inggris") filters.push("language:en");
-  const url =
-    `${OPENALEX_API}?filter=${filters.join(",")}&search=${encoded}` +
-    `&per-page=${limit}`;
+  const url = buildOpenAlexUrl(query, {
+    minYear,
+    language,
+    limit,
+    apiKey: process.env.OPENALEX_API_KEY,
+  });
 
   try {
     const response = await fetch(url, {

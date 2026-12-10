@@ -14,6 +14,11 @@ import {
   normalizeRecommendedMethod,
   validateCombineInput,
 } from "@/lib/brainstorm-combine";
+import { resolveBrainstormResult } from "@/lib/academic/brainstorm-sources";
+
+/** Jumlah judul hasil brainstorming dan batas sumber per judul. */
+const BRAINSTORM_TITLE_COUNT = 5;
+const SOURCES_PER_TITLE = 5;
 
 interface BrainstormSource {
   title: string;
@@ -140,8 +145,11 @@ export const POST = withAuth(async (request, { supabase, user }) => {
         };
       });
 
-      const hasEnough = mapped.some((r) => r.sources.length >= 2);
-      return hasEnough ? mapped.filter((r) => r.sources.length >= 2) : mapped;
+      const withSources = mapped.filter((r) => r.sources.length >= 1);
+      const hasEnough = withSources.some((r) => r.sources.length >= 2);
+      return hasEnough
+        ? withSources.filter((r) => r.sources.length >= 2)
+        : withSources;
     };
 
     if (action === "combine") {
@@ -244,13 +252,21 @@ export const POST = withAuth(async (request, { supabase, user }) => {
         );
       }
 
+      const combinedRecommendations = mapSourcesForRecs(
+        recommendations,
+        combinedPool,
+        validation.count,
+        true
+      );
+      if (combinedRecommendations.length === 0) {
+        return jsonError(
+          "Judul gabungan tidak dapat disertai sumber referensi nyata. Coba pilih judul lain atau tambahkan fokus.",
+          502
+        );
+      }
+
       return NextResponse.json({
-        recommendations: mapSourcesForRecs(
-          recommendations,
-          combinedPool,
-          validation.count,
-          true
-        ),
+        recommendations: combinedRecommendations,
         activeProvider: result.activeProvider,
         usedModel: result.usedModel,
       });
@@ -284,6 +300,17 @@ export const POST = withAuth(async (request, { supabase, user }) => {
       sources = sources.slice(0, 20);
     }
 
+    // Tidak ada sumber nyata sama sekali → jangan panggil AI, balas error jelas.
+    if (sources.length === 0) {
+      return NextResponse.json(
+        {
+          error:
+            "Tidak ada sumber referensi nyata yang ditemukan untuk topik ini (OpenAlex/Crossref kosong). Coba topik atau bidang yang lebih spesifik.",
+        },
+        { status: 404 }
+      );
+    }
+
     const sourceLines = sources.map(
       (source, index) =>
         `[S${index + 1}] ${source.title} — ${source.authors.slice(0, 3).join(", ")} (${source.year})${source.journal ? `. ${source.journal}` : ""}${source.doi ? `. DOI: ${source.doi}` : source.url ? `. ${source.url}` : ""}`
@@ -298,7 +325,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
       ? `metode penelitian belum ditentukan — tentukan metode yang PALING TEPAT untuk setiap judul (pilih satu dari: ${BRAINSTORM_METHODS.join(", ")})`
       : `metode "${method}"`;
 
-    const prompt = `Buat 10 rekomendasi judul ${workType} untuk topik "${topic}", bidang "${field}", lokasi "${location || "-"}", bahasa "${language}", ${methodPromptPart}.${sourceBlock}\n\n${SOURCE_SELECTION_RULE}\n\nKembalikan HANYA JSON array berisi 10 objek dengan struktur {"title": string, "description": string, "method": string, "sourceIds": string[]}. Isi description dengan deskripsi singkat 2-3 kalimat tentang fokus masalah dan arah penelitian. Jangan tambahkan teks di luar JSON.`;
+    const prompt = `Buat ${BRAINSTORM_TITLE_COUNT} rekomendasi judul ${workType} untuk topik "${topic}", bidang "${field}", lokasi "${location || "-"}", bahasa "${language}", ${methodPromptPart}.${sourceBlock}\n\n${SOURCE_SELECTION_RULE}\n\nKembalikan HANYA JSON array berisi ${BRAINSTORM_TITLE_COUNT} objek dengan struktur {"title": string, "description": string, "method": string, "sourceIds": string[]}. Isi description dengan deskripsi singkat 2-3 kalimat tentang fokus masalah dan arah penelitian. Jangan tambahkan teks di luar JSON.`;
 
     const result = await runAiGeneration({
       supabase,
@@ -317,8 +344,35 @@ export const POST = withAuth(async (request, { supabase, user }) => {
       );
     }
 
+    const resolved = resolveBrainstormResult({
+      recs: recommendations,
+      pool: sources,
+      maxTitles: BRAINSTORM_TITLE_COUNT,
+      perTitle: SOURCES_PER_TITLE,
+    });
+
+    if (resolved.error) {
+      return jsonError(resolved.error, 502);
+    }
+
+    // Normalisasi bentuk sumber agar cocok dengan tipe klien (year wajib angka).
+    const clientSource = (s: SourceSearchResult): BrainstormSource => ({
+      title: s.title,
+      authors: Array.isArray(s.authors) ? s.authors : [],
+      year: Number(s.year) || new Date().getFullYear(),
+      journal: s.journal,
+      doi: s.doi,
+      url: s.url,
+      sourceType: s.sourceType || "journal",
+      snippet: s.snippet || "",
+    });
+
     return NextResponse.json({
-      recommendations: mapSourcesForRecs(recommendations, sources, 10, false),
+      recommendations: resolved.recommendations.map((r) => ({
+        ...r,
+        isCombined: false,
+        sources: r.sources.map(clientSource),
+      })),
       activeProvider: result.activeProvider,
       usedModel: result.usedModel,
     });
