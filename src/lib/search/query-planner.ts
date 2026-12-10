@@ -1,0 +1,139 @@
+/**
+ * Query planner: pilih kategori pencarian + kata kunci per kategori.
+ * Tiga jalur: LLM JSON valid → JSON ber-code fence → heuristik kata kunci.
+ * Pure: tanpa I/O.
+ */
+
+import type { SearchPlan, SearchPlanCategory, SourceCategory } from "./types";
+import { SOURCE_CATEGORIES } from "./types";
+
+export type { SearchPlan, SearchPlanCategory, SourceCategory } from "./types";
+
+/** Pangkas daftar kategori ke maksimal 3 (aturan desain). */
+const MAX_CATEGORIES = 3;
+
+/** Buang kategori tak dikenal, maks 3, isi regionCode bila ada. */
+export function sanitizePlan(raw: unknown): SearchPlan | null {
+  if (!raw || typeof raw !== "object") return null;
+  const categories = (raw as { categories?: unknown }).categories;
+  if (!Array.isArray(categories)) return null;
+
+  const cleaned: SearchPlanCategory[] = [];
+  for (const entry of categories) {
+    if (!entry || typeof entry !== "object") continue;
+    const e = entry as Record<string, unknown>;
+    const name = String(e.name ?? "")
+      .trim()
+      .toLowerCase();
+    if (!SOURCE_CATEGORIES.includes(name as SourceCategory)) continue;
+    const keywords = String(e.keywords ?? "").trim();
+    if (!keywords) continue;
+    cleaned.push({
+      name: name as SourceCategory,
+      keywords: keywords.slice(0, 300),
+      regionCode: e.regionCode ? String(e.regionCode).slice(0, 20) : undefined,
+    });
+    if (cleaned.length >= MAX_CATEGORIES) break;
+  }
+  return cleaned.length > 0 ? { categories: cleaned } : null;
+}
+
+/** Parse keluaran LLM: JSON murni atau terbungkus blok kode ```json. */
+export function parseSearchPlan(text: string): SearchPlan | null {
+  const trimmed = text.trim();
+  const candidates: string[] = [trimmed];
+
+  // Blok kode: ```json ... ``` atau ``` ... ```
+  const fence = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fence) candidates.push(fence[1].trim());
+
+  // Objek JSON pertama di tengah teks lain.
+  const brace = trimmed.match(/\{[\s\S]*\}/);
+  if (brace) candidates.push(brace[0]);
+
+  for (const candidate of candidates) {
+    try {
+      const plan = sanitizePlan(JSON.parse(candidate));
+      if (plan) return plan;
+    } catch {
+      // coba kandidat berikutnya
+    }
+  }
+  return null;
+}
+
+/** Heuristik kata kunci → kategori, bila LLM gagal. */
+export function heuristicPlan(topic: string): SearchPlan {
+  const t = topic.toLowerCase();
+  const categories: SearchPlanCategory[] = [];
+
+  const push = (
+    name: SourceCategory,
+    keywords: string,
+    regionCode?: string
+  ) => {
+    if (categories.length >= MAX_CATEGORIES) return;
+    if (categories.some((c) => c.name === name)) return;
+    categories.push({
+      name,
+      keywords: keywords.trim().slice(0, 300),
+      regionCode,
+    });
+  };
+
+  const baseKeywords = topic.slice(0, 300);
+
+  if (
+    /bps|statistik|statistik.*data|data.*statistik|jumlah|penduduk|ekonomi|inflasi/.test(
+      t
+    )
+  ) {
+    const region = t.match(/\b\d{2}\.\d{2}\.\d{2}\b/)?.[0];
+    push("bps", baseKeywords, region ?? "0000");
+  }
+  if (/peraturan|undang|uu |pp |permendikbud|bmkg|hukum|kep\./.test(t)) {
+    push("regulation", baseKeywords);
+  }
+  if (/bmkg|gempa|cuaca|iklim|banjir|longsor/.test(t)) {
+    push("bmkg", baseKeywords, "0000");
+  }
+  if (/berita|terbaru|fenomena|kasus|event|terkini|aktual/.test(t)) {
+    push("news", baseKeywords);
+  }
+  // Academic selalu masuk: inti skripsi adalah teori/literatur.
+  if (
+    categories.length === 0 ||
+    !categories.some((c) => c.name === "academic")
+  ) {
+    if (categories.length < MAX_CATEGORIES) {
+      push("academic", baseKeywords);
+    }
+  }
+  return { categories };
+}
+
+export function buildPlannerPrompt(params: {
+  topic: string;
+  subchapterTitle: string;
+  field: string;
+  location?: string;
+}): string {
+  return `Kamu perencana pencarian referensi untuk skripsi.
+
+Topik: ${params.topic}
+Subbab: ${params.subchapterTitle}
+Bidang ilmu: ${params.field}
+Lokasi: ${params.location || "-"}
+
+Pilih MAKSIMAL 3 kategori pencarian yang paling relevan dari daftar berikut:
+- academic: artikel jurnal/buku untuk definisi dan teori (Bab II).
+- news: berita media untuk data fakta, fenomena aktual, kondisi wilayah.
+- regulation: peraturan/undang-undang (Tavily).
+- bps: data statistik resmi (Badan Pusat Statistik).
+- bmkg: data cuaca/iklim/bencana (BMKG).
+
+Kembalikan HANYA JSON tanpa teks tambahan, format:
+{"categories":[{"name":"academic","keywords":"kata kunci pencarian","regionCode":"opsional 0000 atau kode wilayah"}]}
+
+regionCode hanya untuk bps/bmkg, gunakan "0000" bila tidak spesifik.`;
+}
