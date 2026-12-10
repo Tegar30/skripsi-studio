@@ -13,6 +13,7 @@ import {
   Upload,
   Trash2,
   Undo2,
+  Download,
 } from "lucide-react";
 import {
   loadProject,
@@ -702,13 +703,28 @@ function EditorContent() {
             <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
               <Sparkles className="h-3.5 w-3.5 text-accent" /> Asisten AI
             </h2>
-            <button
-              onClick={() => setRightOpen(false)}
-              className="rounded p-1 text-muted hover:text-ink xl:hidden"
-              aria-label="Tutup asisten AI"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <div className="flex items-center gap-1 xl:hidden">
+              <button
+                onClick={() => void handleExport()}
+                disabled={exporting}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md bg-ink px-2.5 text-sm font-semibold text-white hover:bg-accent disabled:opacity-50"
+                aria-label="Ekspor DOCX"
+              >
+                {exporting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Download className="h-4 w-4" />
+                )}
+                Ekspor
+              </button>
+              <button
+                onClick={() => setRightOpen(false)}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded p-1 text-muted hover:text-ink"
+                aria-label="Tutup asisten AI"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
           <div className="flex-1 space-y-5 overflow-y-auto p-4">
             {/* Mode 1 */}
