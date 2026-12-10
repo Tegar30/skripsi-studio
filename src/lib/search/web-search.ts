@@ -9,6 +9,7 @@ import type { NormalizedSource, SourceCategory } from "./types";
 
 const TAVILY_API = "https://api.tavily.com/search";
 const OLLAMA_API = "https://ollama.com/api/web_search";
+const WEB_SEARCH_TIMEOUT = 8_000;
 
 export type WebSearchOptions = {
   includeDomains?: string[];
@@ -133,6 +134,66 @@ export function parseOllamaResponse(resp: unknown): NormalizedSource[] {
       };
     })
     .filter((s): s is NormalizedSource => s !== null);
+}
+
+/** Cari via Tavily, fallback ke Ollama. */
+export async function searchWeb(
+  query: string,
+  options: WebSearchOptions = {}
+): Promise<NormalizedSource[]> {
+  const { includeDomains, maxResults = 10 } = options;
+  const tavilyKey = process.env.TAVILY_API_KEY?.trim();
+  const ollamaKey = process.env.OLLAMA_API_KEY?.trim();
+
+  // Coba Tavily dulu
+  if (tavilyKey) {
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), WEB_SEARCH_TIMEOUT);
+      const resp = await fetch(TAVILY_API, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tavilyKey}`,
+        },
+        body: buildTavilyQuery(query, { includeDomains, maxResults }),
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+      if (resp.ok) {
+        const data = await resp.json();
+        return parseTavilyResponse(data);
+      }
+    } catch {
+      // lanjut ke Ollama
+    }
+  }
+
+  // Fallback Ollama
+  if (ollamaKey) {
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), WEB_SEARCH_TIMEOUT);
+      const resp = await fetch(OLLAMA_API, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${ollamaKey}`,
+        },
+        body: buildOllamaQuery(query, { includeDomains, maxResults }),
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+      if (resp.ok) {
+        const data = await resp.json();
+        return parseOllamaResponse(data);
+      }
+    } catch {
+      // kedua provider gagal → array kosong
+    }
+  }
+
+  return [];
 }
 
 function hostnameFromUrl(url: string): string {

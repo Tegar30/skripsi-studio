@@ -15,10 +15,10 @@ export type BmkgOptions = {
   limit?: number;
 };
 
-/** Validasi format regionCode BMKG (adm4): "31.71.01" (8 digit + titik). */
+/** Validasi format regionCode BMKG (adm4): "14.71.01.1001" (4 segmen, 12 digit + titik). */
 export function isValidBmkgRegionCode(code?: string): boolean {
   if (!code) return false;
-  return /^\d{2}\.\d{2}\.\d{2}$/.test(code.trim());
+  return /^\d{2}\.\d{2}\.\d{2}\.\d{4}$/.test(code.trim());
 }
 
 /** Bangun URL BMKG; return null bila regionCode tidak valid. */
@@ -76,4 +76,26 @@ export function parseBmkgResponse(
       };
     })
     .filter((s): s is NormalizedSource => s !== null);
+}
+
+/** Cari info BMKG; return [] bila regionCode tidak valid/gagal. */
+export async function searchBmkg(
+  query: string,
+  options: BmkgOptions = {}
+): Promise<NormalizedSource[]> {
+  const url = buildBmkgUrl(query, options);
+  if (!url) return [];
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8_000);
+  try {
+    const resp = await fetch(url, { signal: controller.signal });
+    if (!resp.ok) return [];
+    const data = await resp.json();
+    return parseBmkgResponse(data, options.regionCode);
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timeout);
+  }
 }

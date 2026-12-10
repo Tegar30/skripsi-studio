@@ -6,16 +6,16 @@ import {
   parseBmkgResponse,
 } from "../src/lib/search/bmkg";
 
-test("isValidBmkgRegionCode menerima kode adm4 8 digit (31.71.01)", () => {
-  assert.equal(isValidBmkgRegionCode("31.71.01"), true);
-  assert.equal(isValidBmkgRegionCode("32.73.05"), true);
-  assert.equal(isValidBmkgRegionCode("11.01.01"), true);
+test("isValidBmkgRegionCode menerima kode adm4 4 segmen (14.71.01.1001)", () => {
+  assert.equal(isValidBmkgRegionCode("14.71.01.1001"), true);
+  assert.equal(isValidBmkgRegionCode("31.71.01.2002"), true);
+  assert.equal(isValidBmkgRegionCode("11.01.01.0001"), true);
 });
 
-test("isValidBmkgRegionCode menolak kode BPS default 0000", () => {
+test("isValidBmkgRegionCode menolak kode BPS default 0000 dan adm3 (31.71.01)", () => {
   assert.equal(isValidBmkgRegionCode("0000"), false);
-  // "00.00.00" adalah format yang valid (8 digit + titik), walau nilainol nol
-  assert.equal(isValidBmkgRegionCode("00.00.00"), true);
+  assert.equal(isValidBmkgRegionCode("00.00.00"), false);
+  assert.equal(isValidBmkgRegionCode("31.71.01"), false);
 });
 
 test("isValidBmkgRegionCode menolak format tidak valid", () => {
@@ -33,12 +33,12 @@ test("buildBmkgUrl mengembalikan null bila regionCode tidak valid", () => {
 
 test("buildBmkgUrl membangun URL dengan parameter baku BMKG", () => {
   const url = buildBmkgUrl("gempa bumi", {
-    regionCode: "31.71.01",
+    regionCode: "31.71.01.1001",
     limit: 10,
   });
   assert.ok(url);
   assert.match(url, /^https:\/\/api\.bmkg\.go\.id/);
-  assert.match(url, /adm4=31\.71\.01/);
+  assert.match(url, /adm4=31\.71\.01\.1001/);
   assert.match(url, /limit=10/);
   assert.match(url, /q=gempa(\+|%20)bumi/);
 });
@@ -60,11 +60,11 @@ test("parseBmkgResponse memetakan item ke NormalizedSource", () => {
       },
     ],
   };
-  const result = parseBmkgResponse(resp, "31.71.01");
+  const result = parseBmkgResponse(resp, "31.71.01.1001");
   assert.equal(result.length, 1);
   assert.equal(result[0].category, "bmkg");
   assert.equal(result[0].sourceName, "BMKG");
-  assert.equal(result[0].regionCode, "31.71.01");
+  assert.equal(result[0].regionCode, "31.71.01.1001");
   assert.ok(result[0].year === 2026);
   assert.ok(result[0].url?.includes("bmkg.go.id"));
 });

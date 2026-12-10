@@ -499,8 +499,11 @@ function EditorContent() {
         journal: r.metadata?.journal,
         doi: r.metadata?.doi,
         url:
-          r.metadata?.url ||
-          (r.file_url?.startsWith("http") ? r.file_url : undefined),
+          r.metadata?.url && !r.metadata.url.startsWith("virtual://")
+            ? r.metadata.url
+            : r.file_url?.startsWith("http")
+              ? r.file_url
+              : undefined,
       }));
       const { exportProjectToDocx } = await import("@/lib/exportDocx");
       await exportProjectToDocx(
@@ -1173,6 +1176,9 @@ function EditorContent() {
                         (ref.file_url?.startsWith("http")
                           ? ref.file_url
                           : null);
+                    const isGoogleRedirect =
+                      ref.metadata?.isGoogleNewsRedirect === true;
+                    const redirectNote = ref.metadata?.redirectNote;
                     const link = safeHttpUrl(rawLink);
                     return (
                       <li
@@ -1192,6 +1198,11 @@ function EditorContent() {
                               .filter(Boolean)
                               .join(" · ") || "Metadata minim"}
                           </p>
+                          {isGoogleRedirect && redirectNote && (
+                            <p className="mt-1 text-xs text-amber-700 bg-amber-50 rounded px-2 py-1">
+                              ⚠️ {redirectNote}
+                            </p>
+                          )}
                           <div className="mt-1 flex items-center gap-3">
                             {link ? (
                               <a

@@ -21,6 +21,8 @@ export interface ReferenceItem {
     sourceType?: ReferenceSourceType;
     fileName?: string;
     verified?: boolean;
+    isGoogleNewsRedirect?: boolean;
+    redirectNote?: string;
   };
 }
 

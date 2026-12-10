@@ -23,6 +23,8 @@ import { runManuscriptGeneration } from "@/lib/academic/manuscript-engine";
 import type { Project } from "@/lib/types";
 import { enforceRateLimit } from "@/lib/rate-limit";
 
+const ENABLE_GEMINI_GROUNDING = process.env.ENABLE_GEMINI_GROUNDING === "true";
+
 type ActionMode =
   "auto_write" | "revise_selection" | "revise_instruction" | "legacy";
 
@@ -291,7 +293,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
 
     if (action === "auto_write") {
       let webGroundingNote = "";
-      if (internetSearchOn) {
+      if (internetSearchOn && ENABLE_GEMINI_GROUNDING) {
         try {
           const searchRes = await runAiGeneration({
             supabase,

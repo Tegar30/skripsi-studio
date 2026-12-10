@@ -101,6 +101,48 @@ export function useAiGeneration({
     aiAbortRef.current.abort();
   };
 
+  // Step 1: Search context references (non-blocking on failure)
+  const searchContext = async (
+    topic: string,
+    subchapterTitle: string,
+    field: string,
+    location?: string
+  ): Promise<{ added: number; plan: string[] } | null> => {
+    try {
+      const res = await authFetch("/api/search/context", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId,
+          topic,
+          subchapterTitle,
+          field,
+          location,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setAiNotice(
+          `Pencarian referensi: ${err.error || "tidak berhasil"} — melanjutkan dengan referensi yang ada.`
+        );
+        return null;
+      }
+      const data = await res.json();
+      if (data.added > 0) {
+        setAiNotice(
+          `${data.added} referensi baru ditemukan (${data.plan.join(", ")}).`
+        );
+        await refreshReferences();
+      }
+      return { added: data.added, plan: data.plan };
+    } catch (error) {
+      setAiNotice(
+        "Pencarian referensi gagal (jaringan) — melanjutkan dengan referensi yang ada."
+      );
+      return null;
+    }
+  };
+
   const callAi = async (payload: Record<string, unknown>): Promise<string> => {
     aiAbortRef.current?.abort();
     const controller = new AbortController();
@@ -373,6 +415,16 @@ export function useAiGeneration({
     // Chapter-level lock still aborts the whole flow
     if (activeChapter?.is_locked) return;
 
+    // Search context references first (non-blocking)
+    if (activeSubchapter) {
+      await searchContext(
+        project?.title || "",
+        activeSubchapter.title,
+        "Umum",
+        undefined
+      );
+    }
+
     // Subchapter-level lock: enabled button, skips own content,
     // writes only unlocked descendants, skips spawning new children
     if (isSubchapterLocked(activeSubchapter)) {
@@ -454,6 +506,15 @@ export function useAiGeneration({
     setAiError("");
     setAiNotice("");
     try {
+      // Search context references first (non-blocking)
+      if (activeChapter) {
+        await searchContext(
+          project?.title || "",
+          activeChapter.title,
+          "Umum",
+          undefined
+        );
+      }
       let targetChapter = activeChapter;
       if (
         targetChapter.chapter_number >= 2 &&

@@ -54,6 +54,10 @@ export function buildPrompt(input: BuildPromptInput): PromptBundle {
     `Analisis: ${input.method.analysisTechniques.join(", ")}`,
     `Istilah wajib: ${input.method.requiredTerms.join(", ")}`,
     `Istilah dilarang: ${input.method.forbiddenTerms.join(", ")}`,
+    "=== PERAN SUMBER REFERENSI (WAJIB DIPATUHI) ===",
+    "Sumber `academic` (jurnal/buku): HANYA untuk definisi, teori, kerangka konseptual (khususnya Bab II). DILARANG digunakan untuk data statistik terbaru, berita, atau kondisi wilayah aktual.",
+    "Sumber `news`, `bps`, `bmkg`, `regulation`: HANYA untuk data fakta, latar belakang fenomena aktual, statistik resmi, cuaca/bencana, peraturan, kondisi wilayah. DILARANG digunakan untuk definisi teori atau landasan teoritis Bab II.",
+    "Campuran peran = halusinasi. Pisahkan jelas: teori ← academic; fakta/fenomena ← non-akademik.",
     "=== STATUS DATA ===",
     input.hasData
       ? "Data awal tersedia. Gunakan hanya data yang benar-benar diberikan tanpa mengarang angka tambahan."

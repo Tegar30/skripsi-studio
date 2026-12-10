@@ -1598,11 +1598,15 @@ export function buildBibliographyParagraphs({
       const year = ref.year ? `(${ref.year}).` : "(n.d.).";
       const title = ref.title ? ` ${ref.title}.` : "";
       const journal = ref.journal ? ` ${ref.journal}.` : "";
-      const link = ref.doi
-        ? ` https://doi.org/${ref.doi}`
-        : ref.url
-          ? ` ${ref.url}`
-          : "";
+      // Skip virtual:// URLs (placeholder for sources without real URL)
+      const isVirtual = ref.url?.startsWith("virtual://") ?? false;
+      const link = isVirtual
+        ? ""
+        : ref.doi
+          ? ` https://doi.org/${ref.doi}`
+          : ref.url
+            ? ` ${ref.url}`
+            : "";
       return new Paragraph({
         alignment: AlignmentType.JUSTIFIED,
         indent: { left: cmToTwip(1.25), hanging: cmToTwip(1.25) },
