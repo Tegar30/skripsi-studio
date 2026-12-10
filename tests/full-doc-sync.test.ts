@@ -221,3 +221,38 @@ test("sheetDimensions swaps width and height for landscape preview", () => {
     heightPx: 794,
   });
 });
+
+import {
+  collectSearchText,
+  searchFromPos,
+  toPmRange,
+} from "@/components/studio/WordEditor";
+
+function fakeEditor() {
+  const nodes = [
+    { isText: true, text: "alpha " },
+    { isText: true, text: "beta alpha" },
+  ];
+  const positions = [0, 10];
+  return {
+    state: {
+      doc: {
+        descendants(
+          cb: (n: { isText: boolean; text?: string }, pos: number) => void
+        ) {
+          nodes.forEach((n, i) => cb(n, positions[i]));
+        },
+      },
+    },
+  };
+}
+
+test("collectSearchText flattens text nodes and maps back to PM positions", () => {
+  const { text, map } = collectSearchText(fakeEditor() as never);
+  assert.equal(text, "alpha \nbeta alpha\n");
+  assert.deepEqual(toPmRange(0, map), { from: 0, to: 0 });
+  assert.deepEqual(toPmRange(0, map, 3), { from: 0, to: 3 });
+  const second = toPmRange(12, map);
+  assert.equal(second?.from, 15);
+  assert.equal(searchFromPos(text, map, 15), 12);
+});

@@ -18,6 +18,11 @@ const manuscriptFont = Source_Serif_4({
 export const metadata: Metadata = {
   title: "Skripsi Studio",
   description: "Aplikasi pengelolaan dan penulisan skripsi",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: "/icon-192.png",
+    apple: "/icon-192.png",
+  },
   other: {
     "page-type": "software",
     "site-kind": "software",
@@ -46,6 +51,11 @@ export default function RootLayout({
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){});});}`,
+          }}
+        />
       </head>
       <body className="min-h-full bg-canvas font-sans text-ink antialiased">
         <a

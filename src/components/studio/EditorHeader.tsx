@@ -7,6 +7,7 @@ import {
   BookOpen,
   ClipboardCheck,
   Download,
+  FileText,
   Loader2,
   Sparkles,
   Check,
@@ -31,6 +32,8 @@ interface EditorHeaderProps {
   onOpenAudit: () => void;
   onExport: () => void;
   exporting: boolean;
+  onOpenVersions: () => void;
+  onPrintPreview: () => void;
   onToggleRight: () => void;
 }
 
@@ -48,6 +51,8 @@ export function EditorHeader({
   onOpenAudit,
   onExport,
   exporting,
+  onOpenVersions,
+  onPrintPreview,
   onToggleRight,
 }: EditorHeaderProps) {
   return (
@@ -115,6 +120,15 @@ export function EditorHeader({
           </span>
         </button>
         <button
+          type="button"
+          onClick={onOpenVersions}
+          className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md border border-line bg-paper px-2.5 text-sm font-medium text-ink hover:border-accent hover:text-accent sm:min-h-9 sm:min-w-0 sm:px-3"
+          title="Riwayat versi"
+        >
+          <Clock className="h-4 w-4" aria-hidden="true" />
+          <span className="hidden sm:inline">Riwayat</span>
+        </button>
+        <button
           onClick={onSave}
           className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md border border-line bg-paper px-2.5 text-sm font-medium text-ink hover:border-accent hover:text-accent sm:min-h-9 sm:min-w-0 sm:px-3"
         >
@@ -128,6 +142,15 @@ export function EditorHeader({
         >
           <ClipboardCheck className="h-4 w-4" />
           <span className="hidden md:inline">Audit Naskah</span>
+        </button>
+        <button
+          onClick={onPrintPreview}
+          disabled={exporting}
+          className="hidden min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md border border-line bg-paper px-2.5 text-sm font-medium text-ink hover:border-accent hover:text-accent sm:inline-flex sm:min-h-9 sm:min-w-0 sm:px-3"
+          title="Pratinjau cetak / simpan PDF"
+        >
+          <FileText className="h-4 w-4" aria-hidden="true" />
+          <span className="hidden md:inline">Pratinjau</span>
         </button>
         <button
           onClick={onExport}

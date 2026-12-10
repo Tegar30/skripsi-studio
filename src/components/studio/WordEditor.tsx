@@ -60,6 +60,7 @@ import {
 } from "lucide-react";
 import { WorkspaceRuler } from "./WorkspaceRuler";
 import { normalizeChapterTitle, toRomanNumeral } from "@/lib/project-store";
+import { findNextMatch, findPrevMatch } from "@/lib/p2p3-pure";
 import {
   AcademicImage,
   AcademicTable,
@@ -143,6 +144,63 @@ export function sheetDimensions(
 const toolBtn =
   "flex h-11 min-w-11 shrink-0 items-center justify-center rounded px-1.5 text-muted hover:bg-accent-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-40 sm:h-7 sm:min-w-7";
 const toolBtnActive = "bg-accent-soft text-ink font-semibold";
+
+/** Concatenate text nodes with a newline and remember each node's PM position. */
+export function collectSearchText(editor: {
+  state: {
+    doc: {
+      descendants: (
+        cb: (node: { isText: boolean; text?: string }, pos: number) => void
+      ) => void;
+    };
+  };
+}): { text: string; map: Array<{ flatStart: number; pmPos: number }> } {
+  const chunks: string[] = [];
+  const map: Array<{ flatStart: number; pmPos: number }> = [];
+  let length = 0;
+  editor.state.doc.descendants((node, pos) => {
+    if (node.isText && node.text) {
+      map.push({ flatStart: length, pmPos: pos });
+      chunks.push(node.text);
+      length += node.text.length;
+      chunks.push("\n");
+      length += 1;
+    }
+  });
+  return { text: chunks.join(""), map };
+}
+
+export function toPmRange(
+  flatIndex: number,
+  map: Array<{ flatStart: number; pmPos: number }>,
+  length = 0
+): { from: number; to: number } | null {
+  let current: { flatStart: number; pmPos: number } | null = null;
+  for (const entry of map) {
+    if (entry.flatStart <= flatIndex) current = entry;
+    else break;
+  }
+  if (!current) return null;
+  const offset = flatIndex - current.flatStart;
+  return {
+    from: current.pmPos + offset,
+    to: current.pmPos + offset + length,
+  };
+}
+
+/** Map a PM position back to flat text offset so next/prev resume correctly. */
+export function searchFromPos(
+  _text: string,
+  map: Array<{ flatStart: number; pmPos: number }>,
+  pmPos: number
+): number {
+  let best = 0;
+  for (const entry of map) {
+    if (entry.pmPos <= pmPos) best = entry.flatStart + (pmPos - entry.pmPos);
+    else break;
+  }
+  return Math.max(0, best);
+}
 
 export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
   function WordEditor(
@@ -1317,6 +1375,58 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
               placeholder="Ganti dengan…"
               className="h-7 w-40 rounded border border-line bg-paper px-2 text-xs text-ink focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20"
             />
+            <button
+              type="button"
+              disabled={locked || !findQuery}
+              onClick={() => {
+                if (!editor || !findQuery) return;
+                const { text, map } = collectSearchText(editor);
+                const from = editor.state.selection.to;
+                const match = findNextMatch(
+                  text,
+                  findQuery,
+                  searchFromPos(text, map, from)
+                );
+                if (!match) return;
+                const pm = toPmRange(match.from, map, findQuery.length);
+                if (pm) {
+                  editor
+                    .chain()
+                    .focus()
+                    .setTextSelection({ from: pm.from, to: pm.to })
+                    .run();
+                }
+              }}
+              className="h-7 rounded border border-line bg-paper px-2 font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-40"
+            >
+              Berikutnya
+            </button>
+            <button
+              type="button"
+              disabled={locked || !findQuery}
+              onClick={() => {
+                if (!editor || !findQuery) return;
+                const { text, map } = collectSearchText(editor);
+                const from = editor.state.selection.from;
+                const match = findPrevMatch(
+                  text,
+                  findQuery,
+                  searchFromPos(text, map, from)
+                );
+                if (!match) return;
+                const pm = toPmRange(match.from, map, findQuery.length);
+                if (pm) {
+                  editor
+                    .chain()
+                    .focus()
+                    .setTextSelection({ from: pm.from, to: pm.to })
+                    .run();
+                }
+              }}
+              className="h-7 rounded border border-line bg-paper px-2 font-semibold text-ink hover:border-accent hover:text-accent disabled:opacity-40"
+            >
+              Sebelumnya
+            </button>
             <button
               type="button"
               disabled={locked || !findQuery}

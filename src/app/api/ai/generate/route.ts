@@ -21,11 +21,24 @@ import { parseChapterNumber } from "@/lib/academic/chapter-number";
 import { type ParagraphSystemInstruction } from "@/lib/writing-rules";
 import { runManuscriptGeneration } from "@/lib/academic/manuscript-engine";
 import type { Project } from "@/lib/types";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 type ActionMode =
   "auto_write" | "revise_selection" | "revise_instruction" | "legacy";
 
 export const POST = withAuth(async (request, { supabase, user }) => {
+  const limit = enforceRateLimit(`ai:${user.id}`, 20, 60_000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      {
+        error: `Terlalu banyak permintaan AI. Coba lagi dalam ${limit.retryAfterSeconds} detik.`,
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(limit.retryAfterSeconds) },
+      }
+    );
+  }
   try {
     const body = await request.json();
     const projectId = body?.projectId;

@@ -51,6 +51,13 @@ import { FormatModal } from "@/components/studio/FormatModal";
 import PreExportAuditModal from "@/components/studio/PreExportAuditModal";
 import type { PreExportAuditReport } from "@/lib/pre-export-audit";
 import { runPreExportAudit } from "@/lib/pre-export-audit";
+import {
+  buildStructuredCitation,
+  makeVersion,
+  parseVersions,
+  prependVersion,
+  type ProjectVersion,
+} from "@/lib/p2p3-pure";
 import { academicTextToHtml, htmlToAcademicText } from "@/lib/rich-text";
 import { parseCsvRows, rowsToTableHtml } from "@/lib/csv-table-parser";
 import {
@@ -90,6 +97,10 @@ function EditorContent() {
   const loadedChapterRef = useRef<string | null>(null);
 
   const [project, setProject] = useState<Project | null>(null);
+  const projectRef = useRef<Project | null>(null);
+  useEffect(() => {
+    projectRef.current = project;
+  }, [project]);
   const [chapters, setChapters] = useState<Chapter[]>(getDefaultChapters());
   const [activeChapterId, setActiveChapterId] = useState("1.1");
   const [content, setContent] = useState("");
@@ -99,6 +110,9 @@ function EditorContent() {
   const [saved, setSaved] = useState(true);
   const [saveTime, setSaveTime] = useState("");
   const [exporting, setExporting] = useState(false);
+  const [versions, setVersions] = useState<ProjectVersion[]>([]);
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  const [citationPage, setCitationPage] = useState("");
   const [auditOpen, setAuditOpen] = useState(false);
   const [auditReport, setAuditReport] = useState<PreExportAuditReport | null>(
     null
@@ -245,6 +259,62 @@ function EditorContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saved, content, activeChapterId]);
 
+  const versionsKey = `versions_${projectId}`;
+
+  const snapshotVersion = (snap: Project) => {
+    try {
+      const next = prependVersion(
+        parseVersions(localStorage.getItem(versionsKey)),
+        makeVersion(JSON.stringify(snap), new Date().toISOString())
+      );
+      localStorage.setItem(versionsKey, JSON.stringify(next));
+      setVersions(next);
+    } catch {
+      // penyimpanan lokal penuh/tidak tersedia: riwayat dilewati
+    }
+  };
+
+  const openVersions = () => {
+    try {
+      setVersions(parseVersions(localStorage.getItem(versionsKey)));
+    } catch {
+      setVersions([]);
+    }
+    setVersionsOpen(true);
+  };
+
+  const restoreVersion = async (version: ProjectVersion) => {
+    try {
+      const snap = JSON.parse(version.snapshot) as Project;
+      if (!snap?.chapters) return;
+      const mergedProject = { ...projectRef.current, ...snap } as Project;
+      setProject(mergedProject);
+      setChapters(snap.chapters);
+      await saveProject(mergedProject);
+      setVersionsOpen(false);
+    } catch {
+      setAiError("Versi tidak dapat dipulihkan (data rusak).");
+    }
+  };
+
+  const handlePrintPreview = async () => {
+    if (!project) return;
+    setExporting(true);
+    try {
+      const merged = await collectMergedChapters();
+      const { buildPrintableHtml, openPrintPreview } =
+        await import("@/lib/print-preview");
+      openPrintPreview(
+        buildPrintableHtml({ title: project.title || "Naskah" }, merged, {
+          paperSize: layoutDraft.paper_size,
+          fontFamily: layoutDraft.font_body,
+        })
+      );
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const handleSave = async () => {
     if (savingRef.current) return;
     savingRef.current = true;
@@ -282,6 +352,7 @@ function EditorContent() {
         };
         setProject(updatedProject);
         await saveProject(updatedProject);
+        snapshotVersion(updatedProject);
       } else if (project) {
         const updatedProject: Project = {
           ...project,
@@ -628,6 +699,8 @@ function EditorContent() {
         onOpenAudit={handleOpenAudit}
         onExport={handleExport}
         exporting={exporting}
+        onOpenVersions={openVersions}
+        onPrintPreview={handlePrintPreview}
         onToggleRight={() => setRightOpen(!rightOpen)}
       />
 
@@ -1079,6 +1152,19 @@ function EditorContent() {
                 </p>
               ) : null}
               {references.length > 0 ? (
+                <label className="flex items-center gap-2 text-xs text-muted">
+                  <span className="shrink-0">Halaman sitasi</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={citationPage}
+                    onChange={(e) => setCitationPage(e.target.value)}
+                    placeholder="opsional, mis. 12"
+                    className="min-h-8 w-28 rounded border border-line bg-paper px-2 text-xs text-ink focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20"
+                  />
+                </label>
+              ) : null}
+              {references.length > 0 ? (
                 <ul className="space-y-1.5">
                   {references.map((ref) => {
                     const rawLink = ref.metadata?.doi
@@ -1201,6 +1287,65 @@ function EditorContent() {
           />
         ) : null}
       </div>
+
+      {versionsOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="versions-title"
+        >
+          <div
+            className="fixed inset-0 bg-ink/45 backdrop-blur-[2px]"
+            onClick={() => setVersionsOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 w-full max-w-lg rounded-2xl border border-line bg-paper p-6 shadow-pop">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 id="versions-title" className="text-lg font-bold text-ink">
+                Riwayat Versi
+              </h2>
+              <button
+                type="button"
+                onClick={() => setVersionsOpen(false)}
+                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded text-muted hover:bg-accent-soft hover:text-ink"
+                aria-label="Tutup riwayat versi"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            {versions.length === 0 ? (
+              <p className="text-sm leading-6 text-muted">
+                Belum ada versi tersimpan. Riwayat dibuat otomatis setiap kali
+                Anda menyimpan.
+              </p>
+            ) : (
+              <ul className="max-h-80 space-y-2 overflow-y-auto">
+                {versions.map((version) => (
+                  <li
+                    key={version.id}
+                    className="flex items-center justify-between gap-3 rounded-md border border-line bg-canvas px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-ink">
+                        {new Date(version.createdAt).toLocaleString("id-ID")}
+                      </p>
+                      <p className="text-xs text-muted">{version.label}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void restoreVersion(version)}
+                      className="shrink-0 rounded border border-line bg-paper px-2.5 py-1 text-xs font-semibold text-ink hover:border-accent hover:text-accent"
+                    >
+                      Pulihkan
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      ) : null}
 
       <FormatModal
         isOpen={formatOpen}
