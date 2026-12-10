@@ -500,12 +500,38 @@ function NewProjectForm() {
     extractedText: string;
     suggestedMetadata?: Partial<ReferenceMetadata>;
   }> => {
-    const fd = new FormData();
-    fd.append("file", f);
-    const res = await authFetch("/api/references/extract", {
-      method: "POST",
-      body: fd,
-    });
+    let res: Response;
+    // File besar (> batas body Vercel 4,5 MB): unggah ke Storage dulu,
+    // kirim path-nya saja — body kecil, tidak kena 413.
+    if (f.size > 4_000_000) {
+      const supabase = createClient();
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) {
+        throw new Error("Sesi login tidak ditemukan. Silakan masuk kembali.");
+      }
+      const safeName = f.name.replace(/[^a-zA-Z0-9._-]+/g, "-");
+      const path = `${auth.user.id}/extract/${crypto.randomUUID()}-${safeName}`;
+      const up = await supabase.storage
+        .from("reference-docs")
+        .upload(path, f, { contentType: f.type, upsert: false });
+      if (up.error) {
+        throw new Error(
+          `Gagal mengunggah file besar ke server: ${up.error.message}`
+        );
+      }
+      res = await authFetch("/api/references/extract", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storagePath: path }),
+      });
+    } else {
+      const fd = new FormData();
+      fd.append("file", f);
+      res = await authFetch("/api/references/extract", {
+        method: "POST",
+        body: fd,
+      });
+    }
     let json;
     try {
       json = await res.json();

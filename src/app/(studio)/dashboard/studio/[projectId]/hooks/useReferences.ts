@@ -103,12 +103,38 @@ export function useReferences({
     setReferenceBusy(true);
     setReferenceError("");
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const extractRes = await authFetch("/api/references/extract", {
-        method: "POST",
-        body: fd,
-      });
+      let extractRes: Response;
+      // File besar (> batas body Vercel 4,5 MB): unggah ke Storage dulu,
+      // kirim path-nya saja — body kecil, tidak kena 413.
+      if (file.size > 4_000_000) {
+        const supabase0 = createClient();
+        const { data: auth0 } = await supabase0.auth.getUser();
+        if (!auth0.user) {
+          throw new Error("Sesi login tidak ditemukan. Silakan masuk kembali.");
+        }
+        const safeName0 = file.name.replace(/[^a-zA-Z0-9._-]+/g, "-");
+        const tpath = `${auth0.user.id}/extract/${crypto.randomUUID()}-${safeName0}`;
+        const up = await supabase0.storage
+          .from("reference-docs")
+          .upload(tpath, file, { contentType: file.type, upsert: false });
+        if (up.error) {
+          throw new Error(
+            `Gagal mengunggah file besar ke server: ${up.error.message}`
+          );
+        }
+        extractRes = await authFetch("/api/references/extract", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ storagePath: tpath }),
+        });
+      } else {
+        const fd = new FormData();
+        fd.append("file", file);
+        extractRes = await authFetch("/api/references/extract", {
+          method: "POST",
+          body: fd,
+        });
+      }
       let extracted;
       try {
         extracted = await extractRes.json();
