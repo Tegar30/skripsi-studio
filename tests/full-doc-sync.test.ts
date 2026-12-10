@@ -187,3 +187,37 @@ test("syncAsync: pakai live text untuk current subchapter tanpa load", async () 
   assert.match(sections[0].html, /live text/);
   assert.match(sections[1].html, /disk text/);
 });
+
+import { sheetDimensions } from "@/components/studio/WordEditor";
+
+test("buildFullDocSections carries subchapter landscape flag", () => {
+  const sections = buildFullDocSections(
+    [
+      {
+        id: "bab1",
+        chapter_number: 1,
+        title: "Pendahuluan",
+        subchapters: [
+          { id: "1.1", title: "Latar Belakang", landscape: true },
+          { id: "1.2", title: "Rumusan", landscape: false },
+        ],
+        is_locked: false,
+        content: "",
+      },
+    ],
+    new Map()
+  );
+  assert.equal(sections[0].landscape, true);
+  assert.equal(sections[1].landscape, false);
+});
+
+test("sheetDimensions swaps width and height for landscape preview", () => {
+  assert.deepEqual(sheetDimensions({ widthPx: 794, heightPx: 1123 }, false), {
+    widthPx: 794,
+    heightPx: 1123,
+  });
+  assert.deepEqual(sheetDimensions({ widthPx: 794, heightPx: 1123 }, true), {
+    widthPx: 1123,
+    heightPx: 794,
+  });
+});

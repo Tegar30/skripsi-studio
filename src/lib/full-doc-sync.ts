@@ -9,6 +9,7 @@ export interface FullScrollSection {
   subTitle: string;
   html: string;
   isLocked: boolean;
+  landscape?: boolean;
 }
 
 /** Build FullScrollSection array from chapters + content map (pure). */
@@ -33,6 +34,7 @@ export function buildFullDocSections(
           ? academicTextToHtml(text)
           : '<p class="text-muted italic">(Belum ada isi)</p>',
         isLocked: Boolean(ch.is_locked) || Boolean(sub.locked),
+        landscape: Boolean(sub.landscape),
       });
     }
   }

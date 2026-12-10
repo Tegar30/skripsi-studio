@@ -96,6 +96,7 @@ export interface FullScrollSection {
   chapterTitle: string;
   html: string;
   isLocked: boolean;
+  landscape?: boolean;
 }
 
 interface WordEditorProps {
@@ -127,6 +128,16 @@ function getPaperDimensions(paperSize?: string): {
     return { label: "Letter", widthPx: 816, heightPx: 1056 };
   }
   return { label: "A4", widthPx: 794, heightPx: 1123 };
+}
+
+/** Preview sheet follows the active subchapter orientation, like DOCX sections. */
+export function sheetDimensions(
+  paper: { widthPx: number; heightPx: number },
+  landscape: boolean
+): { widthPx: number; heightPx: number } {
+  return landscape
+    ? { widthPx: paper.heightPx, heightPx: paper.widthPx }
+    : { widthPx: paper.widthPx, heightPx: paper.heightPx };
 }
 
 const toolBtn =
@@ -170,8 +181,13 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
       ro.observe(el);
       return () => ro.disconnect();
     }, []);
-    const fitScale = canvasW > 0 ? Math.min(1, canvasW / paper.widthPx) : 1;
-    const pageHeightPx = paper.heightPx * fitScale;
+    // Preview kertas mengikuti orientasi sub-bab aktif, sama seperti section DOCX.
+    const activeLandscape =
+      fullScrollSections?.find((sec) => sec.subId === activeSubId)?.landscape ??
+      false;
+    const sheetDims = sheetDimensions(paper, activeLandscape);
+    const fitScale = canvasW > 0 ? Math.min(1, canvasW / sheetDims.widthPx) : 1;
+    const pageHeightPx = sheetDims.heightPx * fitScale;
     const [pageInfo, setPageInfo] = useState({
       current: 1,
       total: 1,
@@ -325,14 +341,15 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
       const scroller = scrollRef.current;
       const sheet = sheetRef.current;
       if (!scroller || !sheet) return;
-      const totalHeight = Math.max(sheet.scrollHeight, paper.heightPx);
-      const total = Math.max(1, Math.ceil(totalHeight / paper.heightPx));
+      const totalHeight = Math.max(sheet.scrollHeight, sheetDims.heightPx);
+      const total = Math.max(1, Math.ceil(totalHeight / sheetDims.heightPx));
       const current = Math.min(
         total,
         Math.max(
           1,
           Math.floor(
-            (scroller.scrollTop + paper.heightPx * 0.35) / paper.heightPx
+            (scroller.scrollTop + sheetDims.heightPx * 0.35) /
+              sheetDims.heightPx
           ) + 1
         )
       );
@@ -356,7 +373,7 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
         recalcPages();
       }, 300);
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [paper.heightPx, editor?.state.doc]);
+    }, [sheetDims.heightPx, editor?.state.doc]);
 
     useImperativeHandle(
       ref,
@@ -1914,7 +1931,7 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
 
         {/* Horizontal Ruler */}
         <WorkspaceRuler
-          paperWidthPx={paper.widthPx}
+          paperWidthPx={sheetDims.widthPx}
           marginLeftCm={margins.left}
           marginRightCm={margins.right}
           indentLeftCm={activeParaIndent.left}
@@ -1936,7 +1953,7 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
             ref={sheetRef}
             className="relative mx-auto my-6 w-full bg-paper shadow-[0_0_0_1px_var(--line),0_8px_24px_-12px_rgb(32_58_50/0.25)]"
             style={{
-              maxWidth: `${paper.widthPx}px`,
+              maxWidth: `${sheetDims.widthPx}px`,
               minHeight: `${Math.round(pageHeightPx)}px`,
               paddingTop: `${Math.round(margins.top * 37.8 * fitScale)}px`,
               paddingRight: `${Math.round(margins.right * 37.8 * fitScale)}px`,
