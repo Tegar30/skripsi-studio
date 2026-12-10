@@ -621,6 +621,17 @@ export function ChapterTree({
                     type="button"
                     onClick={(e) => {
                       const actions: MenuAction[] = [];
+                      actions.push({
+                        id: "landscape",
+                        label: sub.landscape
+                          ? "Orientasi Portrait"
+                          : "Orientasi Landscape",
+                        desc: sub.landscape
+                          ? "Kembalikan halaman ekspor DOCX ke portrait"
+                          : "Ekspor sub-bab ini sebagai halaman landscape di DOCX",
+                        icon: <ArrowDown className="h-3.5 w-3.5 -rotate-90" />,
+                        onClick: () => toggleSubLandscape(chapter.id, sub.id),
+                      });
                       if (!blocked) {
                         actions.push(
                           {
@@ -709,17 +720,6 @@ export function ChapterTree({
                           <Lock className="h-3.5 w-3.5 text-amber-600" />
                         ),
                         onClick: () => toggleSubLock(chapter.id, sub.id),
-                      });
-                      actions.push({
-                        id: "landscape",
-                        label: sub.landscape
-                          ? "Orientasi Portrait"
-                          : "Orientasi Landscape",
-                        desc: sub.landscape
-                          ? "Kembalikan halaman ekspor DOCX ke portrait"
-                          : "Ekspor sub-bab ini sebagai halaman landscape di DOCX",
-                        icon: <ArrowDown className="h-3.5 w-3.5 -rotate-90" />,
-                        onClick: () => toggleSubLandscape(chapter.id, sub.id),
                       });
                       openActionMenu(e, `sub:${sub.id}`, actions);
                     }}
