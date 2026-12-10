@@ -312,3 +312,45 @@ test("buildFrontMatterSection produces front matter children with ToC", () => {
   });
   assert.ok(Array.isArray(section.children) && section.children.length > 0);
 });
+
+async function unzipDocx(buffer: Buffer): Promise<typeof import("jszip")> {
+  const JSZip = (await import("jszip")).default;
+  return new JSZip().loadAsync(buffer);
+}
+
+test("heading paragraphs export with black text instead of docx default blue", async () => {
+  const doc = await buildDocxDocument({
+    id: "p-color",
+    title: "Uji Warna",
+    chapters: [
+      {
+        id: "1",
+        chapter_number: 1,
+        title: "Pendahuluan",
+        subchapters: [],
+        is_locked: false,
+        content:
+          "## 1.1 Latar Belakang\n### 1.1.1 Sub\n#### Rinci\nIsi paragraf.",
+      },
+    ],
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  } as any);
+
+  const zip = await unzipDocx(await Packer.toBuffer(doc));
+  const xml = await zip.file("word/document.xml")!.async("string");
+  const paragraphs = xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) ?? [];
+  const headingParagraphs = paragraphs.filter((p) =>
+    /<w:pStyle w:val="Heading[1-4]"\/>/.test(p)
+  );
+
+  assert.ok(headingParagraphs.length >= 4, "expected chapter + 3 headings");
+  for (const p of headingParagraphs) {
+    const runs = p.match(/<w:r[ >][\s\S]*?<\/w:r>/g) ?? [];
+    const textRuns = runs.filter((r) => /<w:t[ >]/.test(r));
+    assert.ok(textRuns.length > 0);
+    for (const r of textRuns) {
+      assert.match(r, /<w:color w:val="000000"\/>/);
+    }
+  }
+  assert.ok(!xml.includes('w:val="2E74B5"'));
+});

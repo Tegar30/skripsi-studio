@@ -424,7 +424,8 @@ function buildChapterParagraphs(
             text.slice(5).trim(),
             font,
             subchapterSizeHalfPt,
-            boldHeading
+            boldHeading,
+            { color: "000000" }
           ),
         })
       );
@@ -440,7 +441,8 @@ function buildChapterParagraphs(
             text.slice(4).trim(),
             font,
             subchapterSizeHalfPt,
-            boldHeading
+            boldHeading,
+            { color: "000000" }
           ),
         })
       );
@@ -456,7 +458,8 @@ function buildChapterParagraphs(
             text.slice(3).trim(),
             font,
             subchapterSizeHalfPt,
-            boldHeading
+            boldHeading,
+            { color: "000000" }
           ),
         })
       );
@@ -829,12 +832,14 @@ export async function buildDocxDocument(
             font,
             size: headingSizeHalfPt,
             bold: boldHeading,
+            color: "000000",
           }),
           new TextRun({
             text: chTitle,
             font,
             size: headingSizeHalfPt,
             bold: boldHeading,
+            color: "000000",
             break: 1,
           }),
         ],
@@ -1532,6 +1537,7 @@ export function buildBibliographyParagraphs({
           font,
           size: headingSizeHalfPt,
           bold: true,
+          color: "000000",
         }),
       ],
     }),
