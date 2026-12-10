@@ -104,13 +104,21 @@ type OpenMenuState = {
   actions: MenuAction[];
 };
 
-function Tip({ text, children }: { text: string; children: ReactNode }) {
+function Tip({
+  text,
+  children,
+  align = "center",
+}: {
+  text: string;
+  children: ReactNode;
+  align?: "center" | "end";
+}) {
   return (
     <span className="group/tip relative inline-flex">
       {children}
       <span
         role="tooltip"
-        className="pointer-events-none invisible absolute bottom-full left-1/2 z-[80] mb-1.5 w-max max-w-52 -translate-x-1/2 rounded-md bg-ink px-2.5 py-1.5 text-[11px] font-normal leading-snug text-white opacity-0 shadow-pop transition-opacity duration-150 group-hover/tip:visible group-hover/tip:opacity-100 group-focus-within/tip:visible group-focus-within/tip:opacity-100"
+        className={`pointer-events-none invisible absolute bottom-full z-[80] mb-1.5 w-max max-w-52 rounded-md bg-ink px-2.5 py-1.5 text-[11px] font-normal leading-snug text-white opacity-0 shadow-pop transition-opacity duration-150 group-hover/tip:visible group-hover/tip:opacity-100 group-focus-within/tip:visible group-focus-within/tip:opacity-100 ${align === "end" ? "right-0" : "left-1/2 -translate-x-1/2"}`}
       >
         {text}
       </span>
@@ -605,7 +613,10 @@ export function ChapterTree({
                   </span>
                 ) : null}
 
-                <Tip text="Opsi urutan, level, edit, saran AI, & kunci">
+                <Tip
+                  text="Opsi urutan, level, edit, saran AI, & kunci"
+                  align="end"
+                >
                   <button
                     type="button"
                     onClick={(e) => {
@@ -811,7 +822,10 @@ export function ChapterTree({
                   aria-hidden="true"
                 />
               ) : null}
-              <Tip text="Opsi edit bab, tambah sub-bab, saran AI, & kunci">
+              <Tip
+                text="Opsi edit bab, tambah sub-bab, saran AI, & kunci"
+                align="end"
+              >
                 <button
                   type="button"
                   onClick={(e) => {
