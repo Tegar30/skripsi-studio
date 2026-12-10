@@ -109,10 +109,17 @@ export function useReferences({
         method: "POST",
         body: fd,
       });
-      const extracted = await extractRes.json();
-      const extractedText = String(extracted.extractedText || "");
+      let extracted;
+      try {
+        extracted = await extractRes.json();
+      } catch {
+        throw new Error(
+          `Server mengirim respons kosong (${extractRes.status}). Coba ulangi atau gunakan file yang lebih kecil.`
+        );
+      }
+      const extractedText = String(extracted?.extractedText || "");
       if (!extractRes.ok || !extractedText) {
-        throw new Error(extracted.error || "Gagal mengekstrak referensi");
+        throw new Error(extracted?.error || "Gagal mengekstrak referensi");
       }
 
       const suggested = extracted.suggestedMetadata ?? {};

@@ -506,11 +506,18 @@ function NewProjectForm() {
       method: "POST",
       body: fd,
     });
-    const json = await res.json();
-    const extractedText = String(json.extractedText || "");
+    let json;
+    try {
+      json = await res.json();
+    } catch {
+      throw new Error(
+        `Server mengirim respons kosong (${res.status}). Coba ulangi atau gunakan file yang lebih kecil.`
+      );
+    }
+    const extractedText = String(json?.extractedText || "");
     if (!res.ok || !extractedText)
-      throw new Error(json.error || "Gagal mengekstrak file");
-    return { extractedText, suggestedMetadata: json.suggestedMetadata };
+      throw new Error(json?.error || "Gagal mengekstrak file");
+    return { extractedText, suggestedMetadata: json?.suggestedMetadata };
   };
 
   const onInitialFile = async (f?: File) => {
