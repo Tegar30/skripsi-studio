@@ -99,7 +99,7 @@ export function EditorHeader({
         <button
           type="button"
           onClick={onOpenBlueprint}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-line bg-paper px-2.5 text-sm font-medium text-ink hover:border-accent hover:text-accent sm:min-h-9 sm:px-3"
+          className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md border border-line bg-paper px-2.5 text-sm font-medium text-ink hover:border-accent hover:text-accent sm:min-h-9 sm:min-w-0 sm:px-3"
           title="Buka Research Blueprint"
         >
           <BookOpen className="h-4 w-4 text-accent" />
@@ -116,14 +116,14 @@ export function EditorHeader({
         </button>
         <button
           onClick={onSave}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-line bg-paper px-2.5 text-sm font-medium text-ink hover:border-accent hover:text-accent sm:min-h-9 sm:px-3"
+          className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md border border-line bg-paper px-2.5 text-sm font-medium text-ink hover:border-accent hover:text-accent sm:min-h-9 sm:min-w-0 sm:px-3"
         >
           <Save className="h-4 w-4" />
           <span className="hidden sm:inline">Simpan</span>
         </button>
         <button
           onClick={onOpenAudit}
-          className="hidden min-h-11 items-center gap-1.5 rounded-md border border-line bg-paper px-2.5 text-sm font-medium text-ink hover:border-accent hover:text-accent sm:inline-flex sm:min-h-9 sm:px-3"
+          className="hidden min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md border border-line bg-paper px-2.5 text-sm font-medium text-ink hover:border-accent hover:text-accent sm:inline-flex sm:min-h-9 sm:min-w-0 sm:px-3"
           title="Audit Kelayakan Pra-Ekspor"
         >
           <ClipboardCheck className="h-4 w-4" />
@@ -132,7 +132,8 @@ export function EditorHeader({
         <button
           onClick={onExport}
           disabled={exporting}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-md bg-ink px-2.5 text-sm font-semibold text-white hover:bg-accent disabled:opacity-50 sm:min-h-9 sm:px-4"
+          className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md bg-ink px-2.5 text-sm font-semibold text-white hover:bg-accent disabled:opacity-50 sm:min-h-9 sm:min-w-0 sm:px-4"
+          aria-label="Ekspor DOCX"
         >
           {exporting ? (
             <Loader2 className="h-4 w-4 animate-spin" />

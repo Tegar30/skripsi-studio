@@ -549,11 +549,11 @@ export function ChapterTree({
           return (
             <div key={sub.id}>
               <div
-                className={`group relative flex items-center gap-1 rounded-md px-2 py-1.5 text-sm ${activeChapterId === sub.id ? "bg-accent-soft font-medium text-accent" : "text-muted hover:bg-accent-soft/50 hover:text-ink"}`}
+                className={`group relative flex min-h-11 items-center gap-1 rounded-md px-2 py-1.5 text-sm ${activeChapterId === sub.id ? "bg-accent-soft font-medium text-accent" : "text-muted hover:bg-accent-soft/50 hover:text-ink"}`}
               >
                 <button
                   onClick={() => toggle(sub.id)}
-                  className={`shrink-0 rounded p-0.5 text-muted hover:text-ink ${hasChildren ? "" : "invisible"}`}
+                  className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded p-0.5 text-muted hover:text-ink sm:min-h-0 sm:min-w-0 ${hasChildren ? "" : "invisible"}`}
                   aria-label={expanded[sub.id] ? "Tutup" : "Buka"}
                 >
                   <ChevronDown
@@ -576,17 +576,17 @@ export function ChapterTree({
                   />
                 ) : (
                   <span
-                    className="min-w-0 flex-1 cursor-pointer truncate"
+                    className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center sm:min-h-0"
                     onClick={() => onSelect?.(sub.id)}
                     onDoubleClick={() => {
                       if (!blocked) startEdit(sub.id, sub.title);
                     }}
                     title={`${sub.id} ${sub.title}${locked ? " (Terkunci)" : " — Klik dua kali untuk mengedit"}`}
                   >
-                    <span className="mr-1 text-xs tabular-nums text-muted">
+                    <span className="mr-1 shrink-0 text-xs tabular-nums text-muted">
                       {sub.id}
                     </span>
-                    {sub.title}
+                    <span className="truncate">{sub.title}</span>
                   </span>
                 )}
 
@@ -774,10 +774,10 @@ export function ChapterTree({
         const chapterLocked = chapter.is_locked;
         return (
           <div key={chapter.id} className="mb-0.5">
-            <div className="group relative flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm font-semibold text-ink hover:bg-accent-soft">
+            <div className="group relative flex min-h-11 w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm font-semibold text-ink hover:bg-accent-soft">
               <button
                 onClick={() => toggle(chapter.id)}
-                className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left sm:min-h-0"
               >
                 <ChevronDown
                   className={`h-3.5 w-3.5 shrink-0 text-muted transition-transform ${expanded[chapter.id] ? "" : "-rotate-90"}`}
@@ -871,7 +871,7 @@ export function ChapterTree({
                     });
                     openActionMenu(e, `ch:${chapter.id}`, actions);
                   }}
-                  className={`shrink-0 rounded p-1 text-muted transition-opacity hover:bg-accent-soft hover:text-ink ${openMenu?.key === `ch:${chapter.id}` ? "bg-accent-soft text-ink opacity-100" : "opacity-60 group-hover:opacity-100 focus-visible:opacity-100"}`}
+                  className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded p-1 text-muted transition-opacity hover:bg-accent-soft hover:text-ink sm:min-h-0 sm:min-w-0 ${openMenu?.key === `ch:${chapter.id}` ? "bg-accent-soft text-ink opacity-100" : "opacity-60 group-hover:opacity-100 focus-visible:opacity-100"}`}
                   aria-label={`Opsi untuk bab ${chapter.chapter_number}`}
                   aria-expanded={openMenu?.key === `ch:${chapter.id}`}
                 >
@@ -895,7 +895,7 @@ export function ChapterTree({
                 <Tip text="Tambahkan sub-bab baru di bagian akhir bab ini">
                   <button
                     onClick={() => addTopSub(chapter.id)}
-                    className="ml-6 mt-0.5 rounded px-2 py-1 text-xs text-muted hover:bg-accent-soft hover:text-ink"
+                    className="ml-6 mt-0.5 inline-flex min-h-11 items-center rounded px-2 py-1 text-xs text-muted hover:bg-accent-soft hover:text-ink sm:min-h-0"
                   >
                     + Sub-bab
                   </button>
