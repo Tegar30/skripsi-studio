@@ -569,11 +569,34 @@ export function extractSyncedCaptions(chapters: Chapter[]): {
   const figures: string[] = [];
   const seenTables = new Set<string>();
   const seenFigures = new Set<string>();
+  const TABLE_BLOCK_LINE = /^\|.*\|$/;
 
   for (const ch of chapters) {
-    for (const line of stripHtmlToLines(ch.content || "")) {
+    const lines = stripHtmlToLines(ch.content || "");
+    const usedNumbers = new Set<number>();
+    const blockStart = new Set<number>();
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (TABLE_BLOCK_LINE.test(line)) {
+        const cells = line
+          .slice(1, -1)
+          .split("|")
+          .map((c) => c.trim());
+        const isSeparator =
+          cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c));
+        if (isSeparator && i > 0) {
+          blockStart.add(i - 1);
+        } else if (!isSeparator && !TABLE_BLOCK_LINE.test(lines[i - 1] ?? "")) {
+          // Tabel tanpa baris pemisah: blok dimulai di baris pipe pertama.
+          blockStart.add(i);
+        }
+        continue;
+      }
       if (!CAPTION_LINE.test(line)) continue;
       if (/^tabel\b/i.test(line)) {
+        const num = line.match(/^Tabel\s+(?:[IVX\d]+[.-])?(\d+)/i)?.[1];
+        if (num) usedNumbers.add(Number(num));
         if (!seenTables.has(line)) {
           seenTables.add(line);
           tables.push(line);
@@ -583,6 +606,21 @@ export function extractSyncedCaptions(chapters: Chapter[]): {
           seenFigures.add(line);
           figures.push(line);
         }
+      }
+    }
+
+    // Tabel nyata tanpa baris caption tetap harus masuk DAFTAR TABEL.
+    let autoNum = 1;
+    for (const start of blockStart) {
+      const prev = lines[start - 1] ?? "";
+      if (CAPTION_LINE.test(prev) && /^tabel\b/i.test(prev)) continue;
+      while (usedNumbers.has(autoNum)) autoNum += 1;
+      const label = `Tabel ${ch.chapter_number}.${autoNum} Tanpa Judul`;
+      usedNumbers.add(autoNum);
+      autoNum += 1;
+      if (!seenTables.has(label)) {
+        seenTables.add(label);
+        tables.push(label);
       }
     }
   }

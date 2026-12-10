@@ -354,3 +354,72 @@ test("heading paragraphs export with black text instead of docx default blue", a
   }
   assert.ok(!xml.includes('w:val="2E74B5"'));
 });
+
+test("extractSyncedCaptions lists real tables that have no numbered caption", () => {
+  const result = extractSyncedCaptions([
+    {
+      id: "4",
+      chapter_number: 4,
+      title: "Hasil",
+      subchapters: [],
+      is_locked: false,
+      content:
+        "## 4.1 Hasil\n\n| Tahun | Sampel | Skor |\n| --- | --- | --- |\n| 2022 | 120 | 42 |\n| 2023 | 150 | 58 |\n\nParagraf penutup.",
+    },
+    {
+      id: "5",
+      chapter_number: 5,
+      title: "Penutup",
+      subchapters: [],
+      is_locked: false,
+      content: "## 5.1 Simpulan\n\nTidak ada tabel di sini.",
+    },
+  ]);
+
+  assert.equal(result.tables.length, 1);
+  assert.match(result.tables[0], /^Tabel 4\.1\b/);
+  assert.equal(result.figures.length, 0);
+});
+
+test("extractSyncedCaptions does not duplicate captioned tables and keeps uncaptioned auto entries", () => {
+  const result = extractSyncedCaptions([
+    {
+      id: "4",
+      chapter_number: 4,
+      title: "Hasil",
+      subchapters: [],
+      is_locked: false,
+      content:
+        "Tabel 4.3 Data Utama\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n| C | D |\n| --- | --- |\n| 3 | 4 |",
+    },
+  ]);
+
+  assert.deepEqual(result.tables, [
+    "Tabel 4.3 Data Utama",
+    "Tabel 4.1 Tanpa Judul",
+  ]);
+});
+
+test("DAFTAR TABEL lists a real table without a numbered caption and never claims there is none", async () => {
+  const doc = await buildDocxDocument({
+    id: "p-lot",
+    title: "Uji Daftar Tabel",
+    chapters: [
+      {
+        id: "4",
+        chapter_number: 4,
+        title: "Hasil",
+        subchapters: [],
+        is_locked: false,
+        content:
+          "## 4.1 Hasil\n\n| Tahun | Sampel |\n| --- | --- |\n| 2022 | 120 |\n| 2023 | 150 |",
+      },
+    ],
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  } as any);
+
+  const zip = await unzipDocx(await Packer.toBuffer(doc));
+  const xml = await zip.file("word/document.xml")!.async("string");
+  assert.ok(xml.includes("Tabel 4.1 Tanpa Judul"));
+  assert.ok(!xml.includes("Belum ada tabel pada naskah"));
+});
