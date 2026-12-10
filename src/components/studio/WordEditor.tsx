@@ -1929,7 +1929,7 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
             if (recalcTimerRef.current) clearTimeout(recalcTimerRef.current);
             recalcTimerRef.current = setTimeout(recalcPages, 150);
           }}
-          className="flex-1 overflow-y-auto bg-canvas scroll-smooth"
+          className="flex-1 overflow-y-auto bg-canvas scroll-smooth [scrollbar-gutter:stable_both-edges]"
           style={fontFamily ? { fontFamily } : undefined}
         >
           <div
