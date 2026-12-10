@@ -744,7 +744,8 @@ export default function SettingsPage() {
                 <p className="mt-1 text-sm text-muted">
                   Sistem menggunakan penyedia AI berdasarkan urutan prioritas di
                   bawah ini, lalu beralih otomatis ke penyedia berikutnya jika
-                  gagal.
+                  gagal. Untuk Google Gemini, model bawaan gratis:
+                  gemini-4-hydrogen, gemini-3.8-flash, gemini-3.5-flash-lite.
                 </p>
               </div>
 
@@ -986,7 +987,7 @@ export default function SettingsPage() {
                             updateProvider(p.id, { models });
                           }}
                           placeholder={
-                            "gemini-3.5-flash-lite\ngemini-3.5-flash"
+                            "gemini-4-hydrogen\ngemini-3.8-flash\ngemini-3.5-flash-lite"
                           }
                         />
                       </div>

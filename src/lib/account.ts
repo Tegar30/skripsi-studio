@@ -40,7 +40,12 @@ export interface ProviderPreset {
   models: string[];
 }
 
-export const CITATION_STYLES = ["APA 7", "IEEE", "Chicago", "Turabian"] as const;
+export const CITATION_STYLES = [
+  "APA 7",
+  "IEEE",
+  "Chicago",
+  "Turabian",
+] as const;
 
 export const PROVIDER_PRESETS: ProviderPreset[] = [
   {
@@ -48,14 +53,18 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     label: "Google Gemini",
     providerType: "gemini",
     baseUrl: "",
-    models: ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3-flash"],
+    models: ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"],
   },
   {
     id: "openrouter",
     label: "OpenRouter",
     providerType: "openai_compatible",
     baseUrl: "https://openrouter.ai/api/v1",
-    models: ["openai/gpt-4o-mini", "anthropic/claude-3.5-sonnet", "google/gemini-2.0-flash-001"],
+    models: [
+      "openai/gpt-4o-mini",
+      "anthropic/claude-3.5-sonnet",
+      "google/gemini-2.0-flash-001",
+    ],
   },
   {
     id: "groq",
@@ -118,8 +127,12 @@ export function toPublicProvider(provider: ApiProvider): PublicApiProvider {
 }
 
 export function parseAccountSettings(value: unknown): AccountSettings {
-  const raw = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
-  const read = (key: string) => (typeof raw[key] === "string" ? (raw[key] as string) : "");
+  const raw = (value && typeof value === "object" ? value : {}) as Record<
+    string,
+    unknown
+  >;
+  const read = (key: string) =>
+    typeof raw[key] === "string" ? (raw[key] as string) : "";
   return {
     full_name: read("full_name"),
     nim: read("nim"),

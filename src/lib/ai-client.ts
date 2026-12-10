@@ -14,18 +14,15 @@ import {
   type PlannedCandidate,
 } from "./ai-provider-planner";
 
-// ponytail: gemini-2.5-flash dihapus dari fallback (404 terverifikasi); tambah lagi bila model itu tersedia.
-export const DEFAULT_GEMINI_MODELS = ["gemini-2.5-flash-lite"];
+// ponytail: model gratis Gemini (per pengguna, 2026); urutan = prioritas fallback env. Perbarui bila daftar gratis berubah.
+export const DEFAULT_GEMINI_MODELS = [
+  "gemini-4-hydrogen",
+  "gemini-3.8-flash",
+  "gemini-3.5-flash-lite",
+];
 
 export function normalizeGeminiModel(model: string): string {
-  const trimmed = model.trim();
-  if (
-    trimmed === "gemini-2.5-flash-lite" ||
-    trimmed === "models/gemini-2.5-flash-lite"
-  ) {
-    return "gemini-3.5-flash-lite";
-  }
-  return trimmed;
+  return model.trim();
 }
 
 export interface GroundingSource {

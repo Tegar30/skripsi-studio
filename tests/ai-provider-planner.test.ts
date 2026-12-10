@@ -73,13 +73,14 @@ test("planner normalisasi model Gemini via normalizeGeminiModel", () => {
       makeProvider({
         id: "p1",
         provider_type: "gemini",
-        models: [{ id: "gemini-2.5-flash-lite", enabled: true }],
+        models: [{ id: " gemini-2.5-flash-lite ", enabled: true }],
       }),
     ],
     browsingProviderId: null,
     useGoogleSearch: false,
   });
-  assert.equal(result[0].model, "gemini-3.5-flash-lite");
+  // alias 2.5-flash-lite sudah dihapus: model diteruskan apa adanya (hanya trim)
+  assert.equal(result[0].model, "gemini-2.5-flash-lite");
 });
 
 test("planner prioritaskan browsing provider saat useGoogleSearch", () => {
