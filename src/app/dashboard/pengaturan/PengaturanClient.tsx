@@ -22,7 +22,14 @@ import {
   Moon,
   Monitor,
 } from "lucide-react";
-import { createClient, authFetch } from "@/lib/supabase";
+import {
+  createClient,
+  authFetch,
+  linkGuestAccount,
+  deleteAccount,
+} from "@/lib/supabase";
+import { isAnonymousUser, validateGuestLink } from "@/lib/auth-recovery";
+import { clearLocalProjectCache } from "@/lib/project-store";
 import {
   applyTheme,
   getStoredTheme,
@@ -82,6 +89,10 @@ export default function SettingsPage() {
   >({});
 
   const [email, setEmail] = useState("");
+  const [isAnonymous, setIsAnonymous] = useState(false);
+  const [pendingDeleteAccount, setPendingDeleteAccount] = useState(false);
+  const [linkEmail, setLinkEmail] = useState("");
+  const [linkPassword, setLinkPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [themeMode, setThemeMode] = useState<ThemeMode>("system");
@@ -138,6 +149,7 @@ export default function SettingsPage() {
           return;
         }
         if (auth.user.email) setEmail(auth.user.email);
+        setIsAnonymous(isAnonymousUser(auth.user));
         const res = await authFetch("/api/account/settings");
         if (res.status === 401) {
           redirected = true;
@@ -440,6 +452,48 @@ export default function SettingsPage() {
       flash("success", "Kata sandi diperbarui.");
     } catch (e) {
       flash("error", (e as Error).message || "Gagal memperbarui kata sandi.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleLinkGuest = async () => {
+    const invalid = validateGuestLink(linkEmail, linkPassword);
+    if (invalid) {
+      flash("error", invalid);
+      return;
+    }
+    setSaving(true);
+    try {
+      const { error } = await linkGuestAccount(linkEmail, linkPassword);
+      if (error) throw error;
+      setEmail(linkEmail.trim());
+      setIsAnonymous(false);
+      setLinkPassword("");
+      flash(
+        "success",
+        "Akun tamu ditautkan. Periksa email untuk verifikasi bila diminta."
+      );
+    } catch (e) {
+      flash("error", (e as Error).message || "Gagal menautkan akun tamu.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    setPendingDeleteAccount(false);
+    setSaving(true);
+    try {
+      const res = await deleteAccount();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Gagal menghapus akun");
+      clearLocalProjectCache();
+      await supabase.auth.signOut();
+      router.refresh();
+      router.push("/login");
+    } catch (e) {
+      flash("error", (e as Error).message || "Gagal menghapus akun.");
     } finally {
       setSaving(false);
     }
@@ -1145,10 +1199,95 @@ export default function SettingsPage() {
                 )}
                 Perbarui kata sandi
               </button>
+
+              {isAnonymous ? (
+                <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-4">
+                  <p className="text-sm font-semibold text-ink">
+                    Anda masuk sebagai tamu
+                  </p>
+                  <p className="mt-1 text-xs leading-5 text-muted">
+                    Tautkan email dan kata sandi agar proyek tetap tersimpan
+                    setelah keluar atau berganti perangkat.
+                  </p>
+                  <div className="mt-3 space-y-3">
+                    <div>
+                      <label htmlFor="link_email" className={labelCls}>
+                        Email
+                      </label>
+                      <input
+                        id="link_email"
+                        type="email"
+                        autoComplete="email"
+                        spellCheck={false}
+                        className={inputCls}
+                        value={linkEmail}
+                        onChange={(e) => setLinkEmail(e.target.value)}
+                        placeholder="nama@email.com"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="link_password" className={labelCls}>
+                        Kata sandi
+                      </label>
+                      <input
+                        id="link_password"
+                        type="password"
+                        autoComplete="new-password"
+                        spellCheck={false}
+                        className={inputCls}
+                        value={linkPassword}
+                        onChange={(e) => setLinkPassword(e.target.value)}
+                        placeholder="Minimal 6 karakter"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleLinkGuest}
+                      disabled={saving || !linkEmail || !linkPassword}
+                      className="inline-flex min-h-11 items-center gap-2 rounded-md bg-ink px-5 text-sm font-semibold text-white hover:bg-accent disabled:opacity-50"
+                    >
+                      {saving ? (
+                        <Loader2
+                          className="h-4 w-4 animate-spin"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <User className="h-4 w-4" aria-hidden="true" />
+                      )}
+                      Tautkan akun tamu
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="rounded-lg border border-red-200 p-4">
+                <p className="text-sm font-semibold text-ink">Hapus akun</p>
+                <p className="mt-1 text-xs leading-5 text-muted">
+                  Menghapus seluruh proyek, referensi, dan pengaturan secara
+                  permanen. Tindakan ini tidak dapat dibatalkan.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setPendingDeleteAccount(true)}
+                  disabled={saving}
+                  className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-md border border-red-300 bg-paper px-5 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  Hapus akun saya
+                </button>
+              </div>
             </section>
           )}
         </div>
       </div>
+      <ConfirmDialog
+        open={pendingDeleteAccount}
+        title="Hapus Akun"
+        message="Seluruh proyek, referensi, dan pengaturan akan dihapus permanen. Lanjutkan?"
+        confirmLabel="Hapus akun"
+        onConfirm={() => void handleDeleteAccount()}
+        onCancel={() => setPendingDeleteAccount(false)}
+      />
       <ConfirmDialog
         open={pendingDeleteProviderId !== null}
         title="Hapus Penyedia API"

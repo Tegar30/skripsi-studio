@@ -30,7 +30,9 @@ export async function getRouteAuth(request: NextRequest) {
   if (token) {
     const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
       cookies: {
-        getAll() { return []; },
+        getAll() {
+          return [];
+        },
         setAll() {},
       },
       global: { headers: { Authorization: `Bearer ${token}` } },
@@ -78,7 +80,9 @@ export async function signUp(
     password,
     options: {
       emailRedirectTo,
-      data: trimmedName ? { full_name: trimmedName, name: trimmedName } : undefined,
+      data: trimmedName
+        ? { full_name: trimmedName, name: trimmedName }
+        : undefined,
     },
   });
 
@@ -116,6 +120,29 @@ export async function signInWithGoogle(redirectPath = "/dashboard") {
 export async function signInAsGuest() {
   const supabase = createBrowserClient(supabaseUrl, supabaseAnonKey);
   return supabase.auth.signInAnonymously();
+}
+
+/** Kirim email reset; tautan kembali lewat /auth/callback agar sesi recovery aktif. */
+export async function requestPasswordReset(
+  email: string,
+  redirectPath = "/auth/reset-password"
+) {
+  const supabase = createBrowserClient(supabaseUrl, supabaseAnonKey);
+  const redirectTo =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/auth/callback?redirect=${encodeURIComponent(safeRedirectPath(redirectPath, "/auth/reset-password"))}`
+      : undefined;
+  return supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo });
+}
+
+/** Tautkan akun tamu (anonim) ke email + kata sandi agar proyek tidak hilang. */
+export async function linkGuestAccount(email: string, password: string) {
+  const supabase = createBrowserClient(supabaseUrl, supabaseAnonKey);
+  return supabase.auth.updateUser({ email: email.trim(), password });
+}
+
+export async function deleteAccount() {
+  return authFetch("/api/account", { method: "DELETE" });
 }
 
 export async function signOut() {
