@@ -157,3 +157,74 @@ test("planner tidak fallback env bila provider user tersedia", () => {
   assert.equal(result.length, 1);
   assert.equal(result[0].apiKey, "sk-test");
 });
+
+import {
+  shouldRetryWithoutGrounding,
+  withGroundingFallback,
+  GROUNDING_FALLBACK_NOTICE,
+} from "@/lib/ai-client";
+
+test("shouldRetryWithoutGrounding covers quota, tool, and timeout failures", () => {
+  assert.equal(
+    shouldRetryWithoutGrounding(
+      "429 RESOURCE_EXHAUSTED: quota exceeded for google_search"
+    ),
+    true
+  );
+  assert.equal(
+    shouldRetryWithoutGrounding("tool grounding not supported"),
+    true
+  );
+  assert.equal(shouldRetryWithoutGrounding("AbortError: timeout"), true);
+  assert.equal(shouldRetryWithoutGrounding("invalid API key"), false);
+});
+
+test("withGroundingFallback retries once without google search when grounded call fails", async () => {
+  const calls: Array<{ search: boolean; timeoutMs: number }> = [];
+  const { result, groundingUsed } = await withGroundingFallback(
+    async (search, timeoutMs) => {
+      calls.push({ search, timeoutMs });
+      if (search) throw new Error("429 RESOURCE_EXHAUSTED");
+      return "teks tanpa grounding";
+    },
+    true
+  );
+
+  assert.equal(result, "teks tanpa grounding");
+  assert.equal(groundingUsed, false);
+  assert.deepEqual(
+    calls.map((c) => c.search),
+    [true, false]
+  );
+  assert.ok(calls[1].timeoutMs < calls[0].timeoutMs);
+  assert.match(GROUNDING_FALLBACK_NOTICE, /internet/i);
+});
+
+test("withGroundingFallback does not retry on unrelated errors", async () => {
+  let attempts = 0;
+  await assert.rejects(
+    withGroundingFallback(async () => {
+      attempts += 1;
+      throw new Error("invalid API key");
+    }, true),
+    /invalid API key/
+  );
+  assert.equal(attempts, 1);
+});
+
+import { mergeAiNotices } from "@/lib/ai-client";
+
+test("mergeAiNotices appends unique notices to validation warnings", () => {
+  assert.deepEqual(mergeAiNotices(["bab 4 kosong"], []), ["bab 4 kosong"]);
+  assert.deepEqual(
+    mergeAiNotices(["bab 4 kosong"], ["pencarian internet tidak tersedia"]),
+    ["bab 4 kosong", "pencarian internet tidak tersedia"]
+  );
+  assert.deepEqual(
+    mergeAiNotices(
+      ["pencarian internet tidak tersedia"],
+      ["pencarian internet tidak tersedia"]
+    ),
+    ["pencarian internet tidak tersedia"]
+  );
+});

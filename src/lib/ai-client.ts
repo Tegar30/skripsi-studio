@@ -37,6 +37,7 @@ export interface AiRunResult {
   usedModel: string;
   groundingSources?: GroundingSource[];
   groundingUsed?: boolean;
+  notice?: string;
 }
 
 export interface ProviderCandidate {
@@ -77,7 +78,52 @@ export async function getUserProviders(
   }));
 }
 
-const AI_TIMEOUT_MS = 180_000;
+const AI_TIMEOUT_MS = 110_000;
+const GROUNDING_ATTEMPT_TIMEOUT_MS = 60_000;
+const GROUNDING_FALLBACK_TIMEOUT_MS = 50_000;
+
+export const GROUNDING_FALLBACK_NOTICE =
+  "Pencarian internet tidak tersedia; naskah dibuat tanpa grounding web. Periksa referensi sebelum dipakai.";
+
+export function shouldRetryWithoutGrounding(message: string): boolean {
+  return /kuota|429|quota|RESOURCE_EXHAUSTED|grounding|google_?search|\btool\b|not supported|unsupported|timeout|aborted/i.test(
+    message
+  );
+}
+
+export async function withGroundingFallback<T>(
+  run: (useSearch: boolean, timeoutMs: number) => Promise<T>,
+  grounded: boolean
+): Promise<{ result: T; groundingUsed: boolean }> {
+  if (!grounded) {
+    return { result: await run(false, AI_TIMEOUT_MS), groundingUsed: false };
+  }
+  try {
+    return {
+      result: await run(true, GROUNDING_ATTEMPT_TIMEOUT_MS),
+      groundingUsed: true,
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (!shouldRetryWithoutGrounding(message)) throw err;
+    return {
+      result: await run(false, GROUNDING_FALLBACK_TIMEOUT_MS),
+      groundingUsed: false,
+    };
+  }
+}
+
+export function mergeAiNotices(
+  warnings: string[],
+  notices: string[]
+): string[] {
+  const merged = [...warnings];
+  for (const notice of notices) {
+    const text = notice.trim();
+    if (text && !merged.includes(text)) merged.push(text);
+  }
+  return merged;
+}
 
 async function executeGeminiCall(
   apiKey: string,
@@ -85,7 +131,8 @@ async function executeGeminiCall(
   prompt: string,
   systemInstruction?: string,
   useGoogleSearch?: boolean,
-  temperature?: number
+  temperature?: number,
+  timeoutMs: number = AI_TIMEOUT_MS
 ): Promise<{
   text: string;
   groundingSources: GroundingSource[];
@@ -95,7 +142,7 @@ async function executeGeminiCall(
   const baseConfig = {
     ...(systemInstruction ? { systemInstruction } : {}),
     ...(temperature !== undefined ? { temperature } : {}),
-    abortSignal: AbortSignal.timeout(AI_TIMEOUT_MS),
+    abortSignal: AbortSignal.timeout(timeoutMs),
   };
   let response;
   let groundingUsed = Boolean(useGoogleSearch);
@@ -273,22 +320,34 @@ export async function runAiGeneration(options: {
   const attemptErrors: string[] = [];
 
   for (const candidate of candidates) {
+    const grounded = Boolean(useGoogleSearch);
     try {
       let text = "";
       let groundingSources: GroundingSource[] = [];
-      let groundingUsed = false;
+      let groundingUsed = grounded;
+      let groundingNotice = "";
       if (candidate.type === "gemini") {
-        const res = await executeGeminiCall(
-          candidate.apiKey,
-          candidate.model,
-          prompt,
-          systemInstruction,
-          useGoogleSearch,
-          temperature
+        const attempt = await withGroundingFallback(
+          async (search, timeoutMs) => {
+            const res = await executeGeminiCall(
+              candidate.apiKey,
+              candidate.model,
+              prompt,
+              systemInstruction,
+              search,
+              temperature,
+              timeoutMs
+            );
+            text = res.text;
+            groundingSources = res.groundingSources;
+            return res;
+          },
+          grounded
         );
-        text = res.text;
-        groundingSources = res.groundingSources;
-        groundingUsed = res.groundingUsed;
+        groundingUsed = attempt.groundingUsed;
+        if (grounded && !attempt.groundingUsed && attempt.result.text.trim()) {
+          groundingNotice = GROUNDING_FALLBACK_NOTICE;
+        }
       } else {
         if (!candidate.baseUrl) {
           throw new Error(
@@ -312,6 +371,7 @@ export async function runAiGeneration(options: {
         usedModel: candidate.model,
         groundingSources,
         groundingUsed,
+        ...(groundingNotice ? { notice: groundingNotice } : {}),
       };
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);

@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { runAiGeneration, runParagraphAiGeneration } from "@/lib/ai-client";
+import {
+  mergeAiNotices,
+  runAiGeneration,
+  runParagraphAiGeneration,
+} from "@/lib/ai-client";
 import {
   buildDeduplicationSets,
   filterDuplicates,
@@ -202,6 +206,12 @@ export const POST = withAuth(async (request, { supabase, user }) => {
     }
 
     const citationStyle = project?.citation_style || "APA 7th";
+    const aiNotices: string[] = [];
+    const jsonOut = (output: { warnings?: string[] }) =>
+      NextResponse.json({
+        ...output,
+        warnings: mergeAiNotices(output.warnings ?? [], aiNotices),
+      });
 
     const runParagraph = async (params: {
       systemInstruction: string;
@@ -216,6 +226,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
         useGoogleSearch:
           action === "auto_write" && internetSearchOn && chapterNumber <= 1,
       });
+      if (result.notice) aiNotices.push(result.notice);
       return {
         text: result.text,
         activeProvider: result.activeProvider,
@@ -242,7 +253,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
         },
         { runParagraphAi: runParagraph }
       );
-      return NextResponse.json(output);
+      return jsonOut(output);
     }
 
     if (action === "revise_instruction") {
@@ -262,7 +273,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
         },
         { runParagraphAi: runParagraph }
       );
-      return NextResponse.json(output);
+      return jsonOut(output);
     }
 
     if (action === "auto_write") {
@@ -354,7 +365,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
         }
       }
 
-      return NextResponse.json(output);
+      return jsonOut(output);
     }
 
     // legacy
@@ -373,7 +384,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
       },
       { runParagraphAi: runParagraph }
     );
-    return NextResponse.json(output);
+    return jsonOut(output);
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
     const status =
