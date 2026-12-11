@@ -14,6 +14,20 @@ export const SOURCE_CATEGORIES: readonly SourceCategory[] = [
   "bmkg",
 ] as const;
 
+export type SearchStatus = "ok" | "empty" | "error" | "rate_limited";
+
+export interface SearchOutcome {
+  status: SearchStatus;
+  sources: NormalizedSource[];
+  error?: string;
+}
+
+export interface ProviderContext {
+  signal: AbortSignal;
+  /** Deadline absolut berbasis Date.now(). */
+  deadline: number;
+}
+
 /** Item hasil parsing RSS Google News (atau feed lain). */
 export interface RssItem {
   title: string;
@@ -40,6 +54,8 @@ export interface NormalizedSource {
   sourceType?: "journal" | "book" | "web";
   sourceName?: string;
   snippet?: string;
+  /** Isi halaman bersih hasil webfetch, maksimal 2.500 karakter. */
+  extractedText?: string;
   /** Penanda redirect news.google.com (diteruskan dari RssItem). */
   isGoogleNewsRedirect?: boolean;
   redirectNote?: string;

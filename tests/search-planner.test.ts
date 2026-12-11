@@ -170,6 +170,8 @@ test("buildPlannerPrompt mengandung topik, subbab, dan kategori yang tersedia", 
   assert.match(prompt, /Ekonomi/);
   assert.match(prompt, /Jakarta/);
   assert.match(prompt, /academic|bps|news|regulation|bmkg/);
+  assert.match(prompt, /pencarian web gratis/);
+  assert.match(prompt, /bukan kode adm4/);
 });
 
 test("buildPlannerPrompt menginstruksikan output JSON ketat tanpa teks tambahan", () => {

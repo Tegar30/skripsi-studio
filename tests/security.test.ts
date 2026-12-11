@@ -94,8 +94,7 @@ test(".env.example documents every env var the app reads", async () => {
     "API_KEY_ENCRYPTION_SECRET",
     "SUPABASE_SERVICE_ROLE_KEY",
     "OPENALEX_API_KEY",
-    "TAVILY_API_KEY",
-    "OLLAMA_API_KEY",
+    "SEARXNG_BASE_URL",
     "BPS_API_KEY",
     "ENABLE_GEMINI_GROUNDING",
   ]) {

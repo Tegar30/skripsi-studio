@@ -81,11 +81,14 @@ export const POST = withAuth(async (request, { supabase, user }) => {
           limit: 5,
         }),
       news: async (kw) => searchNews(kw, { limit: 3 }),
-      regulation: async (kw) =>
-        searchWeb(kw, {
-          includeDomains: ["peraturan.bpk.go.id", "jdih.bpk.go.id"],
-          maxResults: 3,
-        }),
+      regulation: async (kw) => {
+        const outcome = await searchWeb(
+          `${kw} (site:peraturan.bpk.go.id OR site:jdih.bpk.go.id OR site:jdihn.go.id)`,
+          "regulation",
+          { maxResults: 3 }
+        );
+        return outcome.sources;
+      },
       bps: async (kw) =>
         searchBps(kw, { apiKey: process.env.BPS_API_KEY, limit: 3 }),
       bmkg: async (kw) => searchBmkg(kw, { limit: 3 }),

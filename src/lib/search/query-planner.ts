@@ -166,12 +166,12 @@ Lokasi: ${params.location || "-"}
 Pilih MAKSIMAL 3 kategori pencarian yang paling relevan dari daftar berikut:
 - academic: artikel jurnal/buku untuk definisi dan teori (Bab II).
 - news: berita media untuk data fakta, fenomena aktual, kondisi wilayah.
-- regulation: peraturan/undang-undang (Tavily).
+- regulation: peraturan/undang-undang melalui pencarian web gratis.
 - bps: data statistik resmi (Badan Pusat Statistik).
 - bmkg: data cuaca/iklim/bencana (BMKG).
 
 Kembalikan HANYA JSON tanpa teks tambahan, format:
 {"categories":[{"name":"academic","keywords":"kata kunci pencarian","regionCode":"opsional 0000 atau kode wilayah"}]}
 
-regionCode hanya untuk bps/bmkg, gunakan "0000" bila tidak spesifik.`;
+regionCode hanya untuk bps. Untuk bmkg masukkan nama wilayah pada keywords, bukan kode adm4.`;
 }
