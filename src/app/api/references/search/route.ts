@@ -24,7 +24,7 @@ export const POST = withAuth(async (request, { supabase }) => {
     const minYear =
       clampInt(body?.minYear, 1900, new Date().getFullYear() + 1) ?? 2015;
     const language = cleanText(body?.language, 50) || "Indonesia";
-    const limit = clampInt(body?.limit, 1, 20) ?? 10;
+    const limit = clampInt(body?.limit, 1, 10) ?? 10;
 
     const found = await searchAcademicViaRouter(query, {
       minYear,

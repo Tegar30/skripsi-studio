@@ -14,6 +14,7 @@ export type Provider = (keywords: string) => Promise<NormalizedSource[]>;
 export interface RouterOptions {
   providerTimeoutMs?: number;
   totalBudgetMs?: number;
+  academicLimit?: number;
 }
 
 export interface RouterResult {
@@ -51,12 +52,15 @@ function dedupeByUrl(sources: NormalizedSource[]): NormalizedSource[] {
 }
 
 /** Batasi per kategori. */
-function limitPerCategory(sources: NormalizedSource[]): NormalizedSource[] {
+function limitPerCategory(
+  sources: NormalizedSource[],
+  academicLimit: number
+): NormalizedSource[] {
   const counts = new Map<string, number>();
   const out: NormalizedSource[] = [];
   for (const s of sources) {
     const cat = s.category;
-    const limit = LIMITS[cat] ?? 3;
+    const limit = cat === "academic" ? academicLimit : (LIMITS[cat] ?? 3);
     const count = counts.get(cat) ?? 0;
     if (count >= limit) continue;
     counts.set(cat, count + 1);
@@ -148,7 +152,10 @@ export async function runSearchPlan(
   }
 
   const deduped = dedupeByUrl(results);
-  const limited = limitPerCategory(deduped);
+  const limited = limitPerCategory(
+    deduped,
+    Math.min(10, Math.max(1, options.academicLimit ?? LIMITS.academic))
+  );
 
   return { sources: limited, errors, timedOut };
 }

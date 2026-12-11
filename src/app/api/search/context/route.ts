@@ -75,11 +75,13 @@ export const POST = withAuth(async (request, { supabase, user }) => {
     } | null
   ): Record<string, Provider> {
     return {
-      academic: async (kw) =>
-        searchAcademic(kw, {
+      academic: async (kw) => {
+        const outcome = await searchAcademic(kw, {
           minYear: userSettings?.minYear ?? 2010,
           limit: 5,
-        }),
+        });
+        return outcome.sources;
+      },
       news: async (kw) => searchNews(kw, { limit: 3 }),
       regulation: async (kw) => {
         const outcome = await searchWeb(

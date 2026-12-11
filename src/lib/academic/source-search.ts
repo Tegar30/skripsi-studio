@@ -17,6 +17,8 @@ export interface SourceSearchOptions {
   language?: string;
   sourceType?: string;
   limit?: number;
+  signal?: AbortSignal;
+  timeoutMs?: number;
 }
 
 export interface SourceSearchResult {
@@ -34,6 +36,14 @@ export interface SourceSearchResult {
 const OPENALEX_API = "https://api.openalex.org/works";
 const CROSSREF_API = "https://api.crossref.org/works";
 const SOURCE_SEARCH_TIMEOUT_MS = 15_000;
+const USER_AGENT = "skripsi-studio/0.1 (academic-source-search)";
+
+function requestSignal(options: SourceSearchOptions): AbortSignal {
+  const timeout = AbortSignal.timeout(
+    Math.max(1, options.timeoutMs ?? SOURCE_SEARCH_TIMEOUT_MS)
+  );
+  return options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
+}
 
 /**
  * URL OpenAlex murni (tanpa I/O) agar bisa diuji.
@@ -105,12 +115,11 @@ export async function searchOpenAlex(
 
   try {
     const response = await fetch(url, {
-      headers: { Accept: "application/json" },
-      signal: AbortSignal.timeout(SOURCE_SEARCH_TIMEOUT_MS),
+      headers: { Accept: "application/json", "User-Agent": USER_AGENT },
+      signal: requestSignal(options),
     });
     if (!response.ok) {
-      console.warn("OpenAlex request failed:", response.status);
-      return [];
+      throw new Error(`OpenAlex HTTP ${response.status}`);
     }
     const data = await response.json();
     const works: OpenAlexWork[] = data.results || [];
@@ -147,7 +156,7 @@ export async function searchOpenAlex(
     return results.slice(0, limit);
   } catch (error) {
     console.error("OpenAlex search error:", error);
-    return [];
+    throw error;
   }
 }
 
@@ -170,16 +179,16 @@ export async function searchCrossref(
     const response = await fetch(`${CROSSREF_API}?${params.toString()}`, {
       headers: {
         Accept: "application/json",
-        "User-Agent": "skripsi-studio/0.1 (mailto:research@example.com)",
+        "User-Agent": USER_AGENT,
       },
-      signal: AbortSignal.timeout(SOURCE_SEARCH_TIMEOUT_MS),
+      signal: requestSignal(options),
     });
     if (!response.ok) {
       if (response.status === 429) {
         crossrefCooldownUntil = Date.now() + 60_000;
       }
       console.warn("Crossref request failed:", response.status);
-      return [];
+      throw new Error(`Crossref HTTP ${response.status}`);
     }
     const data = await response.json();
     const items: Record<string, unknown>[] = data.message?.items || [];
@@ -222,7 +231,7 @@ export async function searchCrossref(
     return results.slice(0, limit);
   } catch (error) {
     console.error("Crossref search error:", error);
-    return [];
+    throw error;
   }
 }
 
@@ -240,14 +249,21 @@ export async function searchAcademicSources(
 ): Promise<SourceSearchResult[]> {
   const limit = options.limit ?? 8;
   const perSource = Math.ceil(limit * 1.5);
-  const openAlex = await searchOpenAlex(query, {
-    ...options,
-    limit: perSource,
-  });
-  const crossref =
-    openAlex.length < limit
-      ? await searchCrossref(query, { ...options, limit: perSource })
-      : [];
+  let openAlex: SourceSearchResult[] = [];
+  let crossref: SourceSearchResult[] = [];
+  let transportError: unknown;
+  try {
+    openAlex = await searchOpenAlex(query, { ...options, limit: perSource });
+  } catch (error) {
+    transportError = error;
+  }
+  if (openAlex.length < limit) {
+    try {
+      crossref = await searchCrossref(query, { ...options, limit: perSource });
+    } catch (error) {
+      transportError ??= error;
+    }
+  }
 
   const seen = new Set<string>();
   const merged: SourceSearchResult[] = [];
@@ -261,5 +277,6 @@ export async function searchAcademicSources(
     merged.push(result);
     if (merged.length >= limit) break;
   }
+  if (merged.length === 0 && transportError) throw transportError;
   return merged;
 }

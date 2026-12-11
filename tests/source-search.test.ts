@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeDoi, buildOpenAlexUrl } from "@/lib/academic/source-search";
+import {
+  normalizeDoi,
+  buildOpenAlexUrl,
+  searchOpenAlex,
+} from "@/lib/academic/source-search";
 
 test("normalizeDoi strips URL/prefix and lowercases DOI", () => {
   assert.equal(normalizeDoi("https://doi.org/10.1234/ABC"), "10.1234/abc");
@@ -40,4 +44,28 @@ test("buildOpenAlexUrl meng-encode query dan filter tahun/bahasa", () => {
   );
   assert.match(url, /language%3Aid|language:id/);
   assert.match(url, /per-page=7/);
+});
+
+test("OpenAlex mengirim User-Agent jelas dan meneruskan abort signal", async () => {
+  const originalFetch = globalThis.fetch;
+  const controller = new AbortController();
+  let request: { url: string; init?: RequestInit } | undefined;
+  globalThis.fetch = async (input, init) => {
+    request = { url: String(input), init };
+    return Response.json({ results: [] });
+  };
+  try {
+    await searchOpenAlex("literasi", {
+      signal: controller.signal,
+      timeoutMs: 25,
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.ok(request);
+  const headers = new Headers(request.init?.headers);
+  assert.match(headers.get("user-agent") ?? "", /skripsi-studio/i);
+  assert.ok(request.init?.signal);
+  assert.notEqual(request.init?.signal, controller.signal);
+  assert.doesNotMatch(request.url, /api_key=/);
 });
