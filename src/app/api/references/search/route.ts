@@ -6,7 +6,7 @@ import {
   isUuid,
   jsonError,
 } from "@/lib/server-validation";
-import { searchAcademicSources } from "@/lib/academic/source-search";
+import { searchAcademicViaRouter } from "@/lib/search/academic";
 import {
   buildDeduplicationSets,
   filterDuplicates,
@@ -26,7 +26,7 @@ export const POST = withAuth(async (request, { supabase }) => {
     const language = cleanText(body?.language, 50) || "Indonesia";
     const limit = clampInt(body?.limit, 1, 20) ?? 10;
 
-    const found = await searchAcademicSources(query, {
+    const found = await searchAcademicViaRouter(query, {
       minYear,
       language,
       limit,
@@ -50,7 +50,10 @@ export const POST = withAuth(async (request, { supabase }) => {
           (item.doi
             ? `https://doi.org/${item.doi}`
             : `search://${encodeURIComponent(item.title)}`),
-        extracted_text: `${item.title}\n\n${item.snippet}`.slice(0, 100_000),
+        extracted_text: `${item.title}\n\n${item.snippet ?? ""}`.slice(
+          0,
+          100_000
+        ),
         metadata: {
           title: item.title,
           authors: item.authors,

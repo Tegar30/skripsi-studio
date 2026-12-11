@@ -5,23 +5,21 @@
  */
 
 import { NextResponse } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { withAuth } from "@/lib/route-auth";
 import {
   cleanText,
-  clampInt,
   isUuid,
   jsonError,
   optionalCleanText,
 } from "@/lib/server-validation";
-import {
-  parseSearchPlan,
-  heuristicPlan,
-  buildPlannerPrompt,
-} from "@/lib/search/query-planner";
+import { planSearchWithLlm } from "@/lib/search/query-planner";
+import { runAiGeneration } from "@/lib/ai-client";
 import {
   safeCacheGet,
   safeCacheSet,
   type CacheAdapter,
+  type SearchCacheRow,
 } from "@/lib/search/cache";
 import { runSearchPlan, type Provider } from "@/lib/search/router";
 import { mergeAndDeduplicateSources } from "@/lib/brainstorm-combine";
@@ -44,17 +42,24 @@ async function getSearchPlan(
   topic: string,
   subchapterTitle: string,
   field: string,
-  location: string
-): Promise<ReturnType<typeof parseSearchPlan>> {
-  // Coba LLM planner jika provider tersedia; fallback heuristik
-  const prompt = buildPlannerPrompt({
-    topic,
-    subchapterTitle,
-    field,
-    location,
-  });
-  // (di sini idealnya panggil AI planner; untuk sekarang pakai heuristik saja)
-  return heuristicPlan(topic);
+  location: string,
+  supabase: SupabaseClient,
+  userId: string
+) {
+  return planSearchWithLlm(
+    { topic, subchapterTitle, field, location },
+    async (prompt) => {
+      const result = await runAiGeneration({
+        supabase,
+        userId,
+        prompt,
+        useGoogleSearch: false,
+        temperature: 0,
+        timeoutMs: 3_000,
+      });
+      return result.text;
+    }
+  );
 }
 
 export const POST = withAuth(async (request, { supabase, user }) => {
@@ -68,7 +73,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
         .eq("query_key", queryKey)
         .single();
       if (error || !data) return null;
-      return { category, query_key: queryKey, ...data } as any;
+      return { category, query_key: queryKey, ...data } as SearchCacheRow;
     },
     async upsert(row) {
       const { error } = await supabase.from("search_cache").upsert(
@@ -86,8 +91,9 @@ export const POST = withAuth(async (request, { supabase, user }) => {
 
   // --- Provider map ---
   function buildProviders(
-    project: any,
-    userSettings: any
+    userSettings: {
+      minYear?: number;
+    } | null
   ): Record<string, Provider> {
     return {
       academic: async (kw) =>
@@ -131,19 +137,22 @@ export const POST = withAuth(async (request, { supabase, user }) => {
       .eq("user_id", user.id)
       .single();
 
-    // 2) Rencana pencarian (maks 3 kategori)
+    // 2) Rencana pencarian (maks 3 kategori, planner maksimal 3 detik)
+    const plannerStartedAt = Date.now();
     const plan = await getSearchPlan(
       topic,
       subchapterTitle,
       field,
-      location || ""
+      location || "",
+      supabase,
+      user.id
     );
     if (!plan || plan.categories.length === 0) {
       return jsonError("Gagal membuat rencana pencarian", 502);
     }
 
     // 3) Cek cache per kategori
-    const providers = buildProviders(project, settings);
+    const providers = buildProviders(settings);
     const cachedSources: NormalizedSource[] = [];
     const uncachedCategories: typeof plan.categories = [];
 
@@ -164,7 +173,9 @@ export const POST = withAuth(async (request, { supabase, user }) => {
     let freshSources: NormalizedSource[] = [];
     if (uncachedCategories.length > 0) {
       const freshPlan = { categories: uncachedCategories };
-      const result = await runSearchPlan(freshPlan, providers);
+      const result = await runSearchPlan(freshPlan, providers, {
+        totalBudgetMs: Math.max(0, 12_000 - (Date.now() - plannerStartedAt)),
+      });
       freshSources = result.sources;
 
       // Simpan ke cache

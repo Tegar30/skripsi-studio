@@ -37,6 +37,7 @@ export interface NormalizedSource {
   authors?: string[];
   journal?: string;
   doi?: string;
+  sourceType?: "journal" | "book" | "web";
   sourceName?: string;
   snippet?: string;
   /** Penanda redirect news.google.com (diteruskan dari RssItem). */

@@ -93,10 +93,11 @@ export function shouldRetryWithoutGrounding(message: string): boolean {
 
 export async function withGroundingFallback<T>(
   run: (useSearch: boolean, timeoutMs: number) => Promise<T>,
-  grounded: boolean
+  grounded: boolean,
+  timeoutMs = AI_TIMEOUT_MS
 ): Promise<{ result: T; groundingUsed: boolean }> {
   if (!grounded) {
-    return { result: await run(false, AI_TIMEOUT_MS), groundingUsed: false };
+    return { result: await run(false, timeoutMs), groundingUsed: false };
   }
   try {
     return {
@@ -198,7 +199,8 @@ async function executeOpenAiCompatibleCall(
   model: string,
   prompt: string,
   systemInstruction?: string,
-  temperature?: number
+  temperature?: number,
+  timeoutMs = AI_TIMEOUT_MS
 ): Promise<string> {
   const safeBase = (await assertSafeExternalUrlWithDns(baseUrl)).replace(
     /\/+$/,
@@ -223,7 +225,7 @@ async function executeOpenAiCompatibleCall(
     method: "POST",
     headers,
     redirect: "error",
-    signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
     body: JSON.stringify({
       model,
       messages,
@@ -272,6 +274,7 @@ export async function runAiGeneration(options: {
   systemInstruction?: string;
   useGoogleSearch?: boolean;
   temperature?: number;
+  timeoutMs?: number;
 }): Promise<AiRunResult> {
   const {
     supabase,
@@ -280,6 +283,7 @@ export async function runAiGeneration(options: {
     systemInstruction,
     useGoogleSearch,
     temperature,
+    timeoutMs = AI_TIMEOUT_MS,
   } = options;
   const [userProviders, browsingProviderId] = await Promise.all([
     getUserProviders(supabase, userId),
@@ -342,7 +346,8 @@ export async function runAiGeneration(options: {
             groundingSources = res.groundingSources;
             return res;
           },
-          grounded
+          grounded,
+          timeoutMs
         );
         groundingUsed = attempt.groundingUsed;
         if (grounded && !attempt.groundingUsed && attempt.result.text.trim()) {
@@ -360,7 +365,8 @@ export async function runAiGeneration(options: {
           candidate.model,
           prompt,
           systemInstruction,
-          temperature
+          temperature,
+          timeoutMs
         );
       }
 

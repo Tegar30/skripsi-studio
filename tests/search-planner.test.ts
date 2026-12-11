@@ -4,7 +4,6 @@ import {
   parseSearchPlan,
   heuristicPlan,
   buildPlannerPrompt,
-  type SearchPlan,
 } from "../src/lib/search/query-planner";
 
 const VALID_JSON = JSON.stringify({
@@ -89,6 +88,74 @@ test("heuristicPlan regionCode default 0000 untuk bps, opsional untuk bmkg", () 
   const plan = heuristicPlan("inflasi BPS Jakarta 31.71.01");
   const bpsCat = plan.categories.find((c) => c.name === "bps");
   assert.ok(bpsCat?.regionCode);
+});
+
+test("heuristicPlan mencakup bidang skripsi Indonesia", () => {
+  const cases = [
+    ["pertumbuhan ekonomi dan UMKM", "bps"],
+    ["transportasi umum dan kemacetan", "news"],
+    ["tata ruang wilayah perkotaan", "regulation"],
+    ["hukum pidana dan putusan pengadilan", "regulation"],
+    ["kesehatan masyarakat dan stunting", "bps"],
+    ["kebijakan publik dan perda", "regulation"],
+  ] as const;
+
+  for (const [topic, expected] of cases) {
+    const plan = heuristicPlan(topic);
+    assert.ok(
+      plan.categories.some((c) => c.name === expected),
+      `${topic} harus memilih ${expected}`
+    );
+  }
+});
+
+test("planner LLM memakai JSON valid", async () => {
+  const planner = await import("../src/lib/search/query-planner");
+  assert.equal(typeof planner.planSearchWithLlm, "function");
+  const plan = await planner.planSearchWithLlm(
+    {
+      topic: "inflasi UMKM",
+      subchapterTitle: "Latar Belakang",
+      field: "Ekonomi",
+    },
+    async () => VALID_JSON
+  );
+  assert.equal(plan.categories.length, 2);
+  assert.equal(plan.categories[0].name, "academic");
+  assert.equal(plan.categories[0].keywords, "literasi keuangan UMKM");
+  assert.equal(plan.categories[1].name, "bps");
+  assert.equal(plan.categories[1].keywords, "inflasi");
+});
+
+test("planner LLM jatuh ke heuristik saat JSON tidak valid", async () => {
+  const planner = await import("../src/lib/search/query-planner");
+  assert.equal(typeof planner.planSearchWithLlm, "function");
+  const plan = await planner.planSearchWithLlm(
+    {
+      topic: "undang-undang pajak",
+      subchapterTitle: "Latar Belakang",
+      field: "Hukum",
+    },
+    async () => INVALID_JSON
+  );
+  assert.ok(plan.categories.some((c) => c.name === "regulation"));
+});
+
+test("planner LLM jatuh ke heuristik saat melewati timeout", async () => {
+  const planner = await import("../src/lib/search/query-planner");
+  assert.equal(typeof planner.planSearchWithLlm, "function");
+  const started = Date.now();
+  const plan = await planner.planSearchWithLlm(
+    {
+      topic: "gempa dan cuaca",
+      subchapterTitle: "Latar Belakang",
+      field: "Geografi",
+    },
+    () => new Promise<string>(() => {}),
+    20
+  );
+  assert.ok(Date.now() - started < 1_000);
+  assert.ok(plan.categories.some((c) => c.name === "bmkg"));
 });
 
 test("buildPlannerPrompt mengandung topik, subbab, dan kategori yang tersedia", () => {

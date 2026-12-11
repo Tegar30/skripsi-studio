@@ -244,6 +244,19 @@ test("withGroundingFallback retries once without google search when grounded cal
   assert.match(GROUNDING_FALLBACK_NOTICE, /internet/i);
 });
 
+test("withGroundingFallback meneruskan timeout planner tanpa grounding", async () => {
+  let received = 0;
+  await withGroundingFallback(
+    async (_search, timeoutMs) => {
+      received = timeoutMs;
+      return "rencana";
+    },
+    false,
+    3_000
+  );
+  assert.equal(received, 3_000);
+});
+
 test("withGroundingFallback does not retry on unrelated errors", async () => {
   let attempts = 0;
   await assert.rejects(

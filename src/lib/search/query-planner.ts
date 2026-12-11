@@ -84,20 +84,28 @@ export function heuristicPlan(topic: string): SearchPlan {
   const baseKeywords = topic.slice(0, 300);
 
   if (
-    /bps|statistik|statistik.*data|data.*statistik|jumlah|penduduk|ekonomi|inflasi/.test(
+    /bps|statistik|jumlah|penduduk|ekonomi|inflasi|kemiskinan|pengangguran|pdrb|umkm|transportasi|lalu lintas|angkutan|mobilitas|tata ruang|kepadatan|kesehatan|morbiditas|mortalitas|stunting|gizi|imunisasi/.test(
       t
     )
   ) {
     const region = t.match(/\b\d{2}\.\d{2}\.\d{2}\b/)?.[0];
     push("bps", baseKeywords, region ?? "0000");
   }
-  if (/peraturan|undang|uu |pp |permendikbud|bmkg|hukum|kep\./.test(t)) {
+  if (
+    /peraturan|regulasi|perundang|undang|\buu\b|\bpp\b|\bppk\b|perda|perpres|permen|permendikbud|kepmen|putusan|hukum|yuridis|kebijakan|tata ruang|\bkep\./.test(
+      t
+    )
+  ) {
     push("regulation", baseKeywords);
   }
-  if (/bmkg|gempa|cuaca|iklim|banjir|longsor/.test(t)) {
+  if (/bmkg|gempa|cuaca|iklim|banjir|longsor|kebakaran|kekeringan/.test(t)) {
     push("bmkg", baseKeywords, "0000");
   }
-  if (/berita|terbaru|fenomena|kasus|event|terkini|aktual/.test(t)) {
+  if (
+    /berita|terbaru|fenomena|kasus|event|terkini|aktual|perkembangan|tren|kemacetan|kecelakaan|wabah/.test(
+      t
+    )
+  ) {
     push("news", baseKeywords);
   }
   // Academic selalu masuk: inti skripsi adalah teori/literatur.
@@ -110,6 +118,36 @@ export function heuristicPlan(topic: string): SearchPlan {
     }
   }
   return { categories };
+}
+
+export async function planSearchWithLlm(
+  params: {
+    topic: string;
+    subchapterTitle: string;
+    field: string;
+    location?: string;
+  },
+  generate: (prompt: string) => Promise<string>,
+  timeoutMs = 3_000
+): Promise<SearchPlan> {
+  const fallback = heuristicPlan(params.topic);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const text = await Promise.race([
+      generate(buildPlannerPrompt(params)),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("Planner LLM timeout")),
+          Math.min(timeoutMs, 3_000)
+        );
+      }),
+    ]);
+    return parseSearchPlan(text) ?? fallback;
+  } catch {
+    return fallback;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 export function buildPlannerPrompt(params: {
