@@ -29,7 +29,7 @@ import {
 import { sourceToReference } from "@/lib/search/to-reference";
 import { searchAcademic } from "@/lib/search/academic";
 import { searchNews } from "@/lib/search/news";
-import { searchWeb } from "@/lib/search/web-search";
+import { searchRegulation } from "@/lib/search/regulation";
 import { searchBps } from "@/lib/search/bps";
 import { searchBmkg } from "@/lib/search/bmkg";
 import { createSupabaseProjectRepository } from "@/lib/project-repository";
@@ -82,13 +82,12 @@ export const POST = withAuth(async (request, { supabase, user }) => {
         });
         return outcome.sources;
       },
-      news: async (kw) => searchNews(kw, { limit: 3 }),
+      news: async (kw) => {
+        const outcome = await searchNews(kw, { limit: 3 });
+        return outcome.sources;
+      },
       regulation: async (kw) => {
-        const outcome = await searchWeb(
-          `${kw} (site:peraturan.bpk.go.id OR site:jdih.bpk.go.id OR site:jdihn.go.id)`,
-          "regulation",
-          { maxResults: 3 }
-        );
+        const outcome = await searchRegulation(kw, { limit: 3 });
         return outcome.sources;
       },
       bps: async (kw) =>
