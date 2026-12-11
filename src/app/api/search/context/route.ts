@@ -15,12 +15,11 @@ import {
 } from "@/lib/server-validation";
 import { planSearchWithLlm } from "@/lib/search/query-planner";
 import { runAiGeneration } from "@/lib/ai-client";
+import { safeCacheGet, safeCacheSet } from "@/lib/search/cache";
 import {
-  safeCacheGet,
-  safeCacheSet,
-  type CacheAdapter,
-  type SearchCacheRow,
-} from "@/lib/search/cache";
+  createServiceRoleClient,
+  createSupabaseCacheAdapter,
+} from "@/lib/search/cache-supabase";
 import { runSearchPlan, type Provider } from "@/lib/search/router";
 import { mergeAndDeduplicateSources } from "@/lib/brainstorm-combine";
 import {
@@ -63,31 +62,11 @@ async function getSearchPlan(
 }
 
 export const POST = withAuth(async (request, { supabase, user }) => {
-  // --- Cache adapter Supabase ---
-  const cacheAdapter: CacheAdapter = {
-    async get(category: string, queryKey: string) {
-      const { data, error } = await supabase
-        .from("search_cache")
-        .select("results, expires_at")
-        .eq("category", category)
-        .eq("query_key", queryKey)
-        .single();
-      if (error || !data) return null;
-      return { category, query_key: queryKey, ...data } as SearchCacheRow;
-    },
-    async upsert(row) {
-      const { error } = await supabase.from("search_cache").upsert(
-        {
-          category: row.category,
-          query_key: row.query_key,
-          results: row.results,
-          expires_at: row.expires_at,
-        },
-        { onConflict: "category,query_key" }
-      );
-      if (error) throw error;
-    },
-  };
+  // --- Cache adapter Supabase: baca (user) + tulis (service role) ---
+  const cacheAdapter = createSupabaseCacheAdapter(
+    supabase,
+    createServiceRoleClient()
+  );
 
   // --- Provider map ---
   function buildProviders(
