@@ -183,6 +183,17 @@ begin
   end if;
 end $$;
 
+-- Cache pencarian multi-kategori (upsert key: category + query_key).
+create table if not exists public.search_cache (
+  id uuid primary key default gen_random_uuid(),
+  category text not null check (category in ('academic','news','regulation','bps','bmkg')),
+  query_key text not null,
+  results jsonb not null default '[]'::jsonb,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now(),
+  unique (category, query_key)
+);
+
 create index if not exists idx_user_api_providers_user_priority
   on public.user_api_providers using btree (user_id, priority);
 
@@ -195,6 +206,9 @@ create index if not exists idx_project_references_project
 create index if not exists idx_writing_guidelines_user_public
   on public.writing_guidelines using btree (user_id, is_public_template);
 
+create index if not exists idx_search_cache_expires
+  on public.search_cache using btree (expires_at);
+
 -- ============================================================
 -- 3. ROW LEVEL SECURITY (RLS) & POLICIES
 -- ============================================================
@@ -206,6 +220,7 @@ alter table public.profiles enable row level security;
 alter table public.project_references enable row level security;
 alter table public.user_account_settings enable row level security;
 alter table public.user_api_providers enable row level security;
+alter table public.search_cache enable row level security;
 
 drop policy if exists guidelines_select on public.writing_guidelines;
 create policy guidelines_select on public.writing_guidelines
@@ -269,6 +284,13 @@ drop policy if exists "Users can manage own api providers" on public.user_api_pr
 create policy "Users can manage own api providers" on public.user_api_providers
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
+
+drop policy if exists search_cache_select on public.search_cache;
+create policy search_cache_select on public.search_cache
+  for select using (auth.role() = 'authenticated');
+
+-- Penulisan search_cache hanya lewat service role (bypass RLS); tidak ada
+-- policy insert/update/delete publik.
 
 drop policy if exists profiles_select on public.profiles;
 create policy profiles_select on public.profiles

@@ -12,8 +12,7 @@ create table if not exists public.search_cache (
 );
 
 create index if not exists idx_search_cache_expires
-  on public.search_cache (expires_at)
-  where expires_at > now();
+  on public.search_cache (expires_at);
 
 -- RLS: hanya service role yang bisa insert/upsert; user login hanya select
 alter table public.search_cache enable row level security;

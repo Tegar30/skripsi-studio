@@ -7,7 +7,12 @@
  * Pure functions untuk diuji; adapter Supabase di layer atas.
  */
 
-import type { NormalizedSource } from "./types";
+import type {
+  NormalizedSource,
+  SearchPlanCategory,
+  SearchStatus,
+} from "./types";
+import type { CategoryResult } from "./router";
 
 export interface SearchCacheRow {
   category: string;
@@ -24,15 +29,32 @@ const TTL_MS: Record<string, number> = {
   bmkg: 24 * 3600_000,
 };
 
-const EMPTY_TTL_MS = 6 * 3600_000;
+export const EMPTY_TTL_MS = 2 * 3600_000;
 
-/** Kunci cache deterministik. */
-export function buildCacheKey(category: string, query: string): string {
-  return `${category}:${query
+/** Normalisasi query menjadi kunci cache; dipakai bersama route dan TTL. */
+export function normalizeQueryKey(query: string): string {
+  return query
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "")
-    .slice(0, 100)}`;
+    .slice(0, 100);
+}
+
+/** Hanya hasil ok/empty yang boleh ditulis; error/rate limit jangan. */
+export function shouldCacheStatus(status: SearchStatus): boolean {
+  return status === "ok" || status === "empty";
+}
+
+/** Array kosong adalah cache hit (empty valid), null berarti miss. */
+export function isCacheHit(
+  cached: NormalizedSource[] | null
+): cached is NormalizedSource[] {
+  return cached !== null;
+}
+
+/** Kunci cache deterministik. */
+export function buildCacheKey(category: string, query: string): string {
+  return `${category}:${normalizeQueryKey(query)}`;
 }
 
 /** Cek apakah baris cache masih valid (expires_at > now). */
@@ -125,5 +147,57 @@ export async function safeCacheSet(
     await adapter.upsert(row);
   } catch {
     // cache write failure is non-fatal
+  }
+}
+
+/**
+ * Bagi kategori menjadi hasil cache (termasuk array kosong) dan miss.
+ * `fromCache` menandai kategori yang tidak perlu memanggil provider.
+ */
+export async function readCachedCategories(
+  adapter: CacheAdapter | null | undefined,
+  categories: SearchPlanCategory[]
+): Promise<{ cached: CategoryResult[]; misses: SearchPlanCategory[] }> {
+  const cached: CategoryResult[] = [];
+  const misses: SearchPlanCategory[] = [];
+  for (const category of categories) {
+    const results = await safeCacheGet(
+      adapter,
+      category.name,
+      normalizeQueryKey(category.keywords)
+    );
+    if (isCacheHit(results)) {
+      cached.push({
+        category: category.name,
+        status: results.length > 0 ? "ok" : "empty",
+        sources: results,
+        fromCache: true,
+      });
+    } else {
+      misses.push(category);
+    }
+  }
+  return { cached, misses };
+}
+
+/** Tulis hanya outcome ok/empty lewat adapter (service role di produksi). */
+export async function writeCachedCategories(
+  adapter: CacheAdapter | null | undefined,
+  categories: SearchPlanCategory[],
+  results: CategoryResult[]
+): Promise<void> {
+  if (!adapter) return;
+  const byCategory = new Map(
+    results.map((result) => [result.category, result])
+  );
+  for (const category of categories) {
+    const result = byCategory.get(category.name);
+    if (!result || !shouldCacheStatus(result.status)) continue;
+    await safeCacheSet(
+      adapter,
+      category.name,
+      normalizeQueryKey(category.keywords),
+      result.sources
+    );
   }
 }

@@ -102,3 +102,37 @@ test(".env.example documents every env var the app reads", async () => {
   }
   assert.doesNotMatch(example, /=\S+/);
 });
+
+test("schema dan migrasi search_cache sinkron serta index valid PostgreSQL", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const schema = await readFile(
+    new URL("../supabase/schema.sql", import.meta.url),
+    "utf8"
+  );
+  const migration = await readFile(
+    new URL(
+      "../supabase/migrations/20261211_add_search_cache.sql",
+      import.meta.url
+    ),
+    "utf8"
+  );
+
+  for (const sql of [schema, migration]) {
+    assert.match(sql, /create table if not exists public\.search_cache/i);
+    assert.match(sql, /unique \(category, query_key\)/i);
+    assert.match(sql, /check \(category in\s*\(/i);
+    assert.match(sql, /enable row level security/i);
+    assert.doesNotMatch(
+      sql,
+      /where\s+expires_at\s*>\s*now\(\)/i,
+      "predicate partial index tidak immutable"
+    );
+    assert.doesNotMatch(
+      sql,
+      /on public\.search_cache[\s\S]{0,200}for (insert|update|delete)/i,
+      "cache tidak boleh punya policy tulis publik"
+    );
+  }
+  assert.match(schema, /create policy [^;]*search_cache[^;]*for select/i);
+  assert.match(migration, /create policy [^;]*search_cache[^;]*for select/i);
+});

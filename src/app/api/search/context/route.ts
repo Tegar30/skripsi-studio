@@ -15,12 +15,19 @@ import {
 } from "@/lib/server-validation";
 import { planSearchWithLlm } from "@/lib/search/query-planner";
 import { runAiGeneration } from "@/lib/ai-client";
-import { safeCacheGet, safeCacheSet } from "@/lib/search/cache";
+import {
+  readCachedCategories,
+  writeCachedCategories,
+} from "@/lib/search/cache";
 import {
   createServiceRoleClient,
   createSupabaseCacheAdapter,
 } from "@/lib/search/cache-supabase";
-import { runSearchPlan, type Provider } from "@/lib/search/router";
+import {
+  runSearchPlan,
+  type CategoryResult,
+  type Provider,
+} from "@/lib/search/router";
 import { mergeAndDeduplicateSources } from "@/lib/brainstorm-combine";
 import {
   buildDeduplicationSets,
@@ -36,6 +43,8 @@ import { createSupabaseProjectRepository } from "@/lib/project-repository";
 import type { NormalizedSource } from "@/lib/search/types";
 import type { BrainstormSourceLike } from "@/lib/brainstorm-combine";
 
+const PLANNER_ROUTER_BUDGET_MS = 12_000;
+
 // --- Planner via AI (opsional) ---
 async function getSearchPlan(
   topic: string,
@@ -43,8 +52,10 @@ async function getSearchPlan(
   field: string,
   location: string,
   supabase: SupabaseClient,
-  userId: string
+  userId: string,
+  deadline: number
 ) {
+  const timeoutMs = Math.max(1, Math.min(3_000, deadline - Date.now()));
   return planSearchWithLlm(
     { topic, subchapterTitle, field, location },
     async (prompt) => {
@@ -54,10 +65,11 @@ async function getSearchPlan(
         prompt,
         useGoogleSearch: false,
         temperature: 0,
-        timeoutMs: 3_000,
+        timeoutMs,
       });
       return result.text;
-    }
+    },
+    timeoutMs
   );
 }
 
@@ -72,7 +84,8 @@ export const POST = withAuth(async (request, { supabase, user }) => {
   function buildProviders(
     userSettings: {
       minYear?: number;
-    } | null
+    } | null,
+    location?: string
   ): Record<string, Provider> {
     const timeoutFrom = (deadline: number) =>
       Math.max(1, Math.min(6_000, deadline - Date.now()));
@@ -106,6 +119,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
       bmkg: async (category, context) =>
         searchBmkg(category.keywords, {
           limit: 3,
+          location,
           regionCode: category.regionCode,
           signal: context.signal,
           timeoutMs: timeoutFrom(context.deadline),
@@ -114,6 +128,9 @@ export const POST = withAuth(async (request, { supabase, user }) => {
   }
 
   try {
+    const startedAt = Date.now();
+    const deadline = startedAt + PLANNER_ROUTER_BUDGET_MS;
+
     const body = await request.json();
     const projectId = body?.projectId;
     if (!isUuid(projectId)) return jsonError("projectId tidak valid", 400);
@@ -137,62 +154,50 @@ export const POST = withAuth(async (request, { supabase, user }) => {
       .eq("user_id", user.id)
       .single();
 
-    // 2) Rencana pencarian (maks 3 kategori, planner maksimal 3 detik)
-    const plannerStartedAt = Date.now();
+    // 2) Rencana pencarian (maks 3 kategori, sisa budget planner)
     const plan = await getSearchPlan(
       topic,
       subchapterTitle,
       field,
       location || "",
       supabase,
-      user.id
+      user.id,
+      deadline
     );
     if (!plan || plan.categories.length === 0) {
       return jsonError("Gagal membuat rencana pencarian", 502);
     }
 
-    // 3) Cek cache per kategori
-    const providers = buildProviders(settings);
-    const cachedSources: NormalizedSource[] = [];
-    const uncachedCategories: typeof plan.categories = [];
+    // 3) Bagi kategori menjadi cache hit (termasuk empty) dan miss.
+    const { cached, misses } = await readCachedCategories(
+      cacheAdapter,
+      plan.categories
+    );
 
-    for (const cat of plan.categories) {
-      const queryKey = cat.keywords
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "_")
-        .slice(0, 100);
-      const cached = await safeCacheGet(cacheAdapter, cat.name, queryKey);
-      if (cached?.length) {
-        cachedSources.push(...cached);
-      } else {
-        uncachedCategories.push(cat);
-      }
-    }
-
-    // 4) Jalankan router untuk kategori yang belum cache
+    // 4) Jalankan router hanya untuk miss, dengan satu deadline bersama.
     let freshSources: NormalizedSource[] = [];
-    if (uncachedCategories.length > 0) {
-      const freshPlan = { categories: uncachedCategories };
-      const result = await runSearchPlan(freshPlan, providers, {
-        totalBudgetMs: Math.max(0, 12_000 - (Date.now() - plannerStartedAt)),
+    let freshCategories: CategoryResult[] = [];
+    if (misses.length > 0) {
+      const providers = buildProviders(settings, location);
+      const result = await runSearchPlan({ categories: misses }, providers, {
+        deadline,
       });
       freshSources = result.sources;
+      freshCategories = result.categories;
 
-      // Simpan ke cache
-      for (const cat of uncachedCategories) {
-        const catSources = freshSources.filter((s) => s.category === cat.name);
-        if (catSources.length > 0) {
-          const queryKey = cat.keywords
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, "_")
-            .slice(0, 100);
-          await safeCacheSet(cacheAdapter, cat.name, queryKey, catSources);
-        }
-      }
+      // Tulis hanya outcome ok/empty; error/rate limit tidak di-cache.
+      await writeCachedCategories(cacheAdapter, misses, freshCategories);
     }
 
-    // 5) Gabung + dedupe lintas kategori (mergeAndDeduplicateSources expects array of arrays)
-    // Convert NormalizedSource to BrainstormSourceLike (authors defaults to [])
+    const cachedSources = cached.flatMap((result) => result.sources);
+    const byCategory = new Map(
+      [...cached, ...freshCategories].map((result) => [result.category, result])
+    );
+    const categories = plan.categories
+      .map((category) => byCategory.get(category.name))
+      .filter((result): result is CategoryResult => Boolean(result));
+
+    // 5) Gabung + dedupe lintas kategori
     const toBrainstormLike = (s: NormalizedSource): BrainstormSourceLike => ({
       ...s,
       authors: s.authors ?? [],
@@ -249,6 +254,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
     return NextResponse.json({
       added: toInsert.length,
       plan: plan.categories.map((c) => c.name),
+      categories,
       references: allRefs ?? [],
     });
   } catch (error) {

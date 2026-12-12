@@ -125,6 +125,22 @@ test("sourceToReference menandai redirect news.google.com agar UI bisa memverifi
   );
 });
 
+test("sourceToReference memakai extractedText terbatas sebelum snippet", () => {
+  const withExcerpt = sourceToReference(
+    src({
+      category: "news",
+      snippet: "Snippet pendek",
+      extractedText: "Isi halaman penuh dari webfetch.",
+    })
+  );
+  assert.equal(withExcerpt.extracted_text, "Isi halaman penuh dari webfetch.");
+
+  const fallback = sourceToReference(
+    src({ category: "news", snippet: "Snippet saja", extractedText: undefined })
+  );
+  assert.equal(fallback.extracted_text, "Snippet saja");
+});
+
 test("sourceToReference tanpa DOI/penulis tetap baris valid", () => {
   const row = sourceToReference(
     src({

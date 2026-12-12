@@ -2,9 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildCacheKey,
+  normalizeQueryKey,
   shouldReadCache,
+  shouldCacheStatus,
+  isCacheHit,
   makeCacheRow,
   isExpired,
+  EMPTY_TTL_MS,
   type SearchCacheRow,
 } from "../src/lib/search/cache";
 
@@ -41,15 +45,41 @@ test("makeCacheRow menghitung expires_at dari TTL per kategori", () => {
   assert.ok(new Date(row.expires_at).getTime() <= now + 65_000);
 });
 
-test("TTL hasil kosong 6 jam (default)", () => {
+test("TTL hasil kosong 2 jam, hasil non-kosong memakai TTL kategori", () => {
   const rowEmpty = makeCacheRow("news", "empty", []);
   const rowFull = makeCacheRow("news", "full", [
     { category: "news", title: "A", url: "https://a" },
   ]);
   const now = Date.now();
-  const sixHours = 6 * 3600_000;
-  assert.ok(new Date(rowEmpty.expires_at).getTime() >= now + sixHours - 1000);
-  assert.ok(new Date(rowFull.expires_at).getTime() >= now + 30 * 60_000 - 1000);
+  assert.equal(EMPTY_TTL_MS, 2 * 3600_000);
+  const twoHours = EMPTY_TTL_MS;
+  assert.ok(new Date(rowEmpty.expires_at).getTime() >= now + twoHours - 1000);
+  assert.ok(new Date(rowEmpty.expires_at).getTime() <= now + twoHours + 5000);
+  assert.ok(new Date(rowFull.expires_at).getTime() >= now + 23 * 3600_000);
+});
+
+test("normalizeQueryKey dipakai bersama dan deterministik", () => {
+  assert.equal(
+    normalizeQueryKey("Literasi Keuangan UMKM!"),
+    "literasi_keuangan_umkm"
+  );
+  assert.equal(normalizeQueryKey("--A  B--"), "a_b");
+  assert.equal(
+    buildCacheKey("news", "Literasi Keuangan UMKM!"),
+    `news:${normalizeQueryKey("Literasi Keuangan UMKM!")}`
+  );
+});
+
+test("shouldCacheStatus hanya true untuk ok dan empty", () => {
+  assert.equal(shouldCacheStatus("ok"), true);
+  assert.equal(shouldCacheStatus("empty"), true);
+  assert.equal(shouldCacheStatus("error"), false);
+  assert.equal(shouldCacheStatus("rate_limited"), false);
+});
+
+test("isCacheHit menghitung array kosong sebagai hit", () => {
+  assert.equal(isCacheHit([]), true);
+  assert.equal(isCacheHit(null), false);
 });
 
 test("isExpired true bila expires_at <= now", () => {

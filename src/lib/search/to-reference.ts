@@ -87,7 +87,10 @@ export function sourceToReference(source: NormalizedSource): ReferenceRow {
     file_url: fileUrl,
     url,
     source_type: mapSourceType(source.category),
-    extracted_text: source.snippet?.trim() || null,
+    extracted_text:
+      source.extractedText?.trim().slice(0, 2_500) ||
+      source.snippet?.trim() ||
+      null,
     metadata: {
       title: source.title,
       authors,
