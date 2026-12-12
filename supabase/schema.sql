@@ -161,9 +161,13 @@ create table if not exists public.user_api_providers (
   is_active boolean not null default true,
   is_enabled boolean not null default true,
   priority integer not null default 1,
+  enable_grounding boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.user_api_providers
+  add column if not exists enable_grounding boolean not null default false;
 
 do $$
 begin

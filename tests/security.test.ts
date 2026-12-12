@@ -136,3 +136,27 @@ test("schema dan migrasi search_cache sinkron serta index valid PostgreSQL", asy
   assert.match(schema, /create policy [^;]*search_cache[^;]*for select/i);
   assert.match(migration, /create policy [^;]*search_cache[^;]*for select/i);
 });
+
+test("schema dan migrasi menyimpan enable_grounding default false", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const schema = await readFile(
+    new URL("../supabase/schema.sql", import.meta.url),
+    "utf8"
+  );
+  const migration = await readFile(
+    new URL(
+      "../supabase/migrations/20261211_add_enable_grounding.sql",
+      import.meta.url
+    ),
+    "utf8"
+  );
+  assert.match(schema, /enable_grounding boolean not null default false/i);
+  assert.match(
+    schema,
+    /add column if not exists enable_grounding boolean not null default false/i
+  );
+  assert.match(
+    migration,
+    /add column if not exists enable_grounding boolean not null default false/i
+  );
+});

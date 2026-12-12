@@ -11,14 +11,19 @@ import {
   serializeProviderRow,
   validateProviderCreateInput,
 } from "@/lib/provider-payload";
-import { isProviderType, parseProviderModels } from "@/lib/account";
+import {
+  isProviderType,
+  parseProviderModels,
+  resolveEnableGrounding,
+} from "@/lib/account";
+import type { ProviderType } from "@/lib/account";
 
 export const GET = withAuth(async (request, { supabase, user }) => {
   try {
     const { data, error } = await supabase
       .from("user_api_providers")
       .select(
-        "id, label, provider_type, preset, base_url, api_key, models, is_active, priority"
+        "id, label, provider_type, preset, base_url, api_key, models, is_active, priority, enable_grounding"
       )
       .eq("user_id", user.id)
       .order("priority", { ascending: true });
@@ -72,7 +77,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
         priority: nextPriority,
       })
       .select(
-        "id, label, provider_type, preset, base_url, api_key, models, is_active, priority"
+        "id, label, provider_type, preset, base_url, api_key, models, is_active, priority, enable_grounding"
       )
       .single();
 
@@ -149,13 +154,53 @@ export const PATCH = withAuth(async (request, { supabase, user }) => {
       updates.models = parseProviderModels(body.models);
     }
 
+    if (body.enable_grounding !== undefined) {
+      if (typeof body.enable_grounding !== "boolean") {
+        return NextResponse.json(
+          { error: "enable_grounding harus berupa boolean" },
+          { status: 400 }
+        );
+      }
+      let effectiveType: ProviderType | undefined = isProviderType(
+        body.provider_type
+      )
+        ? body.provider_type
+        : undefined;
+      if (!effectiveType) {
+        const { data: current } = await supabase
+          .from("user_api_providers")
+          .select("provider_type")
+          .eq("id", id)
+          .eq("user_id", user.id)
+          .maybeSingle();
+        if (!current) {
+          return NextResponse.json(
+            { error: "Penyedia tidak ditemukan" },
+            { status: 404 }
+          );
+        }
+        effectiveType = isProviderType(current.provider_type)
+          ? current.provider_type
+          : undefined;
+      }
+      updates.enable_grounding = resolveEnableGrounding(
+        body.enable_grounding,
+        effectiveType ?? "openai_compatible"
+      );
+    } else if (
+      updates.provider_type !== undefined &&
+      updates.provider_type !== "gemini"
+    ) {
+      updates.enable_grounding = false;
+    }
+
     const { data, error } = await supabase
       .from("user_api_providers")
       .update(updates)
       .eq("id", id)
       .eq("user_id", user.id)
       .select(
-        "id, label, provider_type, preset, base_url, api_key, models, is_active, priority"
+        "id, label, provider_type, preset, base_url, api_key, models, is_active, priority, enable_grounding"
       )
       .maybeSingle();
 

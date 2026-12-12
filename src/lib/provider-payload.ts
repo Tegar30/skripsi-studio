@@ -4,6 +4,7 @@ import {
   isProviderType,
   maskApiKey,
   parseProviderModels,
+  resolveEnableGrounding,
   toPublicProvider,
   type ProviderModel,
   type ProviderType,
@@ -19,6 +20,7 @@ export interface ProviderRow {
   models: unknown;
   is_active: boolean;
   priority: number;
+  enable_grounding: boolean;
 }
 
 export function serializeProviderRow(row: ProviderRow, secretHex?: string) {
@@ -38,6 +40,10 @@ export function serializeProviderRow(row: ProviderRow, secretHex?: string) {
     models: parseProviderModels(row.models),
     is_active: row.is_active,
     priority: row.priority,
+    enable_grounding: resolveEnableGrounding(
+      row.enable_grounding,
+      row.provider_type as ProviderType
+    ),
   });
   return {
     ...pub,
@@ -56,6 +62,7 @@ export type ProviderCreateValidationResult =
         base_url: string | null;
         api_key: string;
         models: ProviderModel[];
+        enable_grounding: boolean;
       };
     }
   | { ok: false; error: string; status: 400 };
@@ -72,7 +79,22 @@ export function validateProviderCreateInput(
   const models = parseProviderModels(body.models);
 
   if (!label || !isProviderType(providerType)) {
-    return { ok: false, error: "Label dan tipe penyedia wajib valid", status: 400 };
+    return {
+      ok: false,
+      error: "Label dan tipe penyedia wajib valid",
+      status: 400,
+    };
+  }
+
+  if (
+    body.enable_grounding !== undefined &&
+    typeof body.enable_grounding !== "boolean"
+  ) {
+    return {
+      ok: false,
+      error: "enable_grounding harus berupa boolean",
+      status: 400,
+    };
   }
 
   let safeBaseUrl: string | null = null;
@@ -93,6 +115,10 @@ export function validateProviderCreateInput(
       base_url: safeBaseUrl,
       api_key: encryptApiKeyIfConfigured(apiKey, secretHex),
       models,
+      enable_grounding: resolveEnableGrounding(
+        body.enable_grounding,
+        providerType
+      ),
     },
   };
 }

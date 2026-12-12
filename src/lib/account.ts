@@ -15,6 +15,7 @@ export interface ApiProvider {
   models: ProviderModel[];
   is_active: boolean;
   priority: number;
+  enable_grounding: boolean;
 }
 
 export interface PublicApiProvider extends Omit<ApiProvider, "api_key"> {
@@ -104,6 +105,17 @@ export function maskApiKey(key: string): string {
 
 export function isProviderType(value: unknown): value is ProviderType {
   return value === "gemini" || value === "openai_compatible";
+}
+
+/**
+ * Grounding hanya untuk Gemini dan hanya bila eksplisit true.
+ * Nilai non-boolean / provider non-Gemini selalu false.
+ */
+export function resolveEnableGrounding(
+  value: unknown,
+  providerType: ProviderType
+): boolean {
+  return providerType === "gemini" && value === true;
 }
 
 export function parseProviderModels(value: unknown): ProviderModel[] {

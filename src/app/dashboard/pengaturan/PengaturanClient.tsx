@@ -108,35 +108,8 @@ export default function SettingsPage() {
     router.replace("/login?redirect=%2Fdashboard%2Fpengaturan");
   };
 
-  const [browsingProviderId, setBrowsingProviderId] = useState<string | null>(
-    null
-  );
   const [layoutPrefs, setLayoutPrefs] = useState<Record<string, unknown>>({});
   const [campusCity, setCampusCity] = useState("");
-
-  const toggleBrowsingProvider = async (
-    providerId: string,
-    checked: boolean
-  ) => {
-    const prevId = browsingProviderId;
-    const prevLayout = layoutPrefs;
-    const nextId = checked ? providerId : null;
-    const nextLayout = { ...layoutPrefs, browsing_provider_id: nextId };
-    setBrowsingProviderId(nextId);
-    setLayoutPrefs(nextLayout);
-    try {
-      const res = await authFetch("/api/account/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ layout_preferences: nextLayout }),
-      });
-      if (!res.ok) throw new Error("Gagal menyimpan");
-    } catch {
-      setBrowsingProviderId(prevId);
-      setLayoutPrefs(prevLayout);
-      flash("error", "Gagal menyimpan pilihan API browsing.");
-    }
-  };
 
   useEffect(() => {
     let redirected = false;
@@ -164,11 +137,6 @@ export default function SettingsPage() {
               (data.settings.layout_preferences as Record<string, unknown>) ||
               {};
             setLayoutPrefs(lp);
-            setBrowsingProviderId(
-              typeof lp.browsing_provider_id === "string"
-                ? lp.browsing_provider_id
-                : null
-            );
             setCampusCity(
               typeof lp.campus_city === "string" ? lp.campus_city : ""
             );
@@ -1060,23 +1028,30 @@ export default function SettingsPage() {
                           />
                           Aktif
                         </label>
-                        <label
-                          className="inline-flex items-center gap-2 text-sm text-ink"
-                          title="Pakai API key Gemini ini khusus untuk browsing Google Search Grounding; saat menulis naskah otomatis beralih ke API key lain."
-                        >
-                          <input
-                            type="checkbox"
-                            checked={browsingProviderId === p.id}
-                            onChange={(e) =>
-                              void toggleBrowsingProvider(
-                                p.id,
-                                e.target.checked
-                              )
-                            }
-                            className="h-4 w-4 rounded border-line text-accent focus-visible:ring-accent"
-                          />
-                          Khusus Browsing Google
-                        </label>
+                        {p.provider_type === "gemini" && (
+                          <div className="flex flex-col gap-0.5">
+                            <label
+                              className="inline-flex items-center gap-2 text-sm text-ink"
+                              title="Opsional dan memakai kuota Gemini. Hanya berlaku untuk Gemini."
+                            >
+                              <input
+                                type="checkbox"
+                                checked={p.enable_grounding === true}
+                                onChange={(e) =>
+                                  updateProvider(p.id, {
+                                    enable_grounding: e.target.checked,
+                                  })
+                                }
+                                className="h-4 w-4 rounded border-line text-accent focus-visible:ring-accent"
+                              />
+                              Google Search Grounding
+                            </label>
+                            <span className="pl-6 text-xs text-muted">
+                              Opsional, memakai kuota Gemini. Nonaktif secara
+                              default.
+                            </span>
+                          </div>
+                        )}
                         <button
                           type="button"
                           onClick={() => testProvider(p)}
