@@ -1,30 +1,53 @@
 /**
  * Router pencarian multi-kategori.
- * - Jalankan maksimal 3 kategori (aturan desain).
- * - Timeout per provider (default 8 detik), total budget (default 12 detik).
- * - Hasil parsial dari provider yang selesai lebih dulu dikembalikan.
+ * - Jalankan maksimal 3 kategori secara paralel (aturan desain).
+ * - Timeout per provider (default 6 detik), total deadline (default 12 detik).
  * - Satu provider gagal/timeout tidak menggagalkan yang lain.
- * - Dedupe URL + batas per kategori (academic 5, lain 3).
+ * - Status per kategori dipertahankan (ok/empty/error/rate_limited).
+ * - Dedupe URL + batas per kategori (academic 5/manual 10, lain 3).
+ * - Enrichment excerpt maksimal 2 sumber non-akademik secara paralel.
  */
 
-import type { NormalizedSource, SearchPlan, SearchPlanCategory } from "./types";
+import type {
+  NormalizedSource,
+  ProviderContext,
+  SearchOutcome,
+  SearchPlan,
+  SearchPlanCategory,
+  SearchStatus,
+  SourceCategory,
+} from "./types";
+import { fetchPageExcerpt } from "./webfetch";
 
-export type Provider = (keywords: string) => Promise<NormalizedSource[]>;
+export type Provider = (
+  category: SearchPlanCategory,
+  context: ProviderContext
+) => Promise<SearchOutcome>;
+
+export interface CategoryResult extends SearchOutcome {
+  category: SourceCategory;
+  fromCache?: boolean;
+}
 
 export interface RouterOptions {
   providerTimeoutMs?: number;
   totalBudgetMs?: number;
+  /** Deadline absolut berbasis Date.now(). */
+  deadline?: number;
   academicLimit?: number;
+  fetchExcerpt?: (url: string, timeoutMs: number) => Promise<string | null>;
 }
 
 export interface RouterResult {
   sources: NormalizedSource[];
-  errors: { category: string; message: string }[];
-  timedOut: string[];
+  categories: CategoryResult[];
 }
 
-const DEFAULT_PROVIDER_TIMEOUT = 8_000;
+const DEFAULT_PROVIDER_TIMEOUT = 6_000;
 const DEFAULT_TOTAL_BUDGET = 12_000;
+const MAX_CATEGORIES = 3;
+const ENRICH_LIMIT = 2;
+const ENRICH_SNIPPET_MAX = 200;
 
 const LIMITS: Record<string, number> = {
   academic: 5,
@@ -33,6 +56,13 @@ const LIMITS: Record<string, number> = {
   bps: 3,
   bmkg: 3,
 };
+
+const STATUSES: readonly SearchStatus[] = [
+  "ok",
+  "empty",
+  "error",
+  "rate_limited",
+];
 
 /** Dedup URL (case-insensitive, trailing slash, http/https). */
 function dedupeByUrl(sources: NormalizedSource[]): NormalizedSource[] {
@@ -69,93 +99,149 @@ function limitPerCategory(
   return out;
 }
 
-/** Timeout promise helper; menangkap rejection agar router tidak ikut gagal. */
-function withTimeout<T>(
-  p: Promise<T>,
-  ms: number,
-  label: string
-): Promise<{ ok: true; value: T } | { ok: false; error: Error }> {
-  return Promise.race([
-    p.then(
-      (value) => ({ ok: true as const, value }),
-      (error: unknown) => ({
-        ok: false as const,
-        error: error instanceof Error ? error : new Error(String(error)),
-      })
-    ),
-    new Promise<{ ok: false; error: Error }>((resolve) =>
-      setTimeout(
-        () =>
-          resolve({ ok: false, error: new Error(`${label} timeout ${ms}ms`) }),
-        ms
-      )
-    ),
-  ]);
+/** Normalisasi outcome provider yang bentuknya tidak valid menjadi error. */
+function normalizeOutcome(value: unknown): SearchOutcome {
+  if (!value || typeof value !== "object") {
+    return {
+      status: "error",
+      sources: [],
+      error: "provider mengembalikan nilai tidak valid",
+    };
+  }
+  const outcome = value as Partial<SearchOutcome>;
+  if (!STATUSES.includes(outcome.status as SearchStatus)) {
+    return {
+      status: "error",
+      sources: [],
+      error: "status provider tidak dikenal",
+    };
+  }
+  if (!Array.isArray(outcome.sources)) {
+    return {
+      status: "error",
+      sources: [],
+      error: "sumber provider bukan array",
+    };
+  }
+  return {
+    status: outcome.status as SearchStatus,
+    sources: outcome.sources,
+    error: outcome.error,
+  };
 }
 
-/** Jalankan rencana pencarian. */
+/** Sumber yang layak di-enrich: non-akademik, punya URL, snippet pendek. */
+function enrichable(source: NormalizedSource): source is NormalizedSource & {
+  url: string;
+} {
+  return (
+    source.category !== "academic" &&
+    typeof source.url === "string" &&
+    source.url.length > 0 &&
+    (source.snippet?.length ?? 0) < ENRICH_SNIPPET_MAX
+  );
+}
+
+/** Jalankan rencana pencarian secara paralel dengan deadline bersama. */
 export async function runSearchPlan(
   plan: SearchPlan,
   providers: Record<string, Provider>,
   options: RouterOptions = {}
 ): Promise<RouterResult> {
-  const providerTimeout = options.providerTimeoutMs ?? DEFAULT_PROVIDER_TIMEOUT;
-  const totalBudget = options.totalBudgetMs ?? DEFAULT_TOTAL_BUDGET;
+  const providerTimeoutMs =
+    options.providerTimeoutMs ?? DEFAULT_PROVIDER_TIMEOUT;
+  const totalBudgetMs = options.totalBudgetMs ?? DEFAULT_TOTAL_BUDGET;
+  const deadline = options.deadline ?? Date.now() + totalBudgetMs;
+  const academicLimit = Math.min(
+    10,
+    Math.max(1, options.academicLimit ?? LIMITS.academic)
+  );
+  const fetchExcerpt = options.fetchExcerpt ?? fetchPageExcerpt;
 
-  const categories = plan.categories.slice(0, 3);
-  const results: NormalizedSource[] = [];
-  const errors: RouterResult["errors"] = [];
-  const timedOut: string[] = [];
+  const categories = plan.categories
+    .slice(0, MAX_CATEGORIES)
+    .filter((category) => Boolean(providers[category.name]));
 
-  const startTotal = Date.now();
+  const timers: NodeJS.Timeout[] = [];
+  const timedOut = new Set<number>();
 
-  for (const cat of categories) {
-    const elapsed = Date.now() - startTotal;
-    const remaining = totalBudget - elapsed;
-    if (remaining <= 0) {
-      timedOut.push(cat.name);
-      errors.push({
-        category: cat.name,
-        message: `total budget ${totalBudget}ms habis sebelum kategori ini dijalankan`,
+  const settled = await Promise.allSettled(
+    categories.map((category, index) => {
+      const controller = new AbortController();
+      const remaining = deadline - Date.now();
+      const timeout = Math.min(providerTimeoutMs, Math.max(1, remaining));
+      let timer: NodeJS.Timeout | undefined;
+
+      if (remaining <= 0) {
+        timedOut.add(index);
+        controller.abort(new Error("router deadline habis"));
+      } else {
+        timer = setTimeout(() => {
+          timedOut.add(index);
+          controller.abort(new Error(`provider ${category.name} timeout`));
+        }, timeout);
+        timers.push(timer);
+      }
+
+      const context: ProviderContext = {
+        signal: controller.signal,
+        deadline: Math.min(deadline, Date.now() + providerTimeoutMs),
+      };
+      return providers[category.name](category, context).finally(() => {
+        if (timer) clearTimeout(timer);
       });
-      continue;
-    }
-
-    const provider = providers[cat.name];
-    if (!provider) {
-      // Kategori tanpa provider (mis. bmkg tanpa kode wilayah) dilewati diam.
-      continue;
-    }
-
-    const effectiveTimeout = Math.min(providerTimeout, remaining);
-    const outcome = await withTimeout(
-      provider(cat.keywords),
-      effectiveTimeout,
-      cat.name
-    );
-
-    if (!outcome.ok) {
-      timedOut.push(cat.name);
-      errors.push({ category: cat.name, message: outcome.error.message });
-      continue;
-    }
-
-    if (!Array.isArray(outcome.value)) {
-      errors.push({
-        category: cat.name,
-        message: `provider mengembalikan non-array`,
-      });
-      continue;
-    }
-
-    results.push(...outcome.value);
-  }
-
-  const deduped = dedupeByUrl(results);
-  const limited = limitPerCategory(
-    deduped,
-    Math.min(10, Math.max(1, options.academicLimit ?? LIMITS.academic))
+    })
   );
 
-  return { sources: limited, errors, timedOut };
+  for (const timer of timers) clearTimeout(timer);
+
+  const categoryResults: CategoryResult[] = categories.map(
+    (category, index) => {
+      if (timedOut.has(index)) {
+        return {
+          category: category.name,
+          status: "error",
+          sources: [],
+          error: `kategori ${category.name} timeout`,
+        };
+      }
+      const result = settled[index];
+      if (result.status === "rejected") {
+        return {
+          category: category.name,
+          status: "error",
+          sources: [],
+          error:
+            result.reason instanceof Error
+              ? result.reason.message
+              : String(result.reason),
+        };
+      }
+      const outcome = normalizeOutcome(result.value);
+      return { category: category.name, ...outcome };
+    }
+  );
+
+  const fresh = categoryResults
+    .filter((result) => result.status === "ok")
+    .flatMap((result) => result.sources);
+
+  const deduped = dedupeByUrl(fresh);
+  const limited = limitPerCategory(deduped, academicLimit);
+
+  const remaining = deadline - Date.now();
+  if (remaining > 0) {
+    const targets = limited.filter(enrichable).slice(0, ENRICH_LIMIT);
+    if (targets.length > 0) {
+      const timeoutMs = Math.min(3_000, remaining);
+      const texts = await Promise.all(
+        targets.map((source) => fetchExcerpt(source.url, timeoutMs))
+      );
+      texts.forEach((text, index) => {
+        if (text) targets[index].extractedText = text;
+      });
+    }
+  }
+
+  return { sources: limited, categories: categoryResults };
 }

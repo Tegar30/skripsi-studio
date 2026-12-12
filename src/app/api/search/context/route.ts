@@ -74,33 +74,42 @@ export const POST = withAuth(async (request, { supabase, user }) => {
       minYear?: number;
     } | null
   ): Record<string, Provider> {
+    const timeoutFrom = (deadline: number) =>
+      Math.max(1, Math.min(6_000, deadline - Date.now()));
     return {
-      academic: async (kw) => {
-        const outcome = await searchAcademic(kw, {
+      academic: async (category, context) =>
+        searchAcademic(category.keywords, {
           minYear: userSettings?.minYear ?? 2010,
           limit: 5,
-        });
-        return outcome.sources;
-      },
-      news: async (kw) => {
-        const outcome = await searchNews(kw, { limit: 3 });
-        return outcome.sources;
-      },
-      regulation: async (kw) => {
-        const outcome = await searchRegulation(kw, { limit: 3 });
-        return outcome.sources;
-      },
-      bps: async (kw) => {
-        const outcome = await searchBps(kw, {
+          signal: context.signal,
+          timeoutMs: timeoutFrom(context.deadline),
+        }),
+      news: async (category, context) =>
+        searchNews(category.keywords, {
+          limit: 3,
+          signal: context.signal,
+          timeoutMs: timeoutFrom(context.deadline),
+        }),
+      regulation: async (category, context) =>
+        searchRegulation(category.keywords, {
+          limit: 3,
+          signal: context.signal,
+          timeoutMs: timeoutFrom(context.deadline),
+        }),
+      bps: async (category, context) =>
+        searchBps(category.keywords, {
           apiKey: process.env.BPS_API_KEY,
           limit: 3,
-        });
-        return outcome.sources;
-      },
-      bmkg: async (kw) => {
-        const outcome = await searchBmkg(kw, { limit: 3 });
-        return outcome.sources;
-      },
+          signal: context.signal,
+          timeoutMs: timeoutFrom(context.deadline),
+        }),
+      bmkg: async (category, context) =>
+        searchBmkg(category.keywords, {
+          limit: 3,
+          regionCode: category.regionCode,
+          signal: context.signal,
+          timeoutMs: timeoutFrom(context.deadline),
+        }),
     };
   }
 

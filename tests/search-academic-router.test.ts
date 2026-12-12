@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import type { NormalizedSource } from "../src/lib/search/types";
+import type { Provider } from "../src/lib/search/router";
+import type {
+  NormalizedSource,
+  SearchPlanCategory,
+} from "../src/lib/search/types";
 
 const source = (n: number): NormalizedSource => ({
   category: "academic",
@@ -45,13 +49,22 @@ function openAlexResponse(count: number): Response {
 
 test("pencarian akademik manual mempertahankan 10 hasil sampai router", async () => {
   const academic = await import("../src/lib/search/academic");
+  const seen: SearchPlanCategory[] = [];
+  const provider: Provider = async (category) => {
+    seen.push(category);
+    return {
+      status: "ok",
+      sources: Array.from({ length: 12 }, (_, index) => source(index + 1)),
+    };
+  };
   const found = await academic.searchAcademicViaRouter(
     "transportasi umum",
     { minYear: 2020, language: "Indonesia", limit: 10 },
-    async () => Array.from({ length: 12 }, (_, index) => source(index + 1))
+    provider
   );
   assert.equal(found.length, 10);
   assert.equal(found[9].title, "Artikel 10");
+  assert.deepEqual(seen, [{ name: "academic", keywords: "transportasi umum" }]);
 });
 
 test("pencarian akademik default mengembalikan outcome dan batas auto-write 5", async () => {

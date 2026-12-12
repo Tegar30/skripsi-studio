@@ -57,13 +57,8 @@ export async function searchAcademicViaRouter(
   const limit = Math.min(10, Math.max(1, options.limit ?? 5));
   const academicProvider: Provider =
     provider ??
-    (async (query) => {
-      const outcome = await searchAcademic(query, { ...options, limit });
-      if (outcome.status === "error" || outcome.status === "rate_limited") {
-        throw new Error(outcome.error ?? `Academic ${outcome.status}`);
-      }
-      return outcome.sources;
-    });
+    (async (category) =>
+      searchAcademic(category.keywords, { ...options, limit }));
   const result = await runSearchPlan(
     { categories: [{ name: "academic", keywords }] },
     { academic: academicProvider },
