@@ -12,7 +12,6 @@ const inputCls =
 
 export default function ResetPasswordClient() {
   const router = useRouter();
-  const supabase = createClient();
   const [ready, setReady] = useState(false);
   const [hasSession, setHasSession] = useState(false);
   const [password, setPassword] = useState("");
@@ -22,11 +21,12 @@ export default function ResetPasswordClient() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    const supabase = createClient();
     supabase.auth.getSession().then(({ data }) => {
       setHasSession(Boolean(data.session));
       setReady(true);
     });
-  }, [supabase]);
+  }, []);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,6 +38,7 @@ export default function ResetPasswordClient() {
     }
     setLoading(true);
     try {
+      const supabase = createClient();
       const { error: updateError } = await supabase.auth.updateUser({
         password,
       });

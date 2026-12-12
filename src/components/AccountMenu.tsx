@@ -14,9 +14,9 @@ export default function AccountMenu() {
   );
   const menuRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
-  const supabase = createClient();
 
   useEffect(() => {
+    const supabase = createClient();
     supabase.auth.getUser().then(({ data }) => {
       if (data.user) {
         setUser({
@@ -47,7 +47,7 @@ export default function AccountMenu() {
       document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("keydown", handleEscape);
     };
-  }, [supabase]);
+  }, []);
 
   const handleSignOut = async () => {
     await signOut();

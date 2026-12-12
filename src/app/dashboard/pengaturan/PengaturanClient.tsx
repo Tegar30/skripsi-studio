@@ -69,7 +69,6 @@ export default function SettingsPage() {
     type: "success" | "error";
     msg: string;
   } | null>(null);
-  const supabase = createClient();
 
   const [profile, setProfile] = useState<AccountSettings>({
     full_name: "",
@@ -115,6 +114,7 @@ export default function SettingsPage() {
     let redirected = false;
     const load = async () => {
       try {
+        const supabase = createClient();
         const { data: auth, error: authError } = await supabase.auth.getUser();
         if (authError || !auth.user) {
           redirected = true;
@@ -411,6 +411,7 @@ export default function SettingsPage() {
     }
     setSaving(true);
     try {
+      const supabase = createClient();
       const { error } = await supabase.auth.updateUser({
         password: newPassword,
       });
@@ -457,6 +458,7 @@ export default function SettingsPage() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Gagal menghapus akun");
       clearLocalProjectCache();
+      const supabase = createClient();
       await supabase.auth.signOut();
       router.refresh();
       router.push("/login");

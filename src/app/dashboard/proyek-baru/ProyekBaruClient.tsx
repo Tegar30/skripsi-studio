@@ -193,7 +193,6 @@ function NewProjectForm() {
   const params = useSearchParams();
   const editId = params.get("edit");
   const isEdit = Boolean(editId);
-  const supabase = createClient();
 
   // --- Main State ---
   const [title, setTitle] = useState("");
@@ -349,6 +348,7 @@ function NewProjectForm() {
       }
     });
 
+    const supabase = createClient();
     supabase.auth
       .getUser()
       .then(({ data }) => {
@@ -726,6 +726,7 @@ function NewProjectForm() {
     };
 
     try {
+      const supabase = createClient();
       const { data: auth } = await supabase.auth.getUser();
       if (auth.user) {
         const saveRes = await authFetch("/api/projects", {

@@ -11,6 +11,11 @@ async function RootRedirect() {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+        detectSessionInUrl: false,
+      },
       cookies: {
         getAll() {
           return cookieStore.getAll();
@@ -30,7 +35,11 @@ export default function HomePage() {
   return (
     <Suspense
       fallback={
-        <div role="status" aria-live="polite" className="flex min-h-dvh items-center justify-center bg-canvas text-sm text-muted">
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex min-h-dvh items-center justify-center bg-canvas text-sm text-muted"
+        >
           Memeriksa sesi…
         </div>
       }
