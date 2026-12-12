@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseRss, parseRssItem, type RssItem } from "../src/lib/search/rss";
+import { parseRss } from "../src/lib/search/rss";
 
 const SAMPLE_RSS = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">

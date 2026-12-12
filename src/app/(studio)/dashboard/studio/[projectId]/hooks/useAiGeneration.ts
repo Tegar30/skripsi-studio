@@ -135,7 +135,7 @@ export function useAiGeneration({
         await refreshReferences();
       }
       return { added: data.added, plan: data.plan };
-    } catch (error) {
+    } catch {
       setAiNotice(
         "Pencarian referensi gagal (jaringan) — melanjutkan dengan referensi yang ada."
       );

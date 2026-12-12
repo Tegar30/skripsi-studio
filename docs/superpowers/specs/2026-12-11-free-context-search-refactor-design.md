@@ -235,3 +235,34 @@ Kegagalan jaringan atau blokir pihak ketiga dilaporkan apa adanya; tidak disulap
 - Hasil webfetch sukses tersimpan pada `project_references.extracted_text`.
 - Cache hasil kosong berumur 2 jam; kegagalan tidak di-cache; service role tetap menjadi satu-satunya penulis.
 - Semua pemeriksaan lulus dan hasil lima uji HTTP dilaporkan dengan metrik yang diminta.
+
+## 16. Hasil verifikasi (12 Desember 2026)
+
+Lingkungan: Node 22.23.5, Next.js 16.5.0, tanpa `.env.local`, tanpa kredensial Supabase/Gemini nyata.
+
+| Pemeriksaan         | Hasil                                                   |
+| ------------------- | ------------------------------------------------------- |
+| `npm test`          | 351 lulus, 0 gagal                                      |
+| `npm run typecheck` | 0 error                                                 |
+| `npm run lint`      | 0 error, 0 warning                                      |
+| `npm run build`     | Sukses setelah env Supabase dummy diisi untuk prerender |
+
+Catatan build: `next build` tanpa `NEXT_PUBLIC_SUPABASE_URL`/`NEXT_PUBLIC_SUPABASE_ANON_KEY` gagal saat prerender `/auth/reset-password` (`@supabase/ssr` mewajibkan URL + key). Ini kebutuhan env yang sudah ada, bukan regresi kode; build dengan nilai dummy selesai dan menghasilkan seluruh route.
+
+### HTTP `/api/search/context`
+
+Percobaan nyata ke server hasil build (`next start`, env Supabase dummy) tanpa sesi login selalu menghasilkan `401 {"error":"Sesi login tidak ditemukan"}` dalam 14–209 ms. Endpoint ber-autentikasi tidak dapat dijalankan end-to-end karena tidak ada project Supabase/user lokal; `withAuth` tidak dilemahkan.
+
+### HTTP provider lokal (kunci kosong)
+
+Harness HTTP lokal memanggil lima provider nyata dengan `BPS_API_KEY`/`OPENALEX_API_KEY` kosong, timeout provider 6 detik:
+
+| Skenario   | HTTP | Durasi  | Status provider | Sumber | Sampel                                                                                        |
+| ---------- | ---- | ------- | --------------- | ------ | --------------------------------------------------------------------------------------------- |
+| academic   | 200  | 1803 ms | ok              | 5      | "Penelitian ini mengkaji peran Kecerdasan Buatan (Artificial Intelligence) dalam pendidikan…" |
+| news       | 200  | 838 ms  | ok              | 3      | "Inflasi Pangan Indonesia Tembus 5,1 Persen…"                                                 |
+| regulation | 200  | 6017 ms | error           | 0      | timeout 6 detik (`The operation was aborted due to timeout`)                                  |
+| bps        | 200  | 3142 ms | error           | 0      | `fetch failed` (webapi BPS tidak terjangkau tanpa kunci/jaringan)                             |
+| bmkg       | 200  | 323 ms  | ok              | 1      | "2026-12-12 14:00:00: Berawan, suhu 30°C, kelembapan 75%."                                    |
+
+Kesimpulan jujur: academic, news, dan BMKG berhasil dengan sumber nyata; regulation timeout pada 6 detik; BPS gagal jaringan. Cache `empty` 2 jam tidak dapat didemonstrasikan tanpa service role Supabase. Semua durasi provider berada di bawah budget 12 detik; kegagalan pihak ketiga dilaporkan apa adanya.

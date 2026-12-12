@@ -52,7 +52,6 @@ import PreExportAuditModal from "@/components/studio/PreExportAuditModal";
 import type { PreExportAuditReport } from "@/lib/pre-export-audit";
 import { runPreExportAudit } from "@/lib/pre-export-audit";
 import {
-  buildStructuredCitation,
   makeVersion,
   parseVersions,
   prependVersion,

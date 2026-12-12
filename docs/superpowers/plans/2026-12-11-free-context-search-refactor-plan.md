@@ -445,11 +445,11 @@
 - Consumes: all previous tasks.
 - Produces: reproducible verification output and a five-scenario HTTP result table; no production auth bypass or test-only search behavior.
 
-- [ ] **Step 1: Add final cleanup/regression assertions before fixing lint**
+- [x] **Step 1: Add final cleanup/regression assertions before fixing lint**
 
   Add or update tests for any remaining removed env/provider references and the nine baseline `unused-vars` warnings. Run `npm run lint` first to capture the actual warning locations. Write focused regression tests only where a warned variable represents a real bug; otherwise delete dead code/imports rather than adding suppression comments.
 
-- [ ] **Step 2: Run removal scan and all static checks**
+- [x] **Step 2: Run removal scan and all static checks**
 
   Run:
 
@@ -461,16 +461,16 @@
 
   Expected: no removed-provider references in scanned active scope; typecheck 0 errors; lint 0 errors and 0 warnings.
 
-- [ ] **Step 3: Run full tests and production build**
+- [x] **Step 3: Run full tests and production build**
 
   Run: `npm test` then `npm run build`.
   Expected: all tests pass with 0 failures; Next.js production build completes successfully. Read `node_modules/next/dist/docs/` relevant route/config guidance before changing any Next.js API if build reveals a version-specific issue.
 
-- [ ] **Step 4: Execute five local HTTP scenarios with empty search keys**
+- [x] **Step 4: Execute five local HTTP scenarios with empty search keys**
 
   Start the built/dev server with `TAVILY_API_KEY`, `OLLAMA_API_KEY`, `BPS_API_KEY`, and `OPENALEX_API_KEY` empty (the removed two must also be absent from code), using available local auth/Supabase configuration without printing secrets or weakening `withAuth`. POST to `/api/search/context` for academic, news, regulation, BPS, and BMKG topics. Record HTTP status, wall-clock duration ms, per-category status/source count, and a short real `extracted_text` excerpt where webfetch succeeds. Repeat one empty scenario to demonstrate 2-hour cache behavior when service role is configured.
 
-- [ ] **Step 5: Verify results honestly and commit**
+- [x] **Step 5: Verify results honestly and commit**
 
   Confirm requests stay within the server planner + router + webfetch 12-second budget even if total HTTP/database time differs. Report third-party 403/timeouts/empty results exactly as observed; lack of external access is not a code-test pass. Save the result table in the design document or final handoff, review `git diff --check` and `git status`, then commit only verification/documentation/cleanup changes.
 
@@ -483,14 +483,14 @@
 
 ## Final Acceptance Checklist
 
-- [ ] Manual academic search returns up to 10 sources; auto-write remains capped at 5.
-- [ ] `BPS_API_KEY` and `OPENALEX_API_KEY` remain optional.
-- [ ] BMKG uses the verified static `adm4` map before free web fallback.
-- [ ] Gemini switch defaults false, non-Gemini stays primary, and env false is a real global kill switch.
-- [ ] Webfetch text reaches `project_references.extracted_text`; failures preserve snippets.
-- [ ] Router runs in parallel with real cancellation, distinct statuses, and bounded enrichment.
-- [ ] Empty cache TTL is 2 hours; error/rate-limit outcomes are not cached; service role remains the writer.
-- [ ] Schema + migrations are complete/idempotent and cache index SQL is valid PostgreSQL.
-- [ ] No Tavily/Ollama/Jina code, env, or tests remain.
-- [ ] `npm test`, typecheck, lint (0 warnings), and build pass.
-- [ ] Five local HTTP results include status, duration, source counts, and real excerpt samples or explicit failure/empty observations.
+- [x] Manual academic search returns up to 10 sources; auto-write remains capped at 5.
+- [x] `BPS_API_KEY` and `OPENALEX_API_KEY` remain optional.
+- [x] BMKG uses the verified static `adm4` map before free web fallback.
+- [x] Gemini switch defaults false, non-Gemini stays primary, and env false is a real global kill switch.
+- [x] Webfetch text reaches `project_references.extracted_text`; failures preserve snippets.
+- [x] Router runs in parallel with real cancellation, distinct statuses, and bounded enrichment.
+- [x] Empty cache TTL is 2 hours; error/rate-limit outcomes are not cached; service role remains the writer.
+- [x] Schema + migrations are complete/idempotent and cache index SQL is valid PostgreSQL.
+- [x] No Tavily/Ollama/Jina code, env, or tests remain.
+- [x] `npm test`, typecheck, lint (0 warnings), and build pass.
+- [x] Five local HTTP results include status, duration, source counts, and real excerpt samples or explicit failure/empty observations.

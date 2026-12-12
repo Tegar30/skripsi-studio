@@ -4,7 +4,6 @@ import {
   buildBpsUrl,
   parseBpsResponse,
   searchBps,
-  type BpsOptions,
 } from "../src/lib/search/bps";
 
 const DDG_BPS = `<div id="links"><a class="result__a" href="https://bps.go.id/statistik/inflasi">Inflasi Nasional 2024</a><div class="result__snippet">Badan Pusat Statistik mencatat inflasi tahun 2024.</div></div>`;
