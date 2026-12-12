@@ -48,6 +48,7 @@ export interface ProviderCandidate {
   api_key: string;
   models: ProviderModel[];
   priority: number;
+  enable_grounding: boolean;
 }
 
 export async function getUserProviders(
@@ -57,7 +58,7 @@ export async function getUserProviders(
   const { data, error } = await supabase
     .from("user_api_providers")
     .select(
-      "id, label, provider_type, base_url, api_key, models, is_active, priority"
+      "id, label, provider_type, base_url, api_key, models, is_active, priority, enable_grounding"
     )
     .eq("user_id", userId)
     .eq("is_active", true)
@@ -75,6 +76,7 @@ export async function getUserProviders(
     api_key: p.api_key,
     models: parseProviderModels(p.models),
     priority: p.priority,
+    enable_grounding: p.enable_grounding === true,
   }));
 }
 
@@ -88,6 +90,25 @@ export const GROUNDING_FALLBACK_NOTICE =
 export function shouldRetryWithoutGrounding(message: string): boolean {
   return /kuota|429|quota|RESOURCE_EXHAUSTED|grounding|google_?search|\btool\b|not supported|unsupported|timeout|aborted/i.test(
     message
+  );
+}
+
+/**
+ * Grounding efektif = request mengizinkan DAN kandidat Gemini DAN flag baris
+ * true DAN env bukan "false". Hanya nilai eksplisit "false" mematikan global.
+ */
+export function resolveEffectiveGrounding(params: {
+  requestAllows: boolean;
+  candidateType: ProviderType;
+  candidateFlag: boolean;
+  envValue: string | undefined;
+}): boolean {
+  const { requestAllows, candidateType, candidateFlag, envValue } = params;
+  return (
+    requestAllows &&
+    candidateType === "gemini" &&
+    candidateFlag === true &&
+    envValue !== "false"
   );
 }
 
@@ -145,31 +166,14 @@ async function executeGeminiCall(
     ...(temperature !== undefined ? { temperature } : {}),
     abortSignal: AbortSignal.timeout(timeoutMs),
   };
-  let response;
-  let groundingUsed = Boolean(useGoogleSearch);
-  try {
-    response = await client.models.generateContent({
-      model,
-      contents: prompt,
-      config: useGoogleSearch
-        ? { ...baseConfig, tools: [{ googleSearch: {} }] }
-        : baseConfig,
-    });
-  } catch (err) {
-    if (!useGoogleSearch) throw err;
-    const msg = err instanceof Error ? err.message : String(err);
-    const isToolUnsupported =
-      /tool|grounding|google_?search|not supported|unsupported/i.test(msg);
-    if (!isToolUnsupported) {
-      throw err;
-    }
-    groundingUsed = false;
-    response = await client.models.generateContent({
-      model,
-      contents: prompt,
-      config: baseConfig,
-    });
-  }
+  // Satu panggilan; retry tanpa tools ditangani withGroundingFallback (bukan di sini).
+  const response = await client.models.generateContent({
+    model,
+    contents: prompt,
+    config: useGoogleSearch
+      ? { ...baseConfig, tools: [{ googleSearch: {} }] }
+      : baseConfig,
+  });
 
   const groundingSources: GroundingSource[] = [];
   const candidates = (
@@ -190,7 +194,11 @@ async function executeGeminiCall(
     }
   }
 
-  return { text: response.text || "", groundingSources, groundingUsed };
+  return {
+    text: response.text || "",
+    groundingSources,
+    groundingUsed: Boolean(useGoogleSearch),
+  };
 }
 
 async function executeOpenAiCompatibleCall(
@@ -322,13 +330,19 @@ export async function runAiGeneration(options: {
   }
 
   const attemptErrors: string[] = [];
+  const envGroundingValue = process.env.ENABLE_GEMINI_GROUNDING;
 
   for (const candidate of candidates) {
-    const grounded = Boolean(useGoogleSearch);
+    const grounded = resolveEffectiveGrounding({
+      requestAllows: Boolean(useGoogleSearch),
+      candidateType: candidate.type,
+      candidateFlag: candidate.enableGrounding,
+      envValue: envGroundingValue,
+    });
     try {
       let text = "";
       let groundingSources: GroundingSource[] = [];
-      let groundingUsed = grounded;
+      let groundingUsed = false;
       let groundingNotice = "";
       if (candidate.type === "gemini") {
         const attempt = await withGroundingFallback(

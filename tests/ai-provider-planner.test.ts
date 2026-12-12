@@ -15,6 +15,7 @@ function makeProvider(
     api_key: "sk-test",
     models: [{ id: "gemini-2.5-flash", enabled: true }],
     priority: 0,
+    enable_grounding: false,
     ...overrides,
   };
 }
@@ -83,7 +84,7 @@ test("planner normalisasi model Gemini via normalizeGeminiModel", () => {
   assert.equal(result[0].model, "gemini-2.5-flash-lite");
 });
 
-test("planner prioritaskan browsing provider saat useGoogleSearch", () => {
+test("planner tidak menggeser prioritas karena browsing provider lama", () => {
   const result = planProviderCandidates({
     userProviders: [
       makeProvider({
@@ -101,11 +102,10 @@ test("planner prioritaskan browsing provider saat useGoogleSearch", () => {
     browsingProviderId: "p-browse",
     useGoogleSearch: true,
   });
-  // browsing provider harus pertama, lalu gemini, lalu openai lain
-  assert.equal(result[0].label, "Test Provider");
-  assert.equal(result[0].baseUrl, "https://b.test");
-  // candidate kedua harus gemini (bukan openai lain)
-  assert.equal(result[1].type, "gemini");
+  // Legacy browsing id tidak boleh menaikkan prioritas; Gemini tetap fallback.
+  assert.equal(result[0].type, "openai_compatible");
+  assert.equal(result[0].baseUrl, "https://x.test");
+  assert.equal(result[result.length - 1].type, "gemini");
 });
 
 test("planner utamakan non-Gemini saat tanpa grounding, Gemini tetap fallback", () => {
@@ -135,7 +135,7 @@ test("planner pertahankan Gemini bila hanya Gemini yang tersedia", () => {
   assert.equal(result[0].type, "gemini");
 });
 
-test("planner tidak menaruh Gemini di depan saat grounding bila non-Gemini ada", () => {
+test("planner tetap menaruh non-Gemini di depan meski grounding dan Gemini ada", () => {
   const result = planProviderCandidates({
     userProviders: [
       makeProvider({
@@ -143,13 +143,43 @@ test("planner tidak menaruh Gemini di depan saat grounding bila non-Gemini ada",
         provider_type: "openai_compatible",
         base_url: "https://x.test",
       }),
-      makeProvider({ id: "p-gemini", provider_type: "gemini" }),
+      makeProvider({
+        id: "p-gemini",
+        provider_type: "gemini",
+        enable_grounding: true,
+      }),
     ],
     browsingProviderId: null,
     useGoogleSearch: true,
   });
-  // grounding membutuhkan Gemini: Gemini harus sebelum non-Gemini
-  assert.equal(result[0].type, "gemini");
+  assert.equal(result[0].type, "openai_compatible");
+  assert.equal(result[result.length - 1].type, "gemini");
+});
+
+test("planner membawa providerId dan enable_grounding per candidate", () => {
+  const result = planProviderCandidates({
+    userProviders: [
+      makeProvider({
+        id: "p-gemini",
+        provider_type: "gemini",
+        enable_grounding: true,
+      }),
+      makeProvider({
+        id: "p-openai",
+        provider_type: "openai_compatible",
+        base_url: "https://x.test",
+        enable_grounding: false,
+      }),
+    ],
+    browsingProviderId: null,
+    useGoogleSearch: true,
+  });
+  const gemini = result.find((c) => c.type === "gemini");
+  const openai = result.find((c) => c.type === "openai_compatible");
+  assert.equal(gemini?.providerId, "p-gemini");
+  assert.equal(gemini?.enableGrounding, true);
+  assert.equal(openai?.providerId, "p-openai");
+  assert.equal(openai?.enableGrounding, false);
 });
 
 test("planner dedupe candidate identik (type+baseUrl+apiKey+model)", () => {
@@ -175,6 +205,7 @@ test("planner fallback ke env Gemini key saat tidak ada provider user", () => {
   assert.ok(result.length > 0);
   assert.ok(result.every((c) => c.type === "gemini"));
   assert.ok(result.every((c) => c.apiKey === "env-key"));
+  assert.ok(result.every((c) => c.enableGrounding === false));
   assert.equal(result[0].label, "Google Gemini (Bawaan)");
 });
 
@@ -284,4 +315,59 @@ test("mergeAiNotices appends unique notices to validation warnings", () => {
     ),
     ["pencarian internet tidak tersedia"]
   );
+});
+
+import { resolveEffectiveGrounding } from "@/lib/ai-client";
+
+test("effective grounding hanya untuk Gemini + flag + request + env bukan false", () => {
+  const base = {
+    requestAllows: true,
+    candidateType: "gemini" as const,
+    candidateFlag: true,
+    envValue: undefined as string | undefined,
+  };
+  assert.equal(resolveEffectiveGrounding(base), true);
+  assert.equal(
+    resolveEffectiveGrounding({ ...base, requestAllows: false }),
+    false
+  );
+  assert.equal(
+    resolveEffectiveGrounding({ ...base, candidateType: "openai_compatible" }),
+    false
+  );
+  assert.equal(
+    resolveEffectiveGrounding({ ...base, candidateFlag: false }),
+    false
+  );
+  assert.equal(
+    resolveEffectiveGrounding({ ...base, envValue: "false" }),
+    false
+  );
+  assert.equal(resolveEffectiveGrounding({ ...base, envValue: "true" }), true);
+  assert.equal(resolveEffectiveGrounding({ ...base, envValue: "" }), true);
+});
+
+test("withGroundingFallback tanpa grounding hanya satu panggilan tanpa tools", async () => {
+  const calls: boolean[] = [];
+  const { result, groundingUsed } = await withGroundingFallback(
+    async (search) => {
+      calls.push(search);
+      return "teks";
+    },
+    false
+  );
+  assert.equal(result, "teks");
+  assert.equal(groundingUsed, false);
+  assert.deepEqual(calls, [false]);
+});
+
+test("retry ungrounded yang gagal tidak diulang lagi", async () => {
+  let attempts = 0;
+  await assert.rejects(
+    withGroundingFallback(async (search) => {
+      attempts += 1;
+      throw new Error(search ? "429 RESOURCE_EXHAUSTED" : "network down");
+    }, true)
+  );
+  assert.equal(attempts, 2);
 });

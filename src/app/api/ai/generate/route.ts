@@ -1,29 +1,15 @@
 import { NextResponse } from "next/server";
-import {
-  mergeAiNotices,
-  runAiGeneration,
-  runParagraphAiGeneration,
-} from "@/lib/ai-client";
-import {
-  buildDeduplicationSets,
-  filterDuplicates,
-} from "@/lib/reference-dedup";
+import { mergeAiNotices, runParagraphAiGeneration } from "@/lib/ai-client";
 import { withAuth } from "@/lib/route-auth";
 import { cleanText, isUuid } from "@/lib/server-validation";
 import { parseRefSettings } from "@/lib/preferences";
 import { type ReferenceRecord } from "@/lib/academic/reference-retriever";
 import { createSupabaseProjectRepository } from "@/lib/project-repository";
-import {
-  searchAcademicSources,
-  type SourceSearchResult,
-} from "@/lib/academic/source-search";
 import { parseChapterNumber } from "@/lib/academic/chapter-number";
 import { type ParagraphSystemInstruction } from "@/lib/writing-rules";
 import { runManuscriptGeneration } from "@/lib/academic/manuscript-engine";
 import type { Project } from "@/lib/types";
 import { enforceRateLimit } from "@/lib/rate-limit";
-
-const ENABLE_GEMINI_GROUNDING = process.env.ENABLE_GEMINI_GROUNDING === "true";
 
 type ActionMode =
   "auto_write" | "revise_selection" | "revise_instruction" | "legacy";
@@ -135,90 +121,6 @@ export const POST = withAuth(async (request, { supabase, user }) => {
       unknown
     >;
     const internetSearchOn = refSettings.internetSearch !== false;
-    const refLanguage =
-      typeof refSettings.language === "string"
-        ? refSettings.language
-        : "Indonesia";
-    if (action === "auto_write" && internetSearchOn && project) {
-      const searchQuery = [project?.title, chapterTitle, subchapterTitle]
-        .filter(Boolean)
-        .join(" ");
-      if (searchQuery.trim()) {
-        let found = await searchAcademicSources(searchQuery, {
-          minYear,
-          language: refLanguage,
-          limit: 5,
-        });
-        if (found.length === 0 && project?.title) {
-          const fallbackQuery = [project.title, project.method]
-            .filter(Boolean)
-            .join(" ");
-          found = await searchAcademicSources(fallbackQuery, {
-            minYear,
-            language: "Indonesia + Inggris",
-            limit: 5,
-          });
-        }
-        const { seenDoi, seenTitle } = buildDeduplicationSets(dbRefs);
-        const fresh = filterDuplicates<SourceSearchResult>(
-          found,
-          seenDoi,
-          seenTitle
-        );
-
-        if (fresh.length > 0) {
-          if (request.signal.aborted) {
-            throw new Error("Request aborted before DB write");
-          }
-          const rows = fresh.map((item) => ({
-            project_id: project.id,
-            file_url:
-              item.url ||
-              (item.doi
-                ? `https://doi.org/${item.doi}`
-                : `search://${encodeURIComponent(item.title)}`),
-            url: item.url || (item.doi ? `https://doi.org/${item.doi}` : null),
-            source_type: item.sourceType,
-            extracted_text: `${item.title}\n\n${item.snippet}`.slice(
-              0,
-              100_000
-            ),
-            metadata: {
-              title: item.title,
-              authors: item.authors,
-              year: item.year,
-              journal: item.journal,
-              doi: item.doi,
-              url: item.url,
-              sourceType: item.sourceType,
-            },
-            is_verified: true,
-          }));
-          const { error: insertErr } = await supabase
-            .from("project_references")
-            .insert(rows);
-          if (
-            insertErr &&
-            /column .* does not exist/i.test(insertErr.message || "")
-          ) {
-            await supabase.from("project_references").insert(
-              rows.map(({ url: _u, source_type: _st, ...rest }) => {
-                void _u;
-                void _st;
-                return rest;
-              })
-            );
-          }
-
-          // Re-fetch dbRefs after insert
-          const { data: refreshedData } = await supabase
-            .from("project_references")
-            .select("*")
-            .eq("project_id", project.id);
-          dbRefs = refreshedData || dbRefs;
-        }
-      }
-    }
 
     const citationStyle = project?.citation_style || "APA 7th";
     const aiNotices: string[] = [];
@@ -238,8 +140,7 @@ export const POST = withAuth(async (request, { supabase, user }) => {
         systemInstruction:
           params.systemInstruction as ParagraphSystemInstruction,
         prompt: params.prompt,
-        useGoogleSearch:
-          action === "auto_write" && internetSearchOn && chapterNumber <= 1,
+        useGoogleSearch: action === "auto_write" && internetSearchOn,
       });
       if (result.notice) aiNotices.push(result.notice);
       return {
@@ -292,24 +193,6 @@ export const POST = withAuth(async (request, { supabase, user }) => {
     }
 
     if (action === "auto_write") {
-      let webGroundingNote = "";
-      if (internetSearchOn && ENABLE_GEMINI_GROUNDING) {
-        try {
-          const searchRes = await runAiGeneration({
-            supabase,
-            userId: user.id,
-            useGoogleSearch: true,
-            temperature: 0.2,
-            prompt: `Cari fakta, data resmi (BPS/pemerintah), peraturan perundang-undangan, atau berita tepercaya yang relevan untuk topik skripsi "${project?.title || ""}" khusus bagian "${subchapterTitle || chapterTitle}". Ringkas maksimal 5 poin singkat beserta sumber/tahun/URL-nya. Jika tidak ada hasil valid, jawab kosong.`,
-          });
-          if (searchRes.groundingUsed && searchRes.text.trim()) {
-            webGroundingNote = `Temuan browsing web terverifikasi (Google Search):\n${searchRes.text.trim().slice(0, 2500)}`;
-          }
-        } catch {
-          // ponytail: browsing opsional, skip jika gagal
-        }
-      }
-
       let groundingSources: Array<{ url: string; title: string }> = [];
       const output = await runManuscriptGeneration(
         {
@@ -326,7 +209,6 @@ export const POST = withAuth(async (request, { supabase, user }) => {
           dbRefs,
           minYear,
           citationStyle,
-          webGroundingNote,
         },
         {
           runParagraphAi: async (params) => {

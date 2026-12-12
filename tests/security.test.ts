@@ -137,6 +137,29 @@ test("schema dan migrasi search_cache sinkron serta index valid PostgreSQL", asy
   assert.match(migration, /create policy [^;]*search_cache[^;]*for select/i);
 });
 
+test("generate route tidak memakai pencarian Gemini pendahuluan atau academic inline", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const route = await readFile(
+    new URL("../src/app/api/ai/generate/route.ts", import.meta.url),
+    "utf8"
+  );
+  assert.doesNotMatch(route, /searchAcademicSources/);
+  assert.doesNotMatch(route, /Cari fakta, data resmi/);
+  assert.doesNotMatch(route, /ENABLE_GEMINI_GROUNDING\s*=/);
+  assert.match(
+    route,
+    /useGoogleSearch:\s*action === "auto_write" && internetSearchOn/
+  );
+
+  const client = await readFile(
+    new URL("../src/lib/ai-client.ts", import.meta.url),
+    "utf8"
+  );
+  assert.match(client, /resolveEffectiveGrounding/);
+  assert.match(client, /process\.env\.ENABLE_GEMINI_GROUNDING/);
+  assert.match(client, /envValue !== "false"/);
+});
+
 test("schema dan migrasi menyimpan enable_grounding default false", async () => {
   const { readFile } = await import("node:fs/promises");
   const schema = await readFile(
