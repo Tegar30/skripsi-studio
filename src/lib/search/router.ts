@@ -48,6 +48,8 @@ const DEFAULT_TOTAL_BUDGET = 12_000;
 const MAX_CATEGORIES = 3;
 const ENRICH_LIMIT = 2;
 const ENRICH_SNIPPET_MAX = 200;
+const GOOGLE_NEWS_REDIRECT_RE =
+  /^https?:\/\/news\.google\.com\/rss\/articles\//i;
 
 const LIMITS: Record<string, number> = {
   academic: 5,
@@ -136,10 +138,16 @@ function enrichable(source: NormalizedSource): source is NormalizedSource & {
 } {
   return (
     source.category !== "academic" &&
+    !isGoogleNewsRedirect(source.url) &&
     typeof source.url === "string" &&
     source.url.length > 0 &&
     (source.snippet?.length ?? 0) < ENRICH_SNIPPET_MAX
   );
+}
+
+/** Redirect Google News memicu halaman JS; jangan habiskan anggaran webfetch. */
+export function isGoogleNewsRedirect(url?: string): boolean {
+  return typeof url === "string" && GOOGLE_NEWS_REDIRECT_RE.test(url);
 }
 
 /** Jalankan rencana pencarian secara paralel dengan deadline bersama. */

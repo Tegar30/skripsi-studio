@@ -76,13 +76,14 @@ test("parseBpsResponse memetakan ke NormalizedSource", () => {
   assert.ok(result[0].url?.includes("bps.go.id"));
 });
 
-test("BPS tanpa key memakai fallback situs resmi dengan identitas dan tahun", async () => {
+test("BPS tanpa key tidak pernah menghubungi WebAPI BPS", async () => {
   await withMockFetch(
     async () => new Response(DDG_BPS),
     async (calls) => {
       const outcome = await searchBps("inflasi", { apiKey: "" });
       assert.equal(outcome.status, "ok");
       assert.equal(calls.length, 1);
+      assert.doesNotMatch(calls[0], /webapi\.bps\.go\.id/i);
       assert.match(decodeURIComponent(calls[0]), /site:bps\.go\.id/);
       assert.equal(
         outcome.sources[0].sourceName,
@@ -131,6 +132,21 @@ test("BPS mempertahankan rate limit dan error bila fallback juga gagal", async (
       }
     );
   }
+});
+
+test("BPS tanpa key melaporkan kegagalan web-search, bukan WebAPI", async () => {
+  await withMockFetch(
+    async () => {
+      throw new Error("fetch failed");
+    },
+    async (calls) => {
+      const outcome = await searchBps("inflasi", { apiKey: "" });
+      assert.equal(outcome.status, "error");
+      assert.doesNotMatch(calls[0], /webapi\.bps\.go\.id/i);
+      assert.match(outcome.error ?? "", /pencarian web/i);
+      assert.doesNotMatch(outcome.error ?? "", /webapi|WebAPI BPS/i);
+    }
+  );
 });
 
 test("BPS kegagalan API tidak berubah menjadi empty saat fallback kosong", async () => {

@@ -283,6 +283,47 @@ test("enrichment mengambil tepat 2 excerpt non-akademik secara paralel", async (
   );
 });
 
+test("router melewati redirect Google News dan memprioritaskan URL langsung untuk webfetch", async () => {
+  const calls: string[] = [];
+  const provider: Provider = async () =>
+    ok([
+      makeSource(
+        "news",
+        "Redirect",
+        "https://news.google.com/rss/articles/abc",
+        "pendek"
+      ),
+      makeSource(
+        "regulation",
+        "Langsung",
+        "https://peraturan.bpk.go.id/uu/1",
+        "pendek"
+      ),
+      makeSource("bps", "Statistik", "https://bps.go.id/statistik/1", "pendek"),
+      makeSource("bmkg", "Cuaca", "https://bmkg.go.id/cuaca/1", "pendek"),
+    ]);
+  const result = await runSearchPlan(
+    plan("academic"),
+    { academic: provider },
+    {
+      fetchExcerpt: async (url) => {
+        calls.push(url);
+        return `Isi ${url}`;
+      },
+    }
+  );
+  assert.deepEqual(calls, [
+    "https://peraturan.bpk.go.id/uu/1",
+    "https://bps.go.id/statistik/1",
+  ]);
+  assert.equal(
+    result.sources.find(
+      (s) => s.url === "https://news.google.com/rss/articles/abc"
+    )?.extractedText,
+    undefined
+  );
+});
+
 test("sumber dengan snippet panjang atau akademik tidak di-fetch", async () => {
   const calls: string[] = [];
   const provider: Provider = async () =>

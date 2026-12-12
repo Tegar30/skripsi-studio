@@ -141,6 +141,13 @@ test("sourceToReference memakai extractedText terbatas sebelum snippet", () => {
   assert.equal(fallback.extracted_text, "Snippet saja");
 });
 
+test("sourceToReference memotong extractedText hingga 2.500 karakter", () => {
+  const row = sourceToReference(
+    src({ category: "news", extractedText: "x".repeat(3_000) })
+  );
+  assert.equal(row.extracted_text?.length, 2_500);
+});
+
 test("sourceToReference tanpa DOI/penulis tetap baris valid", () => {
   const row = sourceToReference(
     src({

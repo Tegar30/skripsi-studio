@@ -171,5 +171,8 @@ export async function searchBps(
       maxResults: limit,
     })
   );
+  if (fallback.status === "error") {
+    fallback.error = `Pencarian web BPS gagal: ${fallback.error ?? "tidak diketahui"}`;
+  }
   return url ? combineOutcomes(primary, fallback) : fallback;
 }

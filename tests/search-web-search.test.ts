@@ -3,9 +3,15 @@ import assert from "node:assert/strict";
 import {
   decodeDuckDuckGoUrl,
   parseDuckDuckGoHtml,
+  parseDuckDuckGoLite,
   parseSearxngResponse,
   searchWeb,
 } from "../src/lib/search/web-search";
+
+const DDG_LITE_RESULTS = `<html><body><table>
+  <tr><td class="result-link"><a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fperaturan.bpk.go.id%2Fuu%2F9%3Fa%3D1">Data Pribadi &amp; Privasi</a></td></tr>
+  <tr><td class="result-snippet">Snippet lite &quot;resmi&quot;.</td></tr>
+</table></body></html>`;
 
 const DDG_RESULTS = `<html><body><div id="links">
   <div class="result results_links results_links_deep web-result">
@@ -146,29 +152,85 @@ test("searchWeb jatuh ke DuckDuckGo saat SEARXNG gagal", async () => {
   );
 });
 
-test("searchWeb mengklasifikasi HTTP 403, 429, dan kegagalan jaringan", async () => {
+test("parser DuckDuckGo Lite mengambil judul, snippet, dan URL uddg", () => {
+  const outcome = parseDuckDuckGoLite(DDG_LITE_RESULTS, "regulation");
+  assert.equal(outcome.status, "ok");
+  assert.equal(outcome.sources.length, 1);
+  assert.equal(outcome.sources[0].title, "Data Pribadi & Privasi");
+  assert.equal(outcome.sources[0].url, "https://peraturan.bpk.go.id/uu/9?a=1");
+  assert.equal(outcome.sources[0].snippet, 'Snippet lite "resmi".');
+  assert.equal(
+    parseDuckDuckGoLite(
+      '<html><body><a class="result-link" href="/x">Tanpa tabel</a></body></html>',
+      "regulation"
+    ).status,
+    "empty"
+  );
+});
+
+test("searchWeb pindah ke DuckDuckGo Lite saat HTML timeout, 403, 429, atau verifikasi bot", async () => {
   delete process.env.SEARXNG_BASE_URL;
-  for (const [status, expected] of [
-    [403, "error"],
-    [429, "rate_limited"],
-  ] as const) {
+  const failCases: Array<(html: string) => Response> = [
+    () => new Response("blocked", { status: 403 }),
+    () => new Response("limited", { status: 429 }),
+    () => new Response('<div class="anomaly-modal">Verify you are human</div>'),
+    () => {
+      throw Object.assign(new Error("The operation was aborted"), {
+        name: "TimeoutError",
+      });
+    },
+  ];
+  for (const htmlResponse of failCases) {
     await withMockFetch(
-      async () => new Response("blocked", { status }),
-      async () => {
+      async (input) => {
+        if (String(input).startsWith("https://html.duckduckgo.com")) {
+          return htmlResponse("");
+        }
+        return new Response(DDG_LITE_RESULTS, { status: 200 });
+      },
+      async (calls) => {
         const outcome = await searchWeb("peraturan", "regulation");
-        assert.equal(outcome.status, expected);
-        assert.equal(outcome.sources.length, 0);
+        assert.equal(outcome.status, "ok");
+        assert.equal(outcome.sources.length, 1);
+        assert.equal(calls.length, 2);
+        assert.match(calls[1], /^https:\/\/lite\.duckduckgo\.com\/lite\/\?q=/);
       }
     );
   }
+});
+
+test("searchWeb tidak memakai DuckDuckGo Lite untuk hasil kosong sah", async () => {
+  delete process.env.SEARXNG_BASE_URL;
   await withMockFetch(
-    async () => {
-      throw new Error("offline");
-    },
-    async () => {
+    async () => new Response('<div id="links"></div>', { status: 200 }),
+    async (calls) => {
       const outcome = await searchWeb("peraturan", "regulation");
+      assert.equal(outcome.status, "empty");
+      assert.equal(calls.length, 1);
+      assert.match(calls[0], /^https:\/\/html\.duckduckgo\.com/);
+    }
+  );
+});
+
+test("searchWeb membatalkan fallback DuckDuckGo Lite saat AbortSignal aktif", async () => {
+  delete process.env.SEARXNG_BASE_URL;
+  const controller = new AbortController();
+  await withMockFetch(
+    async (input) => {
+      controller.abort();
+      if (String(input).startsWith("https://html.duckduckgo.com")) {
+        return new Response("blocked", { status: 403 });
+      }
+      throw new DOMException("Aborted", "AbortError");
+    },
+    async (calls) => {
+      const outcome = await searchWeb("peraturan", "regulation", {
+        signal: controller.signal,
+      });
       assert.equal(outcome.status, "error");
-      assert.match(outcome.error ?? "", /offline/);
+      assert.equal(outcome.sources.length, 0);
+      assert.equal(calls.length, 1);
+      assert.doesNotMatch(calls[0], /lite\.duckduckgo\.com/);
     }
   );
 });

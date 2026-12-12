@@ -6,6 +6,7 @@
 import type { NormalizedSource, SearchOutcome, SourceCategory } from "./types";
 
 const DUCKDUCKGO_HTML = "https://html.duckduckgo.com/html/";
+const DUCKDUCKGO_LITE = "https://lite.duckduckgo.com/lite/";
 const DEFAULT_TIMEOUT_MS = 6_000;
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -138,6 +139,46 @@ export function parseDuckDuckGoHtml(
   };
 }
 
+/** Parser defensif untuk markup tabel DuckDuckGo Lite. */
+export function parseDuckDuckGoLite(
+  html: string,
+  category: SourceCategory
+): SearchOutcome {
+  if (
+    /anomaly-modal|challenge-form|verify you are human|not a robot|captcha/i.test(
+      html
+    )
+  ) {
+    return {
+      status: "error",
+      sources: [],
+      error: "Verifikasi bot DuckDuckGo Lite",
+    };
+  }
+  const sources: NormalizedSource[] = [];
+  for (const row of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const cell = row[1];
+    const anchor = cell.match(
+      /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i
+    );
+    if (!anchor) continue;
+    const nextRow = html.slice(
+      (row.index ?? 0) + row[0].length,
+      (row.index ?? 0) + row[0].length + 2_000
+    );
+    const snippet = nextRow.match(
+      /<td\b[^>]*class=["'][^"']*\bresult-snippet\b[^"']*["'][^>]*>([\s\S]*?)<\/td>/i
+    )?.[1];
+    const source = makeSource(
+      { title: anchor[2], url: anchor[1], snippet },
+      category
+    );
+    if (source) sources.push(source);
+  }
+  if (sources.length > 0) return { status: "ok", sources };
+  return { status: "empty", sources: [] };
+}
+
 export function parseSearxngResponse(
   payload: unknown,
   category: SourceCategory
@@ -240,6 +281,43 @@ async function fetchDuckDuckGo(
   }
 }
 
+async function fetchDuckDuckGoLite(
+  query: string,
+  category: SourceCategory,
+  signal: AbortSignal
+): Promise<SearchOutcome> {
+  try {
+    const url = new URL(DUCKDUCKGO_LITE);
+    url.searchParams.set("q", query);
+    const response = await fetch(url, {
+      headers: { Accept: "text/html", "User-Agent": USER_AGENT },
+      signal,
+    });
+    if (response.status === 429) {
+      return {
+        status: "rate_limited",
+        sources: [],
+        error: "DuckDuckGo Lite HTTP 429",
+      };
+    }
+    if (!response.ok) {
+      return {
+        status: "error",
+        sources: [],
+        error: `DuckDuckGo Lite HTTP ${response.status}`,
+      };
+    }
+    return parseDuckDuckGoLite(await response.text(), category);
+  } catch (error) {
+    return errorOutcome(error);
+  }
+}
+
+/** HTML gagal/timeout/403/429/verifikasi bot → coba Lite selama belum abort. */
+function shouldTryDuckDuckGoLite(outcome: SearchOutcome): boolean {
+  return outcome.status !== "ok" && outcome.status !== "empty";
+}
+
 export async function searchWeb(
   query: string,
   category: SourceCategory,
@@ -273,8 +351,17 @@ export async function searchWeb(
       category,
       controller.signal
     );
-    duckduckgo.sources = duckduckgo.sources.slice(0, options.maxResults ?? 10);
-    return duckduckgo;
+    let outcome = duckduckgo;
+    if (shouldTryDuckDuckGoLite(duckduckgo) && !controller.signal.aborted) {
+      const lite = await fetchDuckDuckGoLite(
+        query,
+        category,
+        controller.signal
+      );
+      if (lite.status === "ok" || lite.status === "empty") outcome = lite;
+    }
+    outcome.sources = outcome.sources.slice(0, options.maxResults ?? 10);
+    return outcome;
   } finally {
     clearTimeout(timeout);
     options.signal?.removeEventListener("abort", abort);

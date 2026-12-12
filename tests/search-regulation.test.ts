@@ -50,10 +50,16 @@ test("regulation tidak retry bila hasil non-empty atau transport error", async (
     assert.equal((await searchRegulation("pajak")).status, "ok");
     assert.equal(urls.length, 1);
   });
-  await withMockFetch([new Response("down", { status: 503 })], async (urls) => {
-    assert.equal((await searchRegulation("pajak")).status, "error");
-    assert.equal(urls.length, 1);
-  });
+  await withMockFetch(
+    [
+      new Response("down", { status: 503 }),
+      new Response("down", { status: 503 }),
+    ],
+    async (urls) => {
+      assert.equal((await searchRegulation("pajak")).status, "error");
+      assert.equal(urls.length, 2);
+    }
+  );
 });
 
 test("regulation meneruskan abort ke pencarian web", async () => {

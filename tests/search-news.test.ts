@@ -67,7 +67,7 @@ test("news jatuh ke web saat RSS gagal dan mempertahankan status fallback", asyn
       const outcome = await searchNews("UMKM");
       assert.equal(outcome.status, "rate_limited");
       assert.equal(outcome.sources.length, 0);
-      assert.equal(calls.length, 2);
+      assert.equal(calls.length, 3);
     }
   );
 });

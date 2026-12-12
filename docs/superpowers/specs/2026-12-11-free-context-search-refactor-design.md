@@ -266,3 +266,28 @@ Harness HTTP lokal memanggil lima provider nyata dengan `BPS_API_KEY`/`OPENALEX_
 | bmkg       | 200  | 323 ms  | ok              | 1      | "2026-12-12 14:00:00: Berawan, suhu 30°C, kelembapan 75%."                                    |
 
 Kesimpulan jujur: academic, news, dan BMKG berhasil dengan sumber nyata; regulation timeout pada 6 detik; BPS gagal jaringan. Cache `empty` 2 jam tidak dapat didemonstrasikan tanpa service role Supabase. Semua durasi provider berada di bawah budget 12 detik; kegagalan pihak ketiga dilaporkan apa adanya.
+
+## 17. Audit pasca-verifikasi (13 Desember 2026)
+
+### Akar masalah dan perbaikan
+
+- `searchBps` sudah melewati `webapi.bps.go.id` saat `BPS_API_KEY` kosong; kegagalan `fetch failed` sebelumnya berasal dari DuckDuckGo di `web-search.ts`, bukan WebAPI BPS. Kini error fallback diberi awalan `Pencarian web BPS gagal:` agar tidak menyesatkan. Unit test membuktikan URL WebAPI tidak dipanggil tanpa kunci.
+- `web-search.ts` kini mencoba `https://lite.duckduckgo.com/lite/` setelah DuckDuckGo HTML gagal/timeout/403/429/verifikasi bot. Parser Lite mengambil judul, snippet, dan URL `uddg`; `empty` sah tidak memicu Lite. Abort aktif membatalkan fallback, dan kedua request berbagi signal/sisa budget provider.
+- Router melewati URL `https://news.google.com/rss/articles/` saat enrichment; slot webfetch beralih ke URL langsung regulation/BPS/BMKG. `sourceToReference` tetap memakai `extractedText` lalu snippet dan memotong maksimal 2.500 karakter.
+
+### Uji nyata tanpa kunci API
+
+- Webfetch `https://example.com/`: 156 karakter dalam 241 ms.
+- Webfetch `https://peraturan.bpk.go.id/`: 2.500 karakter dalam 597 ms; sampel `Beranda Subjek Jenis Tahun Glosarium Tematik Perwakilan Login Selamat Datang di Database Peraturan JDIH BPK...`.
+- Router + webfetch + `sourceToReference` dengan URL JDIH, redirect Google News, dan example.com selesai dalam 722 ms. `extracted_text` JDIH = 2.499 karakter; redirect hanya mempertahankan snippet 6 karakter; example.com = 156 karakter.
+- Webfetch publik tambahan: `https://www.cnbcindonesia.com/news/` menghasilkan 2.500 karakter dalam 216 ms; `https://www.iana.org/help/example-domains` 774 karakter dalam 211 ms.
+- HTTP lokal BPS tanpa kunci: 200, 121 ms, `error`, 0 sumber, `Pencarian web BPS gagal: fetch failed`.
+- HTTP lokal regulation dengan cadangan Lite: 200, 100 ms, `error`, 0 sumber, `fetch failed`.
+- Akses langsung ke `html.duckduckgo.com` dan `lite.duckduckgo.com` dari lingkungan ini gagal terhubung (curl exit 7). Dengan demikian jalur Lite terverifikasi oleh unit test dengan respons HTML nyata yang dimodelkan, tetapi keberhasilan jaringan Lite tidak diklaim.
+
+### Pemeriksaan akhir
+
+- `npm test`: 357 lulus, 0 gagal.
+- `npm run typecheck`: 0 error.
+- `npm run lint`: 0 error, 0 warning.
+- `npm run build`: sukses dengan env Supabase dummy untuk prerender.
