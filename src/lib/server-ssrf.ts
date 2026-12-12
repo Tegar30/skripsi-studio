@@ -1,19 +1,30 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
-import { assertSafeExternalUrl, isPrivateOrBlockedHost } from "./server-validation";
+import {
+  assertSafeExternalUrl,
+  isPrivateOrBlockedHost,
+} from "./server-validation";
+
+export type HostResolver = (hostname: string) => Promise<{ address: string }[]>;
+
+const defaultResolver: HostResolver = (hostname) =>
+  lookup(hostname, { all: true });
 
 /**
  * Validasi URL eksternal sekaligus resolusi DNS-nya agar domain yang mengarah
  * ke IP privat/loopback/metadata tidak bisa menembus proteksi SSRF.
  */
-export async function assertSafeExternalUrlWithDns(raw: string): Promise<string> {
+export async function assertSafeExternalUrlWithDns(
+  raw: string,
+  resolveHost: HostResolver = defaultResolver
+): Promise<string> {
   const safeUrl = assertSafeExternalUrl(raw);
   const hostname = new URL(safeUrl).hostname.replace(/^\[|\]$/g, "");
 
   if (isIP(hostname) === 0) {
     let addresses: { address: string }[];
     try {
-      addresses = await lookup(hostname, { all: true });
+      addresses = await resolveHost(hostname);
     } catch {
       throw new Error("Host URL tidak dapat di-resolve.");
     }

@@ -7,7 +7,10 @@ export function cleanText(value: unknown, maxLength: number): string {
   return value.replace(CONTROL_CHARS, "").trim().slice(0, maxLength);
 }
 
-export function optionalCleanText(value: unknown, maxLength: number): string | undefined {
+export function optionalCleanText(
+  value: unknown,
+  maxLength: number
+): string | undefined {
   const text = cleanText(value, maxLength);
   return text || undefined;
 }
@@ -15,11 +18,17 @@ export function optionalCleanText(value: unknown, maxLength: number): string | u
 export function isUuid(value: unknown): value is string {
   return (
     typeof value === "string" &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      value
+    )
   );
 }
 
-export function clampInt(value: unknown, min: number, max: number): number | null {
+export function clampInt(
+  value: unknown,
+  min: number,
+  max: number
+): number | null {
   if (typeof value !== "number" || !Number.isFinite(value)) return null;
   const rounded = Math.round(value);
   if (rounded < min || rounded > max) return null;
@@ -50,7 +59,11 @@ export function safeRedirectPath(
 ): string {
   if (!raw || typeof raw !== "string") return fallback;
   const trimmed = raw.trim();
-  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.startsWith("/\\")) {
+  if (
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    trimmed.startsWith("/\\")
+  ) {
     return fallback;
   }
   try {
@@ -74,19 +87,32 @@ export function isPrivateOrBlockedHost(hostname: string): boolean {
   ) {
     return true;
   }
-  if (/^(fc|fd)[0-9a-f]{2}:/i.test(host) || /^fe80:/i.test(host)) {
+  if (
+    /^(fc|fd)[0-9a-f]{2}:/i.test(host) ||
+    /^fe[89ab][0-9a-f]:/i.test(host) ||
+    /^fec[0-9a-f]:/i.test(host) ||
+    /^ff[0-9a-f]{2}:/i.test(host) ||
+    /^2001:db8:/i.test(host)
+  ) {
     return true;
   }
   const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (!ipv4) return false;
-  const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
+  const parts = ipv4.slice(1).map(Number);
+  if (parts.some((part) => part > 255)) return true;
+  const [a, b] = parts;
   return (
     a === 0 ||
     a === 10 ||
     a === 127 ||
+    (a === 100 && b >= 64 && b <= 127) ||
     (a === 169 && b === 254) ||
     (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168)
+    (a === 192 && b === 0) ||
+    (a === 192 && b === 168) ||
+    (a === 198 && (b === 18 || b === 19 || b === 51)) ||
+    (a === 203 && b === 0) ||
+    a >= 224
   );
 }
 
