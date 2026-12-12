@@ -90,9 +90,17 @@ export const POST = withAuth(async (request, { supabase, user }) => {
         const outcome = await searchRegulation(kw, { limit: 3 });
         return outcome.sources;
       },
-      bps: async (kw) =>
-        searchBps(kw, { apiKey: process.env.BPS_API_KEY, limit: 3 }),
-      bmkg: async (kw) => searchBmkg(kw, { limit: 3 }),
+      bps: async (kw) => {
+        const outcome = await searchBps(kw, {
+          apiKey: process.env.BPS_API_KEY,
+          limit: 3,
+        });
+        return outcome.sources;
+      },
+      bmkg: async (kw) => {
+        const outcome = await searchBmkg(kw, { limit: 3 });
+        return outcome.sources;
+      },
     };
   }
 

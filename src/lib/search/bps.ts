@@ -1,17 +1,20 @@
 /**
  * Provider BPS (Badan Pusat Statistik).
- * API webapi.bps.go.id memerlukan kunci (Probe 11 Des 2026: 401 tanpa key).
- * Fungsi pure untuk diuji; pemanggil tangani HTTP.
+ * WebAPI opsional; pencarian situs resmi menjadi fallback gratis.
  */
 
-import type { NormalizedSource, SourceCategory } from "./types";
+import type { NormalizedSource, SearchOutcome } from "./types";
+import { searchWeb } from "./web-search";
 
 const BPS_API = "https://webapi.bps.go.id/v1";
+const BPS_IDENTITY = "Badan Pusat Statistik (BPS)";
 
 export type BpsOptions = {
   regionCode?: string;
   limit?: number;
   apiKey?: string;
+  signal?: AbortSignal;
+  timeoutMs?: number;
 };
 
 /** Bangun URL BPS; return null bila apiKey tidak ada (opsional: biarkan caller handle). */
@@ -74,27 +77,99 @@ export function parseBpsResponse(
     .filter((s): s is NormalizedSource => s !== null);
 }
 
-/** Cari data BPS; return [] bila kunci kosong/gagal. */
+function normalizeFallback(outcome: SearchOutcome): SearchOutcome {
+  return {
+    ...outcome,
+    sources: outcome.sources.map((source) => {
+      const match = `${source.title} ${source.snippet ?? ""}`.match(
+        /\b(?:19|20)\d{2}\b/
+      );
+      const year = match ? Number(match[0]) : null;
+      return {
+        ...source,
+        year: year && year <= new Date().getFullYear() + 1 ? year : null,
+        authors: [BPS_IDENTITY],
+        sourceName: BPS_IDENTITY,
+      };
+    }),
+  };
+}
+
+function combineOutcomes(
+  primary: SearchOutcome,
+  fallback: SearchOutcome
+): SearchOutcome {
+  if (fallback.status === "ok" || primary.status === "empty") return fallback;
+  return {
+    status:
+      primary.status === "rate_limited" || fallback.status === "rate_limited"
+        ? "rate_limited"
+        : "error",
+    sources: [],
+    error: fallback.error ?? primary.error,
+  };
+}
+
+/** Cari data BPS melalui API opsional, lalu situs resmi bila perlu. */
 export async function searchBps(
   query: string,
   options: BpsOptions = {}
-): Promise<NormalizedSource[]> {
+): Promise<SearchOutcome> {
+  const limit = options.limit ?? 10;
+  const timeoutMs = options.timeoutMs ?? 6_000;
+  const deadline = Date.now() + timeoutMs;
+  const timeout = AbortSignal.timeout(Math.max(1, timeoutMs));
+  const signal = options.signal
+    ? AbortSignal.any([options.signal, timeout])
+    : timeout;
   const url = buildBpsUrl(query, {
     ...options,
     apiKey: options.apiKey ?? process.env.BPS_API_KEY,
   });
-  if (!url) return [];
+  let primary: SearchOutcome = { status: "empty", sources: [] };
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8_000);
-  try {
-    const resp = await fetch(url, { signal: controller.signal });
-    if (!resp.ok) return [];
-    const data = await resp.json();
-    return parseBpsResponse(data, options.regionCode);
-  } catch {
-    return [];
-  } finally {
-    clearTimeout(timeout);
+  if (url) {
+    try {
+      const response = await fetch(url, { signal });
+      if (response.status === 429) {
+        primary = {
+          status: "rate_limited",
+          sources: [],
+          error: "BPS HTTP 429",
+        };
+      } else if (!response.ok) {
+        primary = {
+          status: "error",
+          sources: [],
+          error: `BPS HTTP ${response.status}`,
+        };
+      } else {
+        const sources = parseBpsResponse(
+          await response.json(),
+          options.regionCode
+        ).slice(0, limit);
+        primary = { status: sources.length > 0 ? "ok" : "empty", sources };
+        if (sources.length > 0) return primary;
+      }
+    } catch (error) {
+      primary = {
+        status: "error",
+        sources: [],
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
   }
+
+  const remaining = deadline - Date.now();
+  if (signal.aborted || remaining <= 0) {
+    return { status: "error", sources: [], error: "BPS search timeout" };
+  }
+  const fallback = normalizeFallback(
+    await searchWeb(`${query} site:bps.go.id`, "bps", {
+      signal,
+      timeoutMs: remaining,
+      maxResults: limit,
+    })
+  );
+  return url ? combineOutcomes(primary, fallback) : fallback;
 }
