@@ -198,6 +198,7 @@ export async function runManuscriptGeneration(
   );
   const effectiveMinYear = minYear ?? parsedMinYear;
   const refQuery = [
+    project?.title,
     chapterTitle,
     subchapterTitle,
     instruction,

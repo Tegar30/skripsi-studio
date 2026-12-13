@@ -181,7 +181,7 @@ export function retrieveReferences(
         bestChunk = chunk;
       }
     }
-    if (!bestChunk || bestScore <= 0) continue;
+    if (!bestChunk) continue;
 
     candidates.push({
       citeKey: "",

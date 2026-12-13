@@ -141,10 +141,14 @@ test("route konteks memakai hitungan cache yang sadar status", async () => {
     new URL("../src/app/api/search/context/route.ts", import.meta.url),
     "utf8"
   );
-  assert.match(route, /readCachedCategories/);
-  assert.match(route, /writeCachedCategories/);
-  assert.match(route, /runSearchPlan/);
-  assert.match(route, /categories/);
-  assert.doesNotMatch(route, /cached\?\.length/);
+  const contextSearch = await readFile(
+    new URL("../src/lib/search/context-search.ts", import.meta.url),
+    "utf8"
+  );
+  assert.match(contextSearch, /readCachedCategories/);
+  assert.match(contextSearch, /writeCachedCategories/);
+  assert.match(contextSearch, /runSearchPlan/);
+  assert.match(contextSearch, /categories/);
+  assert.doesNotMatch(contextSearch, /cached\?\.length/);
   assert.match(route, /createServiceRoleClient/);
 });

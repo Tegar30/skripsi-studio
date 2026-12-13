@@ -7,10 +7,7 @@ import {
   jsonError,
 } from "@/lib/server-validation";
 import { searchAcademicViaRouter } from "@/lib/search/academic";
-import {
-  buildDeduplicationSets,
-  filterDuplicates,
-} from "@/lib/reference-dedup";
+import { persistProjectReferences } from "@/lib/search/reference-store";
 
 export const POST = withAuth(async (request, { supabase }) => {
   try {
@@ -32,64 +29,19 @@ export const POST = withAuth(async (request, { supabase }) => {
       limit,
     });
 
-    const { data: existing } = await supabase
-      .from("project_references")
-      .select("id,metadata")
-      .eq("project_id", projectId);
-
-    const existingRows = (existing ?? []) as Array<{
-      id: string;
-      metadata?: Record<string, unknown> | null;
-    }>;
-    const { seenDoi, seenTitle } = buildDeduplicationSets(existingRows);
-    const toInsert = filterDuplicates(found, seenDoi, seenTitle).map(
-      (item) => ({
-        project_id: projectId,
-        file_url:
-          item.url ||
-          (item.doi
-            ? `https://doi.org/${item.doi}`
-            : `search://${encodeURIComponent(item.title)}`),
-        extracted_text: `${item.title}\n\n${item.snippet ?? ""}`.slice(
-          0,
-          100_000
-        ),
-        metadata: {
-          title: item.title,
-          authors: item.authors,
-          year: item.year,
-          journal: item.journal,
-          doi: item.doi,
-          url: item.url,
-          sourceType:
-            item.sourceType === "journal"
-              ? "journal"
-              : item.sourceType === "book"
-                ? "book"
-                : "web",
-        },
-        is_verified: true,
-      })
+    const { added, references } = await persistProjectReferences(
+      supabase,
+      projectId,
+      found,
+      {
+        isVerified: true,
+        selectColumns: "id,file_url,metadata,is_verified,created_at",
+      }
     );
 
-    if (toInsert.length > 0) {
-      const { error } = await supabase
-        .from("project_references")
-        .insert(toInsert);
-      if (error) throw error;
-    }
-
-    const { data: allRefs, error: listError } = await supabase
-      .from("project_references")
-      .select("id,file_url,metadata,is_verified,created_at")
-      .eq("project_id", projectId)
-      .order("created_at", { ascending: false })
-      .limit(200);
-    if (listError) throw listError;
-
     return NextResponse.json({
-      added: toInsert.length,
-      references: allRefs ?? [],
+      added,
+      references,
     });
   } catch (error) {
     console.error("References search error:", error);

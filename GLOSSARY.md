@@ -43,3 +43,11 @@ _Avoid_: Doc builder, section manager
 **CSV Table Parser**:
 Pure RFC 4180-ish CSV parser + HTML table generator. Zero I/O, reusable untuk import/export workflows. Handles quoted cells, multi-delimiter support (`,` `/` `;`).
 _Avoid_: Table builder, CSV service
+
+**Context Search**:
+Modul koordinator pencarian konteks multi-kategori (`src/lib/search/context-search.ts`) yang menyatukan perencanaan query, cache hit/miss, eksekusi provider dengan deadline bersama, dan deduplikasi `NormalizedSource` di balik seam `planSearch`, `cache`, dan `providers`, serta adapter persistensi `project_references` (`src/lib/search/reference-store.ts`).
+_Avoid_: Search service, context helper
+
+**Reference Extractor**:
+Modul in-process (`src/lib/reference-extractor.ts`) untuk validasi magic bytes PDF/DOCX, ekstraksi teks, deteksi PDF scan, dan heuristik metadata referensi dari `Buffer` tanpa ketergantungan HTTP/`NextResponse`.
+_Avoid_: Upload parser, extract helper

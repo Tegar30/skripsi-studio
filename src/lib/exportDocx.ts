@@ -38,6 +38,14 @@ export interface DocxReferenceItem {
   url?: string;
 }
 
+export type LogoFetcher = (
+  url?: string | null
+) => Promise<{ data: ArrayBuffer; type: "png" | "jpg" } | null>;
+
+export interface BuildDocxOptions {
+  fetchLogo?: LogoFetcher;
+}
+
 type DocxAlign = (typeof AlignmentType)[keyof typeof AlignmentType];
 
 const CM_TO_TWIP = 567;
@@ -741,7 +749,8 @@ export async function buildDocxDocument(
   project: Project,
   chaptersArg?: Chapter[] | null,
   guidelineArg?: WritingGuideline | null,
-  referencesArg?: DocxReferenceItem[] | null
+  referencesArg?: DocxReferenceItem[] | null,
+  options?: BuildDocxOptions
 ): Promise<Document> {
   const activeGuideline = mergeGuideline(
     DEFAULT_GUIDELINE,
@@ -835,6 +844,7 @@ export async function buildDocxDocument(
     paperWidth,
     paperHeight,
     marginSetup,
+    fetchLogo: options?.fetchLogo,
   });
 
   const rawChapters = chaptersArg ?? project.chapters ?? [];
@@ -1374,6 +1384,7 @@ export async function buildCoverSection({
   paperWidth = 11906,
   paperHeight = 16838,
   marginSetup = { top: 1701, bottom: 1701, left: 2268, right: 1701 },
+  fetchLogo = fetchLogoBuffer,
 }: {
   project: Project;
   font?: string;
@@ -1383,6 +1394,7 @@ export async function buildCoverSection({
   paperWidth?: number;
   paperHeight?: number;
   marginSetup?: { top: number; bottom: number; left: number; right: number };
+  fetchLogo?: LogoFetcher;
 }): Promise<ISectionOptions> {
   const titleText = (project.title ?? "SKRIPSI").toUpperCase();
   const researchTypeText = (project.research_type ?? "SKRIPSI").toUpperCase();
@@ -1419,7 +1431,7 @@ export async function buildCoverSection({
     }),
   ];
 
-  const logo = await fetchLogoBuffer(project.logo_url);
+  const logo = await fetchLogo(project.logo_url);
   if (logo) {
     coverChildren.push(
       new Paragraph({
@@ -1636,13 +1648,15 @@ export async function exportProjectToDocx(
   project: Project,
   chaptersArg?: Chapter[] | null,
   guidelineArg?: WritingGuideline | null,
-  referencesArg?: DocxReferenceItem[] | null
+  referencesArg?: DocxReferenceItem[] | null,
+  options?: BuildDocxOptions
 ): Promise<Blob> {
   const doc = await buildDocxDocument(
     project,
     chaptersArg,
     guidelineArg,
-    referencesArg
+    referencesArg,
+    options
   );
   const blob = await Packer.toBlob(doc);
   const safeName = (project.title ?? "skripsi-studio")
