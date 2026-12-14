@@ -433,12 +433,26 @@ export const WordEditor = forwardRef<WordEditorHandle, WordEditorProps>(
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [sheetDims.heightPx, editor?.state.doc]);
 
+    const pendingHtmlRef = useRef<string | null>(null);
+
+    useEffect(() => {
+      if (!editor || pendingHtmlRef.current === null) return;
+      const html = pendingHtmlRef.current;
+      pendingHtmlRef.current = null;
+      editor.commands.setContent(html, { emitUpdate: false });
+    }, [editor]);
+
     useImperativeHandle(
       ref,
       () => ({
-        getHtml: () => editor?.getHTML() ?? "",
+        getHtml: () => editor?.getHTML() ?? pendingHtmlRef.current ?? "",
         setHtml: (html: string) => {
-          editor?.commands.setContent(html || "", { emitUpdate: false });
+          if (!editor) {
+            pendingHtmlRef.current = html || "";
+            return;
+          }
+          pendingHtmlRef.current = null;
+          editor.commands.setContent(html || "", { emitUpdate: false });
         },
         appendHtml: (html: string) => {
           if (!editor) return;
