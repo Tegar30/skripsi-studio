@@ -2,6 +2,8 @@ import type { ResearchBlueprint } from "./research-blueprint";
 
 export type StageKey = "pra_proposal" | "proposal" | "full";
 
+export type SubChapterStatus = "draf" | "revisi" | "disetujui";
+
 export interface SubChapter {
   id: string;
   title: string;
@@ -19,6 +21,8 @@ export interface SubChapter {
   landscape?: boolean;
   /** Catatan/penjelasan pedoman kampus untuk sub-bab ini. */
   guidelineNote?: string;
+  /** Status kematangan sub-bab (FPM Project State ringan). */
+  status?: SubChapterStatus;
 }
 
 export interface Chapter {

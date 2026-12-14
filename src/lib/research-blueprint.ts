@@ -29,6 +29,8 @@ export interface ResearchBlueprint {
   produkTarget: string;
   modelPengembangan: string;
   ringkasanTemuan: string[];
+  batasanKlaim?: string[];
+  ringkasanBab?: Record<string, string>;
 }
 
 export interface BlueprintStatusResult {
@@ -55,6 +57,17 @@ function asStringArray(value: unknown): string[] {
       .filter((item) => item.length > 0);
   }
   return [];
+}
+
+function asStringRecord(value: unknown): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    const key = k.trim();
+    const val = typeof v === "string" ? v.trim() : "";
+    if (key && val) out[key] = val;
+  }
+  return out;
 }
 
 /**
@@ -143,6 +156,8 @@ export function normalizeResearchBlueprint(
     produkTarget: asString(obj.produkTarget),
     modelPengembangan: asString(obj.modelPengembangan),
     ringkasanTemuan: asStringArray(obj.ringkasanTemuan),
+    batasanKlaim: asStringArray(obj.batasanKlaim),
+    ringkasanBab: asStringRecord(obj.ringkasanBab),
   };
 }
 

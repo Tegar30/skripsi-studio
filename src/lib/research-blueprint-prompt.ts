@@ -88,6 +88,25 @@ export function formatBlueprintContract(
   field("Sumber data", bp.sumberData);
   field("Teknik analisis", bp.teknikAnalisis);
   list("Kerangka teori", bp.kerangkaTeori);
+  list("Batasan klaim (jangan melampaui batas ini)", bp.batasanKlaim ?? []);
+
+  const priorSummaries = Object.entries(bp.ringkasanBab ?? {})
+    .filter(([ch, text]) => {
+      const n = Number(ch);
+      return (
+        Number.isFinite(n) &&
+        text.trim().length > 0 &&
+        (opts.chapterNumber === undefined || n < opts.chapterNumber)
+      );
+    })
+    .sort(([a], [b]) => Number(a) - Number(b));
+  if (priorSummaries.length > 0) {
+    lines.push(
+      `Benang merah bab sebelumnya:\n${priorSummaries
+        .map(([ch, text]) => `- Bab ${ch}: ${clip(text, MAX_ITEM)}`)
+        .join("\n")}`
+    );
+  }
 
   if (quant) {
     field("Variabel independen (X)", bp.variabel.independen);
