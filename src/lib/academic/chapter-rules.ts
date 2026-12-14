@@ -24,7 +24,7 @@ const BAB_1_RULES: ChapterRule[] = [
     chapterNumber: 1,
     subchapterMatch: ["latar belakang"],
     instruction:
-      "Latar Belakang wajib mengikuti piramida terbalik: konteks makro atau teori, fenomena berdasarkan referensi terverifikasi (atau data awal bila tersedia), celah riset terdahulu, lalu urgensi penelitian. Sumber jurnal wajib mematuhi batas tahun minimum.",
+      "Latar Belakang wajib mengikuti piramida terbalik secara ketat dengan prinsip 1 paragraf = 1 fokus (3–5 kalimat padat per paragraf; jangan mencampur 2–3 ide dalam satu paragraf): (1) konteks global/makro, (2) kondisi nasional, (3) dasar hukum/kebijakan terkait bila relevan, (4) kondisi dan data empiris wilayah studi, (5) celah penelitian (research gap) dari studi terdahulu yang benar-benar relevan (abaikan referensi yang topiknya melenceng), lalu (6) paragraf penutup singkat (2–3 kalimat) yang menegaskan urgensi/tujuan tanpa menguraikan detail metode analisis atau mengulang daftar rumusan masalah. Sumber jurnal wajib mematuhi batas tahun minimum.",
     severity: "required",
   },
   {
@@ -40,7 +40,7 @@ const BAB_1_RULES: ChapterRule[] = [
     chapterNumber: 1,
     subchapterMatch: ["rumusan"],
     instruction:
-      "Rumusan Masalah wajib memakai kalimat tanya operasional yang selaras dengan metode penelitian dan dapat dijawab oleh desain penelitian.",
+      "Rumusan Masalah wajib memakai kalimat tanya operasional yang selaras dengan metode penelitian dan dapat dijawab oleh desain penelitian. Awali dengan pengantar maksimal 1 paragraf singkat (2–3 kalimat), lalu tulis daftar pertanyaan bernomor yang padat (1 kalimat per poin) tanpa mengulang rincian teknik analisis.",
     severity: "required",
   },
   {
@@ -48,7 +48,7 @@ const BAB_1_RULES: ChapterRule[] = [
     chapterNumber: 1,
     subchapterMatch: ["tujuan", "manfaat"],
     instruction:
-      "Tujuan dan Manfaat wajib koheren satu banding satu dengan rumusan masalah. Pisahkan manfaat teoritis dan praktis secara eksplisit.",
+      "Tujuan dan Manfaat wajib koheren satu banding satu dengan rumusan masalah. Pisahkan manfaat teoritis dan praktis secara eksplisit. Gunakan pengantar maksimal 1–2 kalimat dan tulis setiap poin secara ringkas (1 kalimat padat per poin, tidak bertele-tele).",
     severity: "required",
   },
   {
