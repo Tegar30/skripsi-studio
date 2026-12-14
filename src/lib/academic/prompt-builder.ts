@@ -35,8 +35,8 @@ export function buildPrompt(input: BuildPromptInput): PromptBundle {
   const isSuggest = input.action === "suggest_subchapters";
   const noReferenceMarker =
     input.references.length === 0
-      ? "Belum ada korpus referensi. Gunakan penanda [BUTUH REFERENSI: topik] dan jangan mengarang penulis atau tahun."
-      : "Kutip hanya cite key yang tercantum pada blok referensi.";
+      ? "Belum ada korpus referensi. Jangan mengarang penulis atau tahun; tulis kalimat topik, argumen, dan transisi secara mengalir, dan pakai penanda [BUTUH REFERENSI: topik] hanya pada klaim fakta atau teori spesifik yang benar-benar memerlukan sumber."
+      : "Kutip hanya cite key [REF-N] yang tercantum pada blok referensi untuk klaim teori, data, atau temuan orang lain. Tidak setiap kalimat harus bersitasi: kalimat topik, sintesis/analisis penulis, dan kalimat transisi ditulis mengalir tanpa memaksa sitasi atau menempel [BUTUH REFERENSI] secara berlebihan.";
 
   const systemParts = [
     "Kamu adalah penulis akademik berbahasa Indonesia baku untuk skripsi.",

@@ -11,7 +11,7 @@ import {
   jsonError,
   optionalCleanText,
 } from "@/lib/server-validation";
-import { planSearchWithLlm } from "@/lib/search/query-planner";
+import { heuristicPlan, planSearchWithLlm } from "@/lib/search/query-planner";
 import { runAiGeneration } from "@/lib/ai-client";
 import {
   createServiceRoleClient,
@@ -56,22 +56,30 @@ export const POST = withAuth(async (request, { supabase, user }) => {
     const searchResult = await runContextSearch(
       { topic, subchapterTitle, field, location },
       {
-        planSearch: (query, timeoutMs) =>
-          planSearchWithLlm(
-            query,
-            async (prompt) => {
-              const result = await runAiGeneration({
-                supabase,
-                userId: user.id,
-                prompt,
-                useGoogleSearch: false,
-                temperature: 0,
-                timeoutMs,
-              });
-              return result.text;
-            },
-            timeoutMs
-          ),
+        planSearch: async (query, timeoutMs) => {
+          if (process.env.ENABLE_LLM_SEARCH_PLANNER === "true") {
+            return planSearchWithLlm(
+              query,
+              async (prompt) => {
+                const result = await runAiGeneration({
+                  supabase,
+                  userId: user.id,
+                  prompt,
+                  useGoogleSearch: false,
+                  temperature: 0,
+                  timeoutMs,
+                });
+                return result.text;
+              },
+              timeoutMs
+            );
+          }
+          return heuristicPlan(
+            [query.topic, query.subchapterTitle, query.field, query.location]
+              .filter(Boolean)
+              .join(" ")
+          );
+        },
         cache: cacheAdapter,
         providers: buildDefaultSearchProviders({
           minYear: settings?.minYear ?? 2010,
