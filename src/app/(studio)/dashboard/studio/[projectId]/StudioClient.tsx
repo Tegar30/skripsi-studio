@@ -21,11 +21,13 @@ import {
   saveProject,
   loadChapterContent,
   saveChapterContent,
+} from "@/lib/project-store";
+import {
   getDefaultChapters,
   toRomanNumeral,
   mergeChapterContent,
   extractSubchapterContent,
-} from "@/lib/project-store";
+} from "@/lib/chapter-tree";
 import {
   useReferences,
   readRefSettings,

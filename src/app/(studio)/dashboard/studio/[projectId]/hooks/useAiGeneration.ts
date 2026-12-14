@@ -7,23 +7,22 @@ import {
 } from "react";
 import { authFetch } from "@/lib/supabase";
 import {
-  collectDescendantSubchapters,
-  isSubchapterLocked,
   loadChapterContent,
-  mergeChapterContent,
-  normalizeChapterTitle,
-  renumberChapterSubchapters,
   saveChapterContent,
   saveProject,
-  splitGeneratedSubsections,
-  toRomanNumeral,
 } from "@/lib/project-store";
 import {
-  canSpawnChildren,
-  directChildSubchapters,
-  subchapterLevel,
-  buildGeneratedSubchapters,
+  collectDescendantSubchapters,
+  isSubchapterLocked,
+  normalizeChapterTitle,
+  renumberChapterSubchapters,
+  toRomanNumeral,
 } from "@/lib/chapter-tree";
+import {
+  collectSubtreeGeneration,
+  materializeSubtreeGeneration,
+  type SpawnRecord,
+} from "@/lib/ai-generation-engine";
 import { academicTextToHtml, htmlToAcademicText } from "@/lib/rich-text";
 import type { WordEditorHandle } from "@/components/studio/WordEditor";
 import type { Chapter, Project, SubChapter } from "@/lib/types";
@@ -75,25 +74,6 @@ export function useAiGeneration({
   useEffect(() => {
     activeSubchapterIdRef.current = activeSubchapter?.id;
   }, [activeSubchapter?.id]);
-
-  // Shared state for Phase 1 (generateSubtree) and Phase 2 materialization
-  const generatedTexts: Record<string, string> = {};
-  const spawnRecords: Array<{
-    parentId: string;
-    parentLevel: number;
-    subsections: Array<{ title: string; body: string; depth: number }>;
-    orderStart: number;
-  }> = [];
-
-  // Hard reset of the phase collect buffers. Called at the start of every
-  // write handler; without it a second run would re-materialize stale
-  // spawn records / texts from the previous run (duplicate children).
-  // Mutates in place (no rebind) — react-hooks/immutability forbids
-  // reassigning closure captures from async-reachable functions.
-  const resetGeneration = () => {
-    for (const key of Object.keys(generatedTexts)) delete generatedTexts[key];
-    spawnRecords.length = 0;
-  };
 
   const handleCancelAi = () => {
     if (!aiAbortRef.current) return;
@@ -206,108 +186,7 @@ export function useAiGeneration({
     if (wordEditorRef.current) setAiSnapshot(wordEditorRef.current.getHtml());
   };
 
-  const generateSubtree = async (
-    sub: SubChapter,
-    prevText: string
-  ): Promise<string> => {
-    let lastText = prevText;
-
-    if (isSubchapterLocked(sub)) {
-      // Locked: skip its own text write, recurse unlocked children
-      const children = directChildSubchapters(
-        activeChapter?.subchapters ?? [],
-        sub.id
-      );
-      for (const child of children) {
-        lastText = await generateSubtree(child, lastText);
-      }
-      return lastText;
-    }
-
-    // Unlocked node
-    const children = directChildSubchapters(
-      activeChapter?.subchapters ?? [],
-      sub.id
-    );
-
-    if (children.length > 0) {
-      // Unlocked node with children: write short intro (existing prompt)
-      const introText = await callAi({
-        ...baseAiPayload(),
-        subchapterTitle: sub.title,
-        subchapterId: sub.id,
-        previousSubchapterText: lastText,
-        action: "auto_write",
-        prompt: `Sub-bab ini memiliki anak sub-bab berikut: ${children
-          .map((d) => `${d.id} ${d.title}`)
-          .join(
-            ", "
-          )}. Tulis HANYA 1 paragraf pengantar singkat (2–4 kalimat) sebagai deskripsi pembuka sebelum masuk ke anak sub-bab tersebut. Jangan membahas detail isi anak sub-babnya.`,
-      });
-
-      if (introText) {
-        generatedTexts[sub.id] = introText;
-        lastText = introText;
-      }
-
-      // Recurse children
-      for (const child of children) {
-        lastText = await generateSubtree(child, lastText);
-      }
-    } else {
-      // Unlocked leaf: call AI
-      const childText = await callAi({
-        ...baseAiPayload(),
-        subchapterTitle: sub.title,
-        subchapterId: sub.id,
-        previousSubchapterText: lastText,
-        action: "auto_write",
-      });
-
-      if (!childText) {
-        return lastText;
-      }
-
-      const split = splitGeneratedSubsections(childText);
-
-      if (split && canSpawnChildren(sub)) {
-        // Record spawn for later materialization
-        const existingSiblings = activeChapter?.subchapters ?? [];
-        const orderStart = existingSiblings.filter(
-          (s) => s.parent_id === sub.id
-        ).length;
-        spawnRecords.push({
-          parentId: sub.id,
-          parentLevel: subchapterLevel(sub),
-          subsections: split.subsections.map((s) => ({
-            title: s.title,
-            body: s.body,
-            depth: s.depth,
-          })),
-          orderStart,
-        });
-        // Use split.intro as node text
-        if (split.intro) {
-          generatedTexts[sub.id] = split.intro;
-          lastText = split.intro;
-        }
-      } else {
-        generatedTexts[sub.id] = childText;
-        lastText = childText;
-      }
-    }
-
-    return lastText;
-  };
-
-  // Shared Phase 2 materialization: builds temp children from spawnRecords,
-  // renumbers once, remaps text keys, saves, sets chapters + saves project,
-  // merges chapter content, and returns the final chapter.
-  // Also updates the editor if the active sub-bab was written.
-  // ponytail: reload the active sub-bab after materialization so the editor
-  // view refreshes (setContent/setHtml), matching pre-refactor behavior.
-  // Loaded from generatedTexts before the idMap remap, per activeSubchapterIdRef.
-  const refreshActiveEditor = () => {
+  const refreshActiveEditor = (generatedTexts: Record<string, string>) => {
     const activeId = activeSubchapterIdRef.current;
     if (!activeId) return;
     const text = generatedTexts[activeId];
@@ -316,61 +195,26 @@ export function useAiGeneration({
     wordEditorRef.current?.setHtml(academicTextToHtml(text));
   };
 
-  const materializePhase2 = async (baseChapter: Chapter): Promise<Chapter> => {
-    const allTempChildren: SubChapter[] = [];
-
-    for (const record of spawnRecords) {
-      const { subchapters: tempChildren } = buildGeneratedSubchapters({
-        parentId: record.parentId,
-        parentLevel: record.parentLevel,
-        subsections: record.subsections,
-        orderStart: record.orderStart,
-        seed: crypto.randomUUID().slice(0, 8),
+  const persistMaterializedPhase2 = async (
+    baseChapter: Chapter,
+    generatedTexts: Record<string, string>,
+    spawnRecords: SpawnRecord[]
+  ): Promise<Chapter> => {
+    const { renumberedChapter, finalChapter, remappedTexts, spawnedCount } =
+      materializeSubtreeGeneration({
+        baseChapter,
+        generatedTexts,
+        spawnRecords,
       });
 
-      allTempChildren.push(...tempChildren);
-    }
-
-    // Append temp children to base chapter subchapters
-    const updatedSubchapters = [
-      ...(baseChapter.subchapters ?? []),
-      ...allTempChildren,
-    ];
-
-    // Renumber ONCE
-    const chapterForRenumber: Chapter = {
-      ...baseChapter,
-      subchapters: updatedSubchapters,
-    };
-    const { chapter: renumberedChapter, idMap } = renumberChapterSubchapters({
-      ...chapterForRenumber,
-      subchapters: updatedSubchapters,
-    });
-
-    // Remap collected text keys through idMap
-    const remappedTexts: Record<string, string> = {};
-    for (const [id, text] of Object.entries(generatedTexts)) {
-      const newId = idMap[id] ?? id;
-      remappedTexts[newId] = text;
-    }
-
-    // Save each text
     await Promise.all(
       Object.entries(remappedTexts).map(async ([id, text]) =>
         saveChapterContent(projectId, id, text)
       )
     );
 
-    // Set chapters + save project
-    const chapterToSave = {
-      ...baseChapter,
-      subchapters: updatedSubchapters,
-      content: "",
-      is_locked: baseChapter.is_locked,
-      guidelineNote: baseChapter.guidelineNote,
-    };
     const updatedChapters = chapters.map((ch) =>
-      ch.id === chapterToSave.id ? renumberedChapter : ch
+      ch.id === baseChapter.id ? renumberedChapter : ch
     );
     setChapters(updatedChapters);
     await saveProject({
@@ -378,22 +222,8 @@ export function useAiGeneration({
       chapters: updatedChapters,
     } as unknown as Project);
 
-    // Merge chapter content
-    const finalTargetId = idMap[chapterToSave.id] ?? chapterToSave.id;
-    const mergedContent = mergeChapterContent(
-      renumberedChapter,
-      finalTargetId,
-      "",
-      remappedTexts
-    );
-
-    // Update the active chapter
-    const finalChapter: Chapter = {
-      ...renumberedChapter,
-      content: mergedContent,
-    };
     const finalChapters = chapters.map((ch) =>
-      ch.id === chapterToSave.id ? finalChapter : ch
+      ch.id === baseChapter.id ? finalChapter : ch
     );
     setChapters(finalChapters);
     await saveProject({
@@ -402,16 +232,15 @@ export function useAiGeneration({
     } as unknown as Project);
 
     setAiNotice(
-      `Dibuat ${allTempChildren.length} anak sub-bab otomatis di bawah ${chapterToSave.id}.`
+      `Dibuat ${spawnedCount} anak sub-bab otomatis di bawah ${baseChapter.id}.`
     );
-    refreshActiveEditor();
+    refreshActiveEditor(generatedTexts);
     await refreshReferences();
 
     return finalChapter;
   };
 
   const handleAutoWrite = async () => {
-    resetGeneration();
     // Chapter-level lock still aborts the whole flow
     if (activeChapter?.is_locked) return;
 
@@ -483,11 +312,26 @@ export function useAiGeneration({
       (s) => s.id === targetSubIdRef
     ) ?? { id: targetSubIdRef, title: "" };
 
-    await generateSubtree(targetSub, "");
+    const { generatedTexts, spawnRecords } = await collectSubtreeGeneration({
+      rootSub: targetSub,
+      allSubchapters: activeChapter?.subchapters ?? [],
+      deps: {
+        callAi: (req) =>
+          callAi({
+            ...baseAiPayload(),
+            ...req,
+            action: "auto_write",
+          }),
+      },
+    });
 
     // Phase 2: materialize (only if spawn records exist)
     if (spawnRecords.length > 0) {
-      await materializePhase2(activeChapter!);
+      await persistMaterializedPhase2(
+        activeChapter!,
+        generatedTexts,
+        spawnRecords
+      );
     } else {
       // Backward compatible: unlocked targets with no H3/H4 in AI output
       // behave as before — apply generated texts inline
@@ -500,7 +344,6 @@ export function useAiGeneration({
   };
 
   const handleWriteChapter = async () => {
-    resetGeneration();
     if (!activeChapter || activeChapter.is_locked || aiLoading) return;
     setAiLoading(true);
     setAiError("");
@@ -583,6 +426,8 @@ export function useAiGeneration({
       let prevText = "";
       let writtenCount = 0;
       const totalWritable = enabledSubs.filter((s) => !s.locked).length;
+      const generatedTexts: Record<string, string> = {};
+      const spawnRecords: SpawnRecord[] = [];
       for (let i = 0; i < enabledSubs.length; i += 1) {
         const sub = enabledSubs[i];
         if (sub.locked) {
@@ -594,15 +439,31 @@ export function useAiGeneration({
         setBatchProgress(
           `Menulis ${sub.id} ${sub.title} (${writtenCount}/${totalWritable})…`
         );
-        // Use shared generateSubtree for each writable level-2 sub-tree
-        prevText = await generateSubtree(sub, prevText);
-        // After generateSubtree, prevText holds the last written text;
-        // the active subchapter content update is handled by the shared Phase 2.
+        const collected = await collectSubtreeGeneration({
+          rootSub: sub,
+          allSubchapters: targetChapter.subchapters ?? [],
+          initialPrevText: prevText,
+          deps: {
+            callAi: (req) =>
+              callAi({
+                ...baseAiPayload(),
+                ...req,
+                action: "auto_write",
+              }),
+          },
+        });
+        Object.assign(generatedTexts, collected.generatedTexts);
+        spawnRecords.push(...collected.spawnRecords);
+        prevText = collected.lastText;
       }
 
       // Phase 2: shared materialization
       if (spawnRecords.length > 0) {
-        await materializePhase2(targetChapter);
+        await persistMaterializedPhase2(
+          targetChapter,
+          generatedTexts,
+          spawnRecords
+        );
       } else {
         // Backward compatible: unlocked targets with no H3/H4 in AI output
         // behave as before — apply generated texts inline. Chapter-write
@@ -612,7 +473,7 @@ export function useAiGeneration({
           await saveChapterContent(projectId, id, text);
           updateFullDocSection(id, text);
         }
-        refreshActiveEditor();
+        refreshActiveEditor(generatedTexts);
         await onSaveNow?.();
         await refreshReferences();
       }

@@ -30,7 +30,8 @@ import { createClient, authFetch } from "@/lib/supabase";
 import type { Chapter, StageKey } from "@/lib/types";
 
 import { ChapterTree } from "@/components/structure/ChapterTree";
-import { loadProject, normalizeChapterTitle } from "@/lib/project-store";
+import { loadProject } from "@/lib/project-store";
+import { normalizeChapterTitle } from "@/lib/chapter-tree";
 import { buildUniversalChapters } from "@/lib/academic/universal-outline";
 
 // --- Types ---

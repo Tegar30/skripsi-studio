@@ -1,5 +1,5 @@
 import type { Chapter, SubChapter } from "../types";
-import { toRomanNumeral, normalizeChapterTitle } from "../project-store";
+import { toRomanNumeral, normalizeChapterTitle } from "../chapter-tree";
 
 export interface TocEntry {
   id: string;
@@ -45,17 +45,28 @@ function isRomanStyle(style: string): boolean {
 function getCaptionPattern(style: string, kind: "Tabel" | "Gambar"): RegExp {
   const prefix = kind;
   switch (style) {
-    case "roman_dash": return new RegExp(`${prefix} ([IVX]+-[0-9]+)`, "g");
-    case "roman_dot": return new RegExp(`${prefix} ([IVX]+\\.[0-9]+)`, "g");
-    case "roman_plain": return new RegExp(`${prefix} ([IVX]+[0-9]*|[0-9]+)`, "g");
-    case "arab_dash": return new RegExp(`${prefix} ([0-9]+-[0-9]+)`, "g");
-    case "arab_dot": return new RegExp(`${prefix} ([0-9]+\\.[0-9]+)`, "g");
-    case "global": return new RegExp(`${prefix} ([0-9]+)`, "g");
-    default: return new RegExp(`${prefix} ([0-9]+(?:\\.[0-9]+)*)`, "g");
+    case "roman_dash":
+      return new RegExp(`${prefix} ([IVX]+-[0-9]+)`, "g");
+    case "roman_dot":
+      return new RegExp(`${prefix} ([IVX]+\\.[0-9]+)`, "g");
+    case "roman_plain":
+      return new RegExp(`${prefix} ([IVX]+[0-9]*|[0-9]+)`, "g");
+    case "arab_dash":
+      return new RegExp(`${prefix} ([0-9]+-[0-9]+)`, "g");
+    case "arab_dot":
+      return new RegExp(`${prefix} ([0-9]+\\.[0-9]+)`, "g");
+    case "global":
+      return new RegExp(`${prefix} ([0-9]+)`, "g");
+    default:
+      return new RegExp(`${prefix} ([0-9]+(?:\\.[0-9]+)*)`, "g");
   }
 }
 
-function extractCaptions(text: string, pattern: RegExp, kind: "Tabel" | "Gambar"): CaptionEntry[] {
+function extractCaptions(
+  text: string,
+  pattern: RegExp,
+  kind: "Tabel" | "Gambar"
+): CaptionEntry[] {
   const results: CaptionEntry[] = [];
   const regex = new RegExp(pattern.source, pattern.flags);
   let match: RegExpExecArray | null;
@@ -87,7 +98,9 @@ function buildToc(chapters: Chapter[], style: string): TocEntry[] {
   const entries: TocEntry[] = [];
 
   for (const chapter of chapters) {
-    const numeral = isRomanStyle(style) ? toRomanNumeral(chapter.chapter_number) : String(chapter.chapter_number);
+    const numeral = isRomanStyle(style)
+      ? toRomanNumeral(chapter.chapter_number)
+      : String(chapter.chapter_number);
     entries.push({
       id: chapter.id,
       label: `BAB ${numeral} ${normalizeChapterTitle(chapter.title)}`,
@@ -95,7 +108,9 @@ function buildToc(chapters: Chapter[], style: string): TocEntry[] {
       parentId: null,
     });
 
-    const subs = (chapter.subchapters ?? []).filter((sub) => sub.enabled !== false);
+    const subs = (chapter.subchapters ?? []).filter(
+      (sub) => sub.enabled !== false
+    );
     const childrenOf = new Map<string, SubChapter[]>();
     for (const sub of subs) {
       const key = sub.parent_id ?? "";
@@ -126,7 +141,12 @@ function buildToc(chapters: Chapter[], style: string): TocEntry[] {
     const counted = new Set(entries.map((entry) => entry.id));
     for (const sub of subs) {
       if (counted.has(sub.id)) continue;
-      entries.push({ id: sub.id, label: `${sub.id} ${sub.title}`, level: subchapterLevel(sub), parentId: sub.parent_id ?? null });
+      entries.push({
+        id: sub.id,
+        label: `${sub.id} ${sub.title}`,
+        level: subchapterLevel(sub),
+        parentId: sub.parent_id ?? null,
+      });
     }
   }
 
@@ -138,8 +158,16 @@ export function generateFrontMatter(
   manuscriptText: string,
   numberingStyle: string
 ): FrontMatter {
-  const lot = extractCaptions(manuscriptText, getCaptionPattern(numberingStyle, "Tabel"), "Tabel");
-  const lof = extractCaptions(manuscriptText, getCaptionPattern(numberingStyle, "Gambar"), "Gambar");
+  const lot = extractCaptions(
+    manuscriptText,
+    getCaptionPattern(numberingStyle, "Tabel"),
+    "Tabel"
+  );
+  const lof = extractCaptions(
+    manuscriptText,
+    getCaptionPattern(numberingStyle, "Gambar"),
+    "Gambar"
+  );
   const toc = buildToc(chapters, numberingStyle);
 
   return {

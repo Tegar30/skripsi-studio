@@ -24,7 +24,7 @@ import {
   normalizeChapterTitle,
   renumberChapterSubchapters,
   toRomanNumeral,
-} from "@/lib/project-store";
+} from "@/lib/chapter-tree";
 import type { Chapter, SubChapter } from "@/lib/types";
 
 type SubLevel = 2 | 3 | 4;

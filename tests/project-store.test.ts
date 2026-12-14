@@ -9,7 +9,7 @@ import {
   extractPreviousChapterContext,
   collectDescendantSubchapters,
   toRomanNumeral,
-} from "@/lib/project-store";
+} from "@/lib/chapter-tree";
 import type { Chapter, Project } from "@/lib/types";
 
 test("getDefaultChapters returns standard Bab I-V", () => {
@@ -199,7 +199,7 @@ test("collectDescendantSubchapters returns enabled descendants in depth-first or
 
 test("sortSubchaptersHierarchically places child subchapters right under their parent", async () => {
   const { sortSubchaptersHierarchically } =
-    await import("../src/lib/project-store");
+    await import("../src/lib/chapter-tree");
   const sorted = sortSubchaptersHierarchically([
     { id: "1.5", title: "Ruang Lingkup", level: 2, order: 5, enabled: true },
     {

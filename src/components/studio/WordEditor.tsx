@@ -59,7 +59,7 @@ import {
   Captions,
 } from "lucide-react";
 import { WorkspaceRuler } from "./WorkspaceRuler";
-import { normalizeChapterTitle, toRomanNumeral } from "@/lib/project-store";
+import { normalizeChapterTitle, toRomanNumeral } from "@/lib/chapter-tree";
 import { findNextMatch, findPrevMatch } from "@/lib/p2p3-pure";
 import {
   AcademicImage,

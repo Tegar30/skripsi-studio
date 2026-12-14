@@ -1,11 +1,7 @@
 import { useState } from "react";
 import { authFetch } from "@/lib/supabase";
-import {
-  loadChapterContent,
-  mergeChapterContent,
-  saveProject,
-  toRomanNumeral,
-} from "@/lib/project-store";
+import { loadChapterContent, saveProject } from "@/lib/project-store";
+import { mergeChapterContent, toRomanNumeral } from "@/lib/chapter-tree";
 import {
   evaluateBlueprintStatus,
   type ResearchBlueprint,

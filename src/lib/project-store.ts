@@ -1,22 +1,6 @@
 import { createClient } from "./supabase";
 import type { Project } from "./types";
 import { createSupabaseProjectRepository } from "./project-repository";
-import {
-  normalizeChapterTitle,
-  renumberChapterSubchapters,
-  extractSubchapterContent,
-  mergeChapterContent,
-  getDefaultChapters,
-  toRomanNumeral,
-  extractPreviousChapterContext,
-  collectDescendantSubchapters,
-  sortSubchaptersHierarchically,
-  splitGeneratedSubsections,
-  isSubchapterLocked,
-  canSpawnChildren,
-  directChildSubchapters,
-  buildGeneratedSubchapters,
-} from "./chapter-tree";
 
 const LS_PROJECTS_KEY = "skripsi_projects";
 const LS_PROJECT_PREFIX = "project_";
@@ -242,21 +226,3 @@ export function renameChapterContentKeys(
     // localStorage tidak tersedia: biarkan editor bekerja dalam memori.
   }
 }
-
-// Re-export pure functions from chapter-tree for backward compatibility
-export {
-  normalizeChapterTitle,
-  renumberChapterSubchapters,
-  extractSubchapterContent,
-  mergeChapterContent,
-  getDefaultChapters,
-  toRomanNumeral,
-  extractPreviousChapterContext,
-  collectDescendantSubchapters,
-  sortSubchaptersHierarchically,
-  splitGeneratedSubsections,
-  isSubchapterLocked,
-  canSpawnChildren,
-  directChildSubchapters,
-  buildGeneratedSubchapters,
-};
