@@ -612,6 +612,21 @@ export function ChapterTree({
                     LANDSCAPE
                   </span>
                 ) : null}
+                {sub.status === "disetujui" ? (
+                  <span
+                    className="shrink-0 rounded bg-emerald-500/15 px-1.5 py-px text-[9px] font-semibold text-emerald-700 dark:text-emerald-300"
+                    title="Status: Disetujui"
+                  >
+                    Disetujui
+                  </span>
+                ) : sub.status === "revisi" ? (
+                  <span
+                    className="shrink-0 rounded bg-amber-500/15 px-1.5 py-px text-[9px] font-semibold text-amber-700 dark:text-amber-300"
+                    title="Status: Revisi"
+                  >
+                    Revisi
+                  </span>
+                ) : null}
 
                 <Tip
                   text="Opsi urutan, level, edit, saran AI, & kunci"

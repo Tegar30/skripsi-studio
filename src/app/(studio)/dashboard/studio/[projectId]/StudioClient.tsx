@@ -34,7 +34,7 @@ import {
 } from "./hooks/useReferences";
 import { useBlueprintSync } from "./hooks/useBlueprintSync";
 import { useAiGeneration } from "./hooks/useAiGeneration";
-import type { Project, Chapter } from "@/lib/types";
+import type { Project, Chapter, SubChapterStatus } from "@/lib/types";
 import {
   WordEditor,
   type WordEditorHandle,
@@ -622,6 +622,21 @@ function EditorContent() {
     reader.readAsText(file, "utf-8");
   };
 
+  const handleChangeSubchapterStatus = async (status: SubChapterStatus) => {
+    const next = chapters.map((ch) => ({
+      ...ch,
+      subchapters: ch.subchapters.map((sub) =>
+        sub.id === activeChapterId ? { ...sub, status } : sub
+      ),
+    }));
+    setChapters(next);
+    if (project) {
+      const updated = { ...project, chapters: next };
+      setProject(updated);
+      await saveProject(updated);
+    }
+  };
+
   const handleAddChapter = async () => {
     const maxNumber = chapters.reduce(
       (max, ch) => Math.max(max, ch.chapter_number),
@@ -693,6 +708,7 @@ function EditorContent() {
         project={project}
         activeChapter={activeChapter}
         activeSubchapter={activeSubchapter ?? null}
+        onChangeSubchapterStatus={handleChangeSubchapterStatus}
         saved={saved}
         saveTime={saveTime}
         blueprintStatus={blueprintStatus}

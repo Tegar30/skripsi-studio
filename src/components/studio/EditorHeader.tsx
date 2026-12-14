@@ -16,14 +16,19 @@ import {
   X,
 } from "lucide-react";
 import { toRomanNumeral } from "@/lib/chapter-tree";
-import type { Project, Chapter } from "@/lib/types";
+import type { Project, Chapter, SubChapterStatus } from "@/lib/types";
 
 interface EditorHeaderProps {
   leftOpen: boolean;
   onToggleLeft: () => void;
   project: Project | null;
   activeChapter: Chapter | undefined;
-  activeSubchapter: { title: string } | null;
+  activeSubchapter: {
+    id?: string;
+    title: string;
+    status?: SubChapterStatus;
+  } | null;
+  onChangeSubchapterStatus?: (status: SubChapterStatus) => void;
   saved: boolean;
   saveTime: string;
   blueprintStatus: { status: string };
@@ -43,6 +48,7 @@ export function EditorHeader({
   project,
   activeChapter,
   activeSubchapter,
+  onChangeSubchapterStatus,
   saved,
   saveTime,
   blueprintStatus,
@@ -77,12 +83,34 @@ export function EditorHeader({
           <h1 className="truncate text-sm font-semibold text-ink sm:text-base">
             {project?.title || "Proyek"}
           </h1>
-          <p className="hidden text-xs text-muted sm:block">
-            {activeChapter
-              ? `BAB ${toRomanNumeral(activeChapter.chapter_number)}`
-              : "BAB I"}{" "}
-            · {activeSubchapter?.title || "Latar Belakang"}
-          </p>
+          <div className="hidden items-center gap-2 text-xs text-muted sm:flex">
+            <p className="truncate">
+              {activeChapter
+                ? `BAB ${toRomanNumeral(activeChapter.chapter_number)}`
+                : "BAB I"}{" "}
+              · {activeSubchapter?.title || "Latar Belakang"}
+            </p>
+            {activeSubchapter && onChangeSubchapterStatus && (
+              <select
+                aria-label="Status sub-bab"
+                value={activeSubchapter.status ?? "draf"}
+                onChange={(e) =>
+                  onChangeSubchapterStatus(e.target.value as SubChapterStatus)
+                }
+                className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 ${
+                  activeSubchapter.status === "disetujui"
+                    ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                    : activeSubchapter.status === "revisi"
+                      ? "border-amber-500/30 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                      : "border-line bg-canvas text-muted"
+                }`}
+              >
+                <option value="draf">Draf</option>
+                <option value="revisi">Revisi</option>
+                <option value="disetujui">Disetujui</option>
+              </select>
+            )}
+          </div>
         </div>
       </div>
 

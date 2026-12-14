@@ -71,6 +71,8 @@ export default function BlueprintDrawer({
   const [teoriText, setTeoriText] = useState("");
   const [hipotesisText, setHipotesisText] = useState("");
   const [temuanText, setTemuanText] = useState("");
+  const [batasanText, setBatasanText] = useState("");
+  const [ringkasanBab, setRingkasanBab] = useState<Record<string, string>>({});
   const [aiBusy, setAiBusy] = useState<"draft" | "sync" | null>(null);
   const [syncMessage, setSyncMessage] = useState("");
   const [pendingProposed, setPendingProposed] = useState<Record<
@@ -89,6 +91,8 @@ export default function BlueprintDrawer({
     setTeoriText(arrayToLines(bp.kerangkaTeori));
     setHipotesisText(arrayToLines(bp.hipotesis));
     setTemuanText(arrayToLines(bp.ringkasanTemuan));
+    setBatasanText(arrayToLines(bp.batasanKlaim ?? []));
+    setRingkasanBab({ ...(bp.ringkasanBab ?? {}) });
   };
 
   useEffect(() => {
@@ -121,8 +125,19 @@ export default function BlueprintDrawer({
       kerangkaTeori: linesToArray(teoriText),
       hipotesis: linesToArray(hipotesisText),
       ringkasanTemuan: linesToArray(temuanText),
+      batasanKlaim: linesToArray(batasanText),
+      ringkasanBab,
     }),
-    [draft, rumusanText, tujuanText, teoriText, hipotesisText, temuanText]
+    [
+      draft,
+      rumusanText,
+      tujuanText,
+      teoriText,
+      hipotesisText,
+      temuanText,
+      batasanText,
+      ringkasanBab,
+    ]
   );
 
   const methodGroup = useMemo(
@@ -731,6 +746,65 @@ export default function BlueprintDrawer({
                   placeholder="Isi setelah olah data selesai agar Bab 4 dan Bab 5 selalu merujuk hasil yang sama…"
                   className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20"
                 />
+              </div>
+            </section>
+
+            {/* Batasan Klaim & Ringkasan Bab */}
+            <section className="space-y-3">
+              <div className="border-b border-line pb-1.5">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
+                  Batasan Klaim &amp; Ringkasan Bab (Opsional)
+                </h3>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-ink">
+                  Batasan Klaim (satu per baris)
+                </label>
+                <textarea
+                  rows={2}
+                  value={batasanText}
+                  onChange={(e) => setBatasanText(e.target.value)}
+                  placeholder="Contoh: Temuan terbatas pada wilayah studi; tidak digeneralisasi ke skala nasional."
+                  className="w-full rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20"
+                />
+              </div>
+              <div className="space-y-2">
+                <div>
+                  <span className="block text-xs font-semibold text-ink">
+                    Ringkasan Bab
+                  </span>
+                  <p className="text-[11px] text-muted">
+                    Ringkasan bab sebelumnya otomatis dijadikan konteks saat AI
+                    menulis bab berikutnya.
+                  </p>
+                </div>
+                {(
+                  [
+                    ["1", "BAB I"],
+                    ["2", "BAB II"],
+                    ["3", "BAB III"],
+                    ["4", "BAB IV"],
+                    ["5", "BAB V"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <div key={key}>
+                    <label className="mb-1 block text-[11px] font-semibold text-muted">
+                      {label}
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={ringkasanBab[key] ?? ""}
+                      onChange={(e) =>
+                        setRingkasanBab((prev) => ({
+                          ...prev,
+                          [key]: e.target.value,
+                        }))
+                      }
+                      placeholder={`Ringkasan singkat isi ${label}…`}
+                      className="w-full rounded-md border border-line bg-paper px-3 py-1.5 text-sm text-ink placeholder:text-muted/60 focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20"
+                    />
+                  </div>
+                ))}
               </div>
             </section>
           </div>
