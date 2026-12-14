@@ -75,9 +75,10 @@ export const POST = withAuth(async (request, { supabase, user }) => {
             );
           }
           return heuristicPlan(
-            [query.topic, query.subchapterTitle, query.field, query.location]
+            [query.topic, query.field, query.location]
               .filter(Boolean)
-              .join(" ")
+              .join(" "),
+            query.subchapterTitle
           );
         },
         cache: cacheAdapter,

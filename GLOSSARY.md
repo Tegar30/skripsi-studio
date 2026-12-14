@@ -51,3 +51,7 @@ _Avoid_: Search service, context helper
 **Reference Extractor**:
 Modul in-process (`src/lib/reference-extractor.ts`) untuk validasi magic bytes PDF/DOCX, ekstraksi teks, deteksi PDF scan, dan heuristik metadata referensi dari `Buffer` tanpa ketergantungan HTTP/`NextResponse`.
 _Avoid_: Upload parser, extract helper
+
+**Brainstorm Engine**:
+Modul koordinator (`src/lib/academic/brainstorm-engine.ts`) untuk menghasilkan dan menggabungkan **Paket Ide Brainstorming** dengan sumber ilmiah nyata di balik seam `searchSources` dan `runAi`, terpisah dari adapter HTTP.
+_Avoid_: Brainstorm service, title helper

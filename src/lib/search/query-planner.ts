@@ -62,8 +62,11 @@ export function parseSearchPlan(text: string): SearchPlan | null {
   return null;
 }
 
-/** Heuristik kata kunci → kategori, bila LLM gagal. */
-export function heuristicPlan(topic: string): SearchPlan {
+/** Heuristik kata kunci → kategori, bila LLM gagal atau non-aktif. */
+export function heuristicPlan(
+  topic: string,
+  subchapterTitle?: string
+): SearchPlan {
   const t = topic.toLowerCase();
   const categories: SearchPlanCategory[] = [];
 
@@ -117,6 +120,18 @@ export function heuristicPlan(topic: string): SearchPlan {
       push("academic", baseKeywords);
     }
   }
+  // Untuk Latar Belakang / Pendahuluan, pastikan ada kombinasi fenomena (news/bps) + regulasi.
+  if (subchapterTitle && /latar belakang|pendahuluan/i.test(subchapterTitle)) {
+    const hasEmpirical = categories.some(
+      (c) => c.name === "bps" || c.name === "news"
+    );
+    if (!hasEmpirical) {
+      push("news", baseKeywords);
+    }
+    if (!categories.some((c) => c.name === "regulation")) {
+      push("regulation", baseKeywords);
+    }
+  }
   return { categories };
 }
 
@@ -130,7 +145,7 @@ export async function planSearchWithLlm(
   generate: (prompt: string) => Promise<string>,
   timeoutMs = 3_000
 ): Promise<SearchPlan> {
-  const fallback = heuristicPlan(params.topic);
+  const fallback = heuristicPlan(params.topic, params.subchapterTitle);
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const text = await Promise.race([
