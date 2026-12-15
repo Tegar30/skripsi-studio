@@ -26,6 +26,24 @@
 
 ---
 
+## Alur Mekanisme Kerja
+
+```mermaid
+flowchart TD
+    A["Masuk / Daftar (Supabase Auth)"] --> B["Dashboard Skripsi Studio"]
+    B --> C["Brainstorming Judul (/api/brainstorming)"]
+    B --> D["Pilih Pedoman Kampus (/api/guidelines/catalog)"]
+    C --> E["Buat Proyek & Identitas Penelitian"]
+    D --> E
+    E --> F["Susun Struktur Bab & Sub-Bab (Blueprint AI & Saran Sub-Bab)"]
+    F --> G["Kumpulkan Referensi (OpenAlex / Web / BPS & Ekstrak PDF/DOCX)"]
+    G --> H["Studio Penulisan Tiptap + Asisten AI (/api/ai/generate)"]
+    H --> I["Simpan Otomatis (Supabase DB + Lokal)"]
+    I --> J["Ekspor Naskah Skripsi (.docx)"]
+```
+
+---
+
 ## Tech Stack
 
 | Kategori               | Teknologi                                                                   |
